@@ -46,7 +46,7 @@
     <section class="hero">
       <div class="wrap">
         <div>
-          <p class="eyebrow">BoxShip 1.0 · free and open source</p>
+          <p class="eyebrow">BoxShip 1.1 · free and open source</p>
           <h1>Run Docker on all your hosts from one browser tab.</h1>
           <p class="lede">BoxShip is a small, self-hosted web app for your servers. See every container, run Compose stacks, watch CPU and memory, and update images with one click and an automatic rollback, on every host, without SSH.</p>
           <div class="actions">
@@ -57,7 +57,7 @@
         <div class="window">
           <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
           <img src="screenshots/web/04-containers.png" width="1440" height="900"
-               alt="BoxShip container list showing running containers with ports, Compose project, update badges and Stop, Restart, Logs and Remove actions">
+               alt="BoxShip container list with the host sidebar, running containers with their ports, Compose projects and update badges, and start, stop, restart, logs and console actions on each row">
         </div>
       </div>
     </section>
@@ -107,17 +107,30 @@ BOXSHIP_ADMIN_USERNAME=admin
       </div>
     </section>
 
-    <section class="block" id="features">
+    <section class="block" id="new">
+      <div class="wrap">
+        <h2>New in 1.1: a new look</h2>
+        <p class="intro">The whole interface was redesigned to make busy hosts easier to work with. Nothing about your setup changes: update from Settings and keep your data, compose file and agents as they are.</p>
+        <ul class="features">
+          <li><h3>Everything in a sidebar</h3><p>Switch hosts from the top of the sidebar and stay on the same page. A host's areas are grouped as Host, Workloads, Resources and Maintenance, and on a phone the sidebar opens from the menu button.</p></li>
+          <li><h3>Lists that are easier to scan</h3><p>Compact rows with icon actions and a menu for the rest, a search box and filters on every list, and a summary line such as "18 running of 19" under each title.</p></li>
+          <li><h3>Calmer pages and forms</h3><p>Details grouped in titled cards, long forms that keep Save in view while you scroll, and settings split into short sections, each with one line about what it does.</p></li>
+        </ul>
+        <p><a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.1.0">Read the 1.1.0 release notes</a></p>
+      </div>
+    </section>
+
+    <section class="block" id="features" style="padding-top:0">
       <div class="wrap">
         <h2>What it does</h2>
-        <p class="intro">One small container that keeps its data in one folder. No editions, no node limits, no telemetry: everything below is in the free, MIT-licensed 1.0.</p>
+        <p class="intro">One small container that keeps its data in one folder. No editions, no node limits, no telemetry: everything below is in the free, MIT-licensed 1.1.</p>
         <ul class="features">
           <li><h3>Every container at a glance</h3><p>Name, image, state, uptime, ports and compose project, with search and a switch to show stopped ones.</p></li>
           <li><h3>Start, stop, restart</h3><p>Plus pause, kill and remove, with a confirmation before anything destructive.</p></li>
           <li><h3>Live logs</h3><p>Follow a container's output as it happens, search it, or download it as a text file.</p></li>
           <li><h3>Secure sign-in</h3><p>Argon2id passwords, server-side sessions, CSRF protection and a rate limit on failed sign-ins.</p></li>
           <li><h3>Runs as your user</h3><p>The app drops root at startup and runs as the PUID and PGID you choose, with every capability dropped.</p></li>
-          <li><h3>Light and dark</h3><p>Follows your system theme, or pick one in Settings.</p></li>
+          <li><h3>Light and dark</h3><p>Follows your system theme, or switch it from the bottom of the sidebar.</p></li>
         </ul>
       </div>
     </section>
@@ -136,7 +149,7 @@ BOXSHIP_ADMIN_USERNAME=admin
         </ul>
         <div class="gallery">
           <figure>
-            <img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Host overview with engine details, counts, disk use, and the resources, GPU and updates cards">
+            <img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Host overview with container, image, volume and network counts, resources, updates and disk use, and the engine details and GPU card beside them">
             <figcaption>Host overview</figcaption>
           </figure>
           <figure>
@@ -391,7 +404,7 @@ BOXSHIP_ADMIN_USERNAME=admin
     <section class="block" id="limits" style="padding-top:0">
       <div class="wrap">
         <h2>Good to know</h2>
-        <p class="intro">What BoxShip 1.0 deliberately does not do, or does not do yet.</p>
+        <p class="intro">What BoxShip deliberately does not do, or does not do yet.</p>
         <ul class="limits">
           <li>Standalone Docker engines only: no Kubernetes or Swarm.</li>
           <li>No automatic or scheduled updates and no notifications: every update is a click.</li>
