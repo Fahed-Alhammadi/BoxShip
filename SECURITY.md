@@ -74,7 +74,7 @@ Out of scope:
 BoxShip is self-hosted, so the admin's setup matters as much as the code:
 
 - **Use HTTPS.** Put BoxShip behind a reverse proxy with TLS (see
-  [Behind a reverse proxy](README.md#behind-a-reverse-proxy)) or use the built-in `BOXSHIP_TLS_CERT` /
+  [Behind a reverse proxy](docs/guide.md#behind-a-reverse-proxy)) or use the built-in `BOXSHIP_TLS_CERT` /
   `BOXSHIP_TLS_KEY`, and set `BOXSHIP_TRUSTED_PROXIES` to that proxy's address only.
 - **Don't expose the HTTP port directly.** With the proxy on the same host, publish it only there:
   `"127.0.0.1:8080:8080"` in the ports line of `docker-compose.yaml`.

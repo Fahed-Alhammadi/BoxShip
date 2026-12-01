@@ -18,6 +18,7 @@ design. For installation and a short overview, see the [README](../README.md).
 - [Configuration](#configuration): [Settings → Server](#settings--server), [Backups](#backups),
   [How the container starts](#how-the-container-starts), [Behind a reverse proxy](#behind-a-reverse-proxy),
   [Security notes](#security-notes), [Locked out](#locked-out)
+- [Known limitations](#known-limitations)
 
 ## Adding a remote host
 
@@ -640,5 +641,18 @@ its own rate-limit identity.
   never shows on screen), signs that user out everywhere and asks for a new password at the next
   sign-in. The command refuses to run as a user that does not own the database, so it never leaves
   files the server cannot write. It is safe while the server runs.
+
+## Known limitations
+
+- GPU memory and utilisation are not shown (BoxShip does not run `nvidia-smi`).
+- No image signature verification; no automatic or scheduled updates, notifications or maintenance
+  windows. Stopped containers that are not part of a stack are not checked for updates.
+- A rollback restores the previous image, never data: if a new version changed its data, rolling
+  back does not undo that.
+- A multi-platform image whose index changed only for another platform can show "Update" once.
+- On Docker Desktop, host metrics are those of Docker's VM.
+- Sub-path proxying (`https://example.com/docker/`) is not supported; serve BoxShip at the root of
+  a (sub)domain.
+- Image builds use the engine's classic builder (no BuildKit-only Dockerfile features).
 
 © 2026 Fahed Alhammadi. All rights reserved.
