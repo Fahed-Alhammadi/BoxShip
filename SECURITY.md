@@ -47,7 +47,7 @@ installs and hosts you own.
 ## Scope
 
 Keep in mind what BoxShip is: anyone who can sign in and use a host can run containers that control that host.
-The [Security notes](README.md#security-notes) in the README and the
+The [Security notes](docs/guide.md#security-notes) in the guide and the
 [architecture overview](docs/architecture.md#security-model-in-brief) describe what is by design.
 
 In scope, and exactly what we want to hear about:
