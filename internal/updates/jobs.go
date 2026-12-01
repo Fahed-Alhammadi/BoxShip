@@ -322,6 +322,17 @@ type JobHandle struct {
 	dropped int  // steps left out between the head and the tail
 	dirty   bool // steps or items changed since the last save
 	ended   bool
+	onEnd   []func() // run once when the job ends, before it shows as ended
+}
+
+// OnEnd registers f to run when the job ends, before its final status is
+// visible: locks a caller holds for the job (a stack's operation lock) are
+// free by the time anyone sees the job done. f must be safe to call more
+// than once if the caller also runs it itself (use sync.OnceFunc).
+func (h *JobHandle) OnEnd(f func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onEnd = append(h.onEnd, f)
 }
 
 // ID is the job's ID.
@@ -450,6 +461,18 @@ func (h *JobHandle) finish(status JobStatus, err error, fromHandOver bool) {
 		return
 	}
 	h.ended = true
+	hooks := h.onEnd
+	h.onEnd = nil
+	h.mu.Unlock()
+	// Free everything the job holds first (the caller's locks, then the
+	// host and global slots), and only then show it as ended: whoever sees
+	// the job done can start the next operation at once. Meanwhile Get
+	// reads the saved record, which still says running.
+	for _, f := range hooks {
+		f()
+	}
+	h.js.release(h)
+	h.mu.Lock()
 	now := h.js.cfg.Now().UTC()
 	h.job.Status, h.job.EndedAt = status, &now
 	if err != nil {
@@ -458,7 +481,6 @@ func (h *JobHandle) finish(status JobStatus, err error, fromHandOver bool) {
 	h.mu.Unlock()
 	h.persist()
 	close(h.done)
-	h.js.release(h)
 }
 
 // persist saves the job now, detached from any request.

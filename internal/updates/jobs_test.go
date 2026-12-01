@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -226,5 +227,59 @@ func TestJobStepCaps(t *testing.T) {
 	h.SetItems(items)
 	if n := len(h.Snapshot().Items); n != MaxJobItems {
 		t.Fatalf("%d items", n)
+	}
+}
+
+// Whoever sees a job ended can start the next one at once: its OnEnd hooks
+// (a stack lock) have run and its host slot is free before the final status
+// is visible. (CI once saw "done" while the host was still busy.)
+func TestJobFreesLocksBeforeItShowsEnded(t *testing.T) {
+	js := NewJobs(JobsConfig{Logger: quietLogger()})
+	ctx := context.Background()
+	h, err := js.Start(ctx, JobContainer, "local", "web", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hookRan atomic.Bool
+	var sawEndedEarly atomic.Bool
+	h.OnEnd(func() {
+		if h.Snapshot().Status.Final() {
+			sawEndedEarly.Store(true)
+		}
+		hookRan.Store(true)
+	})
+	stop := make(chan struct{})
+	watched := make(chan struct{})
+	go func() { // a client polling the job and starting the next one as soon as it sees it ended
+		defer close(watched)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if h.Snapshot().Status.Final() {
+				if !hookRan.Load() {
+					t.Error("job shown ended before its OnEnd hook ran")
+				}
+				next, err := js.Start(ctx, JobContainer, "local", "db", 1)
+				if err != nil {
+					t.Errorf("next job right after the end: %v", err)
+					return
+				}
+				next.Finish(JobDone, nil)
+				return
+			}
+		}
+	}()
+	h.Finish(JobDone, nil)
+	select {
+	case <-watched:
+	case <-time.After(5 * time.Second):
+		close(stop)
+		t.Fatal("never saw the job end")
+	}
+	if sawEndedEarly.Load() {
+		t.Fatal("the hook ran after the job was already shown ended")
 	}
 }
