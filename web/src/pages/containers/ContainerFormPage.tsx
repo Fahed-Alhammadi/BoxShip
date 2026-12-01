@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { useNetworks } from "../../api/networks";
 import {
@@ -31,7 +31,8 @@ import {
 import { GpuSection, gpuSummary } from "../../components/GpuSection";
 import { KeyValueEditor, fromRecord, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { ListEditor } from "../../components/ListEditor";
-import { Button, ErrorBanner, inputClass } from "../../components/ui";
+import { ChevronDown, ChevronRight, Plus, X } from "lucide-react";
+import { Button, ButtonLink, DetailHeader, ErrorBanner, IconButton, inputClass, stickyBar } from "../../components/ui";
 
 export type ContainerFormMode = "create" | "edit" | "duplicate";
 
@@ -281,24 +282,28 @@ function Section({
 }) {
   const id = useId();
   return (
-    <section className="rounded-xl border border-line bg-surface">
-      <h2>
+    <section className="rounded-lg border border-line bg-surface shadow-xs">
+      <h3>
         <button
           type="button"
           aria-expanded={open}
           aria-controls={id}
           onClick={onToggle}
-          className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left"
+          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-4 py-3 text-left hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none"
         >
-          <span className="text-sm font-semibold">{title}</span>
-          <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
-            {!open && summary && <span className="truncate">{summary}</span>}
-            <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            {open ? (
+              <ChevronDown aria-hidden="true" className="size-4 text-muted" />
+            ) : (
+              <ChevronRight aria-hidden="true" className="size-4 text-muted" />
+            )}
+            {title}
           </span>
+          {!open && summary && <span className="min-w-0 truncate text-xs text-muted">{summary}</span>}
         </button>
-      </h2>
+      </h3>
       {open && (
-        <div id={id} className="space-y-4 border-t border-line px-4 py-4">
+        <div id={id} className="space-y-4 border-t border-line px-4 pt-4 pb-5">
           {children}
         </div>
       )}
@@ -366,7 +371,7 @@ function TextField({
 function Check({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string }) {
   return (
     <label className="flex items-start gap-2 text-sm">
-      <input type="checkbox" className="mt-0.5" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="mt-0.5 accent-[var(--accent)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>
         {label}
         {hint && <span className="block text-xs text-muted">{hint}</span>}
@@ -670,7 +675,7 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
 
   if (done) {
     return (
-      <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
+      <div className="space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xs">
         <p role="status" className="text-sm text-ok">
           {mode === "edit" ? "Container recreated." : "Container created."}
         </p>
@@ -679,17 +684,17 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
             <li key={w}>{w}</li>
           ))}
         </ul>
-        <Link className="text-sm text-accent underline" to={`${containersPath}/${encodeURIComponent(done.id)}`}>
+        <ButtonLink variant="primary" to={`${containersPath}/${encodeURIComponent(done.id)}`}>
           Open container
-        </Link>
+        </ButtonLink>
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3" noValidate>
+    <form onSubmit={submit} className="space-y-4" noValidate>
       {composeProject && (
-        <div role="note" className="rounded-md border border-warn bg-warn-bg px-3 py-2 text-sm text-warn">
+        <div role="note" className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn">
           This container belongs to the Compose project <strong>{composeProject}</strong>. Compose will replace it on its
           next <code>up</code>; change the Compose file too to keep this edit.
         </div>
@@ -702,7 +707,7 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
         </p>
       )}
       {mode === "edit" && initial.mounts.length === 0 && (
-        <div role="note" className="rounded-md border border-warn bg-warn-bg px-3 py-2 text-sm text-warn">
+        <div role="note" className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn">
           This container has no volumes or bind mounts: everything it stored inside itself is lost when it is recreated.
         </div>
       )}
@@ -717,12 +722,14 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
       )}
       {generalError && <ErrorBanner>{generalError}</ErrorBanner>}
       {needsForce && (
-        <Check
+        <div className="rounded-md border border-line bg-surface p-3 shadow-xs">
+          <Check
           label="Recreate anyway"
           hint="The containers named above lose this container's network, volumes or links until you recreate or restart them."
-          checked={force}
-          onChange={setForce}
-        />
+            checked={force}
+            onChange={setForce}
+          />
+        </div>
       )}
       {fieldError && (
         <ErrorBanner onDismiss={() => setFieldError(null)}>
@@ -815,17 +822,20 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
                   options={[["tcp", "tcp"], ["udp", "udp"], ["sctp", "sctp"]]}
                   error={errorFor(`${f}.protocol`)}
                 />
-                <Button aria-label={`Remove port ${i + 1}`} className="h-8" onClick={() => removeRow("ports", i)}>
-                  ×
-                </Button>
+                <IconButton label={`Remove port ${i + 1}`} tone="danger" className="size-8" onClick={() => removeRow("ports", i)}>
+                  <X aria-hidden="true" />
+                </IconButton>
               </div>
             </div>
           );
         })}
         <ErrorText error={errorFor("ports")} />
-        <Button onClick={() => set("ports", [...form.ports, { hostIp: "", hostPort: "", containerPort: "", protocol: "tcp" }])}>
-          Add port
-        </Button>
+        <div>
+          <Button onClick={() => set("ports", [...form.ports, { hostIp: "", hostPort: "", containerPort: "", protocol: "tcp" }])}>
+            <Plus aria-hidden="true" />
+            Add port
+          </Button>
+        </div>
       </Section>
 
       <Section
@@ -837,7 +847,7 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
         {form.mounts.map((m, i) => {
           const f = `mounts[${i}]`;
           return (
-            <div key={i} role="group" aria-label={`Mount ${i + 1}`} className="space-y-2 rounded-lg border border-line p-3">
+            <div key={i} role="group" aria-label={`Mount ${i + 1}`} className="space-y-2 rounded-md border border-line bg-surface-2 p-3">
               <div className="grid items-end gap-2 sm:grid-cols-[8rem_1fr_1fr_auto]">
                 <SelectField
                   label="Type"
@@ -859,22 +869,25 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
                   />
                 )}
                 <TextField label="Container path" mono value={m.target} placeholder="/data" onChange={(v) => updateRow("mounts", i, { target: v })} error={errorFor(`${f}.target`)} />
-                <Button aria-label={`Remove mount ${i + 1}`} className="h-8" onClick={() => removeRow("mounts", i)}>
-                  ×
-                </Button>
+                <IconButton label={`Remove mount ${i + 1}`} tone="danger" className="size-8" onClick={() => removeRow("mounts", i)}>
+                  <X aria-hidden="true" />
+                </IconButton>
               </div>
               {m.type !== "tmpfs" && <Check label="Read-only" checked={m.readOnly} onChange={(v) => updateRow("mounts", i, { readOnly: v })} />}
               <ErrorText error={errorFor(`${f}.readOnly`)} />
             </div>
           );
         })}
-        <Button
-          onClick={() =>
-            set("mounts", [...form.mounts, { type: "volume", source: "", target: "", readOnly: false, sizeMb: "", origSizeBytes: 0 }])
-          }
-        >
-          Add mount
-        </Button>
+        <div>
+          <Button
+            onClick={() =>
+              set("mounts", [...form.mounts, { type: "volume", source: "", target: "", readOnly: false, sizeMb: "", origSizeBytes: 0 }])
+            }
+          >
+            <Plus aria-hidden="true" />
+            Add mount
+          </Button>
+        </div>
       </Section>
 
       <Section
@@ -991,7 +1004,7 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
       <Section title="Security" open={open.has("security")} onToggle={() => toggle("security")} summary={form.privileged ? "privileged" : undefined}>
         <Check label="Privileged" checked={form.privileged} onChange={(v) => set("privileged", v)} />
         {form.privileged && (
-          <p role="alert" className="rounded-md border border-bad bg-bad-bg px-3 py-2 text-sm text-bad">
+          <p role="alert" className="rounded-md border border-bad/40 bg-bad-bg px-3 py-2 text-sm text-bad">
             A privileged container has full access to the host: all devices and every capability. Use it only for images you
             trust completely.
           </p>
@@ -1007,23 +1020,26 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
                 <TextField label="Host device" mono value={d.hostPath} placeholder="/dev/fuse" onChange={(v) => updateRow("devices", i, { hostPath: v })} error={errorFor(`${f}.hostPath`)} />
                 <TextField label="Container path" mono value={d.containerPath} placeholder="same" onChange={(v) => updateRow("devices", i, { containerPath: v })} error={errorFor(`${f}.containerPath`)} />
                 <TextField label="Permissions" mono value={d.perms} placeholder="rwm" onChange={(v) => updateRow("devices", i, { perms: v })} error={errorFor(`${f}.perms`)} />
-                <Button aria-label={`Remove device ${i + 1}`} className="h-8" onClick={() => removeRow("devices", i)}>
-                  ×
-                </Button>
+                <IconButton label={`Remove device ${i + 1}`} tone="danger" className="size-8" onClick={() => removeRow("devices", i)}>
+                  <X aria-hidden="true" />
+                </IconButton>
               </div>
             );
           })}
-          <Button onClick={() => set("devices", [...form.devices, { hostPath: "", containerPath: "", perms: "" }])}>Add device</Button>
+          <div>
+            <Button onClick={() => set("devices", [...form.devices, { hostPath: "", containerPath: "", perms: "" }])}>
+              <Plus aria-hidden="true" />
+              Add device
+            </Button>
+          </div>
         </div>
       </Section>
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Button type="submit" variant="primary" disabled={mutation.isPending} className="px-3 py-1.5 text-sm">
+      <div className={`${stickyBar} justify-end`}>
+        <ButtonLink to={containersPath}>Cancel</ButtonLink>
+        <Button type="submit" variant="primary" disabled={mutation.isPending}>
           {mutation.isPending ? (mode === "edit" ? "Recreating…" : "Creating…") : submitLabel}
         </Button>
-        <Link to={containersPath} className="text-sm text-muted hover:text-fg">
-          Cancel
-        </Link>
       </div>
     </form>
   );
@@ -1090,19 +1106,12 @@ export function ContainerFormPage({ mode }: { mode: ContainerFormMode }) {
   }
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to={containersPath} className="text-sm text-muted hover:text-fg">
-          Containers
-        </Link>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <h2 className="text-base font-semibold">
-          {titles[mode]}
-          {needsSpec && q.data?.name ? <span className="font-mono font-normal text-muted"> {q.data.name}</span> : null}
-        </h2>
-      </div>
+    <section className="max-w-4xl space-y-4">
+      <DetailHeader
+        back={{ to: containersPath, label: "Containers" }}
+        title={titles[mode]}
+        subtitle={needsSpec && q.data?.name ? <span className="font-mono text-xs">{q.data.name}</span> : undefined}
+      />
       {body}
     </section>
   );

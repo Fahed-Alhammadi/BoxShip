@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Button, inputClass } from "./ui";
+import { Check, Copy } from "lucide-react";
+import { Button, SearchField } from "./ui";
 
 interface Props {
   /** Parsed JSON value, or a JSON string (pretty-printed when it parses). */
@@ -61,20 +62,14 @@ export function JsonView({ value, label = "JSON" }: Props) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          aria-label={`Search ${label}`}
-          placeholder="Search…"
-          className={`${inputClass} w-64 max-w-full`}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <SearchField label={`Search ${label}`} placeholder="Search…" value={search} onChange={setSearch} className="w-64" />
         {search.trim() && (
           <span className="text-xs text-muted" aria-live="polite">
             {count === 1 ? "1 match" : `${count} matches`}
           </span>
         )}
         <Button className="ml-auto" onClick={copy}>
+          {copied === "ok" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
           {copied === "ok" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy"}
         </Button>
       </div>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { AuthProvider } from "../auth/AuthProvider";
@@ -63,7 +63,9 @@ describe("Settings", () => {
 
   it("shows the Users and teams row to admins only", async () => {
     renderAt("/settings");
-    expect(await screen.findByRole("link", { name: /Users and teams/ })).toHaveAttribute("href", "/settings/users");
+    // Scoped to the page: the sidebar has a Users and teams item too.
+    const main = await screen.findByRole("main");
+    expect(await within(main).findByRole("link", { name: /Users and teams/ })).toHaveAttribute("href", "/settings/users");
   });
 
   it("hides the Users and teams row from non-admins", async () => {
@@ -74,7 +76,8 @@ describe("Settings", () => {
 
   it("shows the Registries row to admins and users", async () => {
     renderAt("/settings");
-    expect(await screen.findByRole("link", { name: /Registries/ })).toHaveAttribute("href", "/settings/registries");
+    const main = await screen.findByRole("main");
+    expect(await within(main).findByRole("link", { name: /Registries/ })).toHaveAttribute("href", "/settings/registries");
   });
 
   it("shows the Branding row to admins only (Milestone 5)", async () => {
@@ -94,7 +97,7 @@ describe("Settings", () => {
     renderAt("/settings");
     const row = await screen.findByRole("link", { name: /BoxShip updates/ });
     expect(row).toHaveAttribute("href", "/settings/updates");
-    const links = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
+    const links = within(screen.getByRole("main")).getAllByRole("link").map((l) => l.getAttribute("href"));
     expect(links.indexOf("/settings/updates")).toBe(links.indexOf("/settings/about") - 1);
   });
 
@@ -106,7 +109,8 @@ describe("Settings", () => {
 
   it("shows the Registries row to non-admins too", async () => {
     renderAt("/settings", false);
-    const row = await screen.findByRole("link", { name: /Registries/ });
+    const main = await screen.findByRole("main");
+    const row = await within(main).findByRole("link", { name: /Registries/ });
     expect(row).toHaveAttribute("href", "/settings/registries");
     expect(row).toHaveTextContent("Shared registry logins");
   });

@@ -14,7 +14,7 @@ export function HostUpdatesCard({ hostId }: { hostId: string }) {
   const page = `/hosts/${encodeURIComponent(hostId)}/updates`;
 
   return (
-    <section aria-labelledby={titleId} className="rounded-lg border border-line bg-surface p-4">
+    <section aria-labelledby={titleId} className="rounded-lg border border-line bg-surface shadow-xs p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 id={titleId} className="text-sm font-semibold">
           <Link to={page} className="hover:text-accent">

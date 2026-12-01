@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
+import { ChevronRight, Plus, UsersRound } from "lucide-react";
 import { teamsKey, useTeams, type Team } from "../../api/teams";
 import { usersKey, useUsers, type AdminUser } from "../../api/users";
 import { Avatar } from "../../components/Avatar";
+import { SettingsHeader } from "../../components/SettingsList";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { Badge, Button, ErrorBanner, SearchField, table, IconLink } from "../../components/ui";
 import { CreateTeamDialog } from "./CreateTeamDialog";
 import { CreateUserDialog } from "./CreateUserDialog";
-import { AdminOnlyNote, PageHeader, useAdminId } from "./shared";
+import { AdminOnlyNote, useAdminId } from "./shared";
 
 const TABS = [
   { id: "users", label: "Users" },
@@ -20,31 +22,49 @@ function plural(n: number, one: string, many = one + "s"): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** One full-width table cell for loading, empty and no-match states. */
+function StateRow({ cols, children }: { cols: number; children: ReactNode }) {
+  return (
+    <tr>
+      <td colSpan={cols} className="px-3 py-6 text-center text-muted">
+        {children}
+      </td>
+    </tr>
+  );
+}
+
 function UserRow({ user, teams, self }: { user: AdminUser; teams: Map<number, string>; self: boolean }) {
   const teamNames = user.teamIds.map((id) => teams.get(id)).filter(Boolean);
   const access = user.isAdmin ? "Every host" : plural(user.hostIds.length, "host") + " directly";
+  const to = `/settings/users/${user.id}`;
   return (
-    <li>
-      <Link to={`/settings/users/${user.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-idle-bg">
-        <Avatar name={user.username} size={36} />
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-medium break-all">{user.username}</span>
-            {self && <span className="text-xs text-muted">(you)</span>}
-            <Badge tone={user.isAdmin ? "ok" : "idle"}>{user.isAdmin ? "Administrator" : "User"}</Badge>
-            {user.twoFactorEnabled && <Badge tone="ok">2FA</Badge>}
-            {user.mustChangePassword && <Badge tone="warn">Password change pending</Badge>}
-          </span>
-          <span className="text-xs text-muted">
-            {access}
-            {teamNames.length > 0 && ` · ${teamNames.join(", ")}`}
-          </span>
-        </span>
-        <span aria-hidden="true" className="text-muted">
-          ›
-        </span>
-      </Link>
-    </li>
+    <tr className={table.row}>
+      <td className={table.td}>
+        <div className="flex items-center gap-3">
+          <Avatar name={user.username} size={28} />
+          <Link to={to} className="font-medium break-all hover:text-accent hover:underline">
+            {user.username}
+          </Link>
+          {self && <span className="text-xs text-muted">(you)</span>}
+        </div>
+      </td>
+      <td className={table.td}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone={user.isAdmin ? "ok" : "idle"}>{user.isAdmin ? "Administrator" : "User"}</Badge>
+          {user.twoFactorEnabled && <Badge tone="ok">2FA</Badge>}
+          {user.mustChangePassword && <Badge tone="warn">Password change pending</Badge>}
+        </div>
+      </td>
+      <td className={`${table.td} text-muted`}>
+        {access}
+        {teamNames.length > 0 && ` · ${teamNames.join(", ")}`}
+      </td>
+      <td className={`${table.td} text-right`}>
+        <IconLink to={to} label={`Open ${user.username}`}>
+          <ChevronRight aria-hidden="true" />
+        </IconLink>
+      </td>
+    </tr>
   );
 }
 
@@ -63,29 +83,35 @@ function UsersTab({ selfId }: { selfId: number }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          aria-label="Search users"
-          placeholder="Search users or teams"
-          className={`${inputClass} min-w-0 flex-1`}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SearchField label="Search users" placeholder="Search users or teams" value={query} onChange={setQuery} />
         <Button variant="primary" onClick={() => setAdding(true)}>
+          <Plus aria-hidden="true" />
           Add user
         </Button>
       </div>
       {users.error && <ErrorBanner>{users.error.message}</ErrorBanner>}
-      {users.isPending && !users.error && <p className="text-muted">Loading…</p>}
-      {users.data && list.length === 0 && <p className="text-sm text-muted">No users match "{query}".</p>}
-      {list.length > 0 && (
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-          {list.map((u) => (
-            <UserRow key={u.id} user={u} teams={teamNames} self={u.id === selfId} />
-          ))}
-        </ul>
-      )}
+      <div className={table.wrap}>
+        <table className={`${table.table} min-w-[40rem]`}>
+          <thead className={table.head}>
+            <tr>
+              <th className={table.th}>User</th>
+              <th className={table.th}>Role</th>
+              <th className={table.th}>Host access</th>
+              <th className={`${table.th} text-right`}>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((u) => (
+              <UserRow key={u.id} user={u} teams={teamNames} self={u.id === selfId} />
+            ))}
+            {users.isPending && !users.error && <StateRow cols={4}>Loading…</StateRow>}
+            {users.data && list.length === 0 && <StateRow cols={4}>No users match "{query}".</StateRow>}
+          </tbody>
+        </table>
+      </div>
       {adding && (
         <CreateUserDialog
           onClose={() => setAdding(false)}
@@ -101,26 +127,31 @@ function UsersTab({ selfId }: { selfId: number }) {
 }
 
 function TeamRow({ team }: { team: Team }) {
+  const to = `/settings/teams/${team.id}`;
   return (
-    <li>
-      <Link to={`/settings/teams/${team.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-idle-bg">
-        <span
-          aria-hidden="true"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-accent-fg"
-        >
-          ⚇
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="font-medium break-all">{team.name}</span>
-          <span className="text-xs text-muted">
-            {plural(team.memberIds.length, "member")} · {plural(team.hostIds.length, "host")}
+    <tr className={table.row}>
+      <td className={table.td}>
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"
+          >
+            <UsersRound className="size-4" />
           </span>
-        </span>
-        <span aria-hidden="true" className="text-muted">
-          ›
-        </span>
-      </Link>
-    </li>
+          <Link to={to} className="font-medium break-all hover:text-accent hover:underline">
+            {team.name}
+          </Link>
+        </div>
+      </td>
+      <td className={`${table.td} text-muted`}>
+        {plural(team.memberIds.length, "member")} · {plural(team.hostIds.length, "host")}
+      </td>
+      <td className={`${table.td} text-right`}>
+        <IconLink to={to} label={`Open ${team.name}`}>
+          <ChevronRight aria-hidden="true" />
+        </IconLink>
+      </td>
+    </tr>
   );
 }
 
@@ -131,22 +162,34 @@ function TeamsTab() {
   const navigate = useNavigate();
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">Members of a team may use the hosts granted to the team.</p>
         <Button variant="primary" onClick={() => setAdding(true)}>
+          <Plus aria-hidden="true" />
           Add team
         </Button>
       </div>
       {teams.error && <ErrorBanner>{teams.error.message}</ErrorBanner>}
-      {teams.isPending && !teams.error && <p className="text-muted">Loading…</p>}
-      {teams.data && teams.data.length === 0 && <p className="text-sm text-muted">No teams yet.</p>}
-      {teams.data && teams.data.length > 0 && (
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-          {teams.data.map((t) => (
-            <TeamRow key={t.id} team={t} />
-          ))}
-        </ul>
-      )}
+      <div className={table.wrap}>
+        <table className={`${table.table} min-w-[32rem]`}>
+          <thead className={table.head}>
+            <tr>
+              <th className={table.th}>Team</th>
+              <th className={table.th}>Members and hosts</th>
+              <th className={`${table.th} text-right`}>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {teams.data?.map((t) => (
+              <TeamRow key={t.id} team={t} />
+            ))}
+            {teams.isPending && !teams.error && <StateRow cols={3}>Loading…</StateRow>}
+            {teams.data && teams.data.length === 0 && <StateRow cols={3}>No teams yet.</StateRow>}
+          </tbody>
+        </table>
+      </div>
       {adding && (
         <CreateTeamDialog
           onClose={() => setAdding(false)}
@@ -167,8 +210,8 @@ export function UsersPage() {
   const [tab, setTab] = useTabParam<TabId>(TABS.map((t) => t.id));
 
   return (
-    <section className="mx-auto max-w-2xl space-y-4">
-      <PageHeader title="Users and teams" />
+    <section className="mx-auto max-w-4xl space-y-4">
+      <SettingsHeader title="Users and teams" description="Accounts, roles and host access" />
       {selfId === null ? (
         <AdminOnlyNote />
       ) : (

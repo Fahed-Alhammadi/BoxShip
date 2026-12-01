@@ -1,6 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
 import { ApiError } from "../api/client";
 import {
   deleteMetricsHistory,
@@ -14,7 +13,8 @@ import {
 } from "../api/settings";
 import { useAuth } from "../auth/context";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { Button, ErrorBanner, inputClass } from "../components/ui";
+import { FormSection, SettingsHeader } from "../components/SettingsList";
+import { Button, ErrorBanner, inputClass, stickyBar } from "../components/ui";
 import { formatBytes } from "../format";
 
 type Form = Record<NumericSetting, string> & {
@@ -34,9 +34,10 @@ interface FieldDef {
   hint?: string;
 }
 
-const groups: { title: string; fields: FieldDef[] }[] = [
+const groups: { title: string; description: string; fields: FieldDef[] }[] = [
   {
     title: "Sign-in",
+    description: "Session length and the limit on failed sign-ins.",
     fields: [
       { name: "sessionTtlHours", label: "Session length", unit: "hours", hint: "Applies to new sign-ins and the next activity of current ones." },
       { name: "loginMaxFailures", label: "Failed sign-ins allowed", unit: "attempts" },
@@ -45,6 +46,7 @@ const groups: { title: string; fields: FieldDef[] }[] = [
   },
   {
     title: "Limits",
+    description: "Largest uploads and downloads, and idle consoles.",
     fields: [
       { name: "uploadLimitMb", label: "Upload size (build context, image import)", unit: "MB" },
       { name: "volumeDownloadLimitMb", label: "Volume file download size", unit: "MB" },
@@ -53,6 +55,7 @@ const groups: { title: string; fields: FieldDef[] }[] = [
   },
   {
     title: "Hosts",
+    description: "Adding hosts that run the agent.",
     fields: [
       {
         name: "agentJoinTokenHours",
@@ -64,6 +67,7 @@ const groups: { title: string; fields: FieldDef[] }[] = [
   },
   {
     title: "Stacks",
+    description: "Compose operations and stack file sizes.",
     fields: [
       {
         name: "stackDeployTimeoutMinutes",
@@ -356,8 +360,7 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
     <form onSubmit={submit} className="space-y-4" noValidate>
       {generalError && <ErrorBanner>{generalError}</ErrorBanner>}
       {groups.map((g) => (
-        <fieldset key={g.title} className="space-y-4 rounded-xl border border-line bg-surface p-4">
-          <legend className="px-1 text-sm font-semibold">{g.title}</legend>
+        <FormSection key={g.title} title={g.title} description={g.description} columns>
           {g.fields.map((f) => (
             <NumberField
               key={f.name}
@@ -368,10 +371,9 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
               onChange={(v) => set(f.name, v)}
             />
           ))}
-        </fieldset>
+        </FormSection>
       ))}
-      <fieldset className="space-y-4 rounded-xl border border-line bg-surface p-4">
-        <legend className="px-1 text-sm font-semibold">App templates</legend>
+      <FormSection title="App templates" description="An extra template list and how long it is kept." columns>
         <div className="space-y-1">
           <label htmlFor={urlId} className="block text-sm font-medium">
             Template list address
@@ -400,36 +402,37 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
           onChange={(v) => set("templateCacheMinutes", v)}
         />
         <div className="space-y-1">
-          <label htmlFor={privateId} className="flex items-center gap-2 text-sm font-medium">
+          <label htmlFor={privateId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <input
               id={privateId}
               type="checkbox"
+              className="size-4 cursor-pointer accent-accent"
               checked={form.fetchPrivateNetworks}
               aria-describedby={`${privateId}-hint`}
               onChange={(e) => set("fetchPrivateNetworks", e.target.checked)}
             />
             Allow template and Git addresses on private networks
           </label>
-          <p id={`${privateId}-hint`} className="text-xs text-muted">
+          <p id={`${privateId}-hint`} className="pl-6 text-xs text-muted">
             For a template list or Git server on your own network (10.x, 172.16–31.x, 192.168.x). Local and link-local
             addresses stay blocked.
           </p>
         </div>
-      </fieldset>
-      <fieldset className="space-y-4 rounded-xl border border-line bg-surface p-4">
-        <legend className="px-1 text-sm font-semibold">Metrics</legend>
+      </FormSection>
+      <FormSection title="Metrics" description="History for the host and container dashboards." columns>
         <div className="space-y-1">
-          <label htmlFor={metricsId} className="flex items-center gap-2 text-sm font-medium">
+          <label htmlFor={metricsId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <input
               id={metricsId}
               type="checkbox"
+              className="size-4 cursor-pointer accent-accent"
               checked={form.metricsEnabled}
               aria-describedby={`${metricsId}-hint`}
               onChange={(e) => set("metricsEnabled", e.target.checked)}
             />
             Keep metrics history
           </label>
-          <p id={`${metricsId}-hint`} className="text-xs text-muted">
+          <p id={`${metricsId}-hint`} className="pl-6 text-xs text-muted">
             Stores host and container CPU, memory, network and disk use for the dashboards. Live views work either way.
           </p>
         </div>
@@ -443,7 +446,9 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
             onChange={(v) => set(f.name, v)}
           />
         ))}
-        {sizeEstimate(form) && <p className="text-sm text-muted">{sizeEstimate(form)}</p>}
+        {sizeEstimate(form) && (
+          <p className="rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-muted">{sizeEstimate(form)}</p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="danger"
@@ -476,21 +481,21 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
             Stored metrics of every host and container are removed. New samples start with the next interval.
           </ConfirmDialog>
         )}
-      </fieldset>
-      <fieldset className="space-y-4 rounded-xl border border-line bg-surface p-4">
-        <legend className="px-1 text-sm font-semibold">Image updates</legend>
+      </FormSection>
+      <FormSection title="Image updates" description="How container images are checked for newer versions and updated." columns>
         <div className="space-y-1">
-          <label htmlFor={updatesId} className="flex items-center gap-2 text-sm font-medium">
+          <label htmlFor={updatesId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <input
               id={updatesId}
               type="checkbox"
+              className="size-4 cursor-pointer accent-accent"
               checked={form.updatesCheckEnabled}
               aria-describedby={`${updatesId}-hint`}
               onChange={(e) => set("updatesCheckEnabled", e.target.checked)}
             />
             Check for newer images
           </label>
-          <p id={`${updatesId}-hint`} className="text-xs text-muted">
+          <p id={`${updatesId}-hint`} className="pl-6 text-xs text-muted">
             Compares each running container&apos;s image with its registry. Nothing is updated without a click; Check now
             works either way.
           </p>
@@ -506,40 +511,41 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
           />
         ))}
         <div className="space-y-1">
-          <label htmlFor={hubId} className="flex items-center gap-2 text-sm font-medium">
+          <label htmlFor={hubId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <input
               id={hubId}
               type="checkbox"
+              className="size-4 cursor-pointer accent-accent"
               checked={form.updatesHubThroughEngine}
               aria-describedby={`${hubId}-hint`}
               onChange={(e) => set("updatesHubThroughEngine", e.target.checked)}
             />
             Ask Docker Hub through each host&apos;s engine
           </label>
-          <p id={`${hubId}-hint`} className="text-xs text-muted">
+          <p id={`${hubId}-hint`} className="pl-6 text-xs text-muted">
             By default the server asks Docker Hub itself with requests that do not count as pulls.
           </p>
           {form.updatesHubThroughEngine && (
-            <p role="note" className="text-xs text-warn">
+            <p role="note" className="ml-6 rounded-md bg-warn-bg px-2 py-1 text-xs text-warn">
               {HUB_ENGINE_COST}
             </p>
           )}
         </div>
-      </fieldset>
-      <fieldset className="space-y-4 rounded-xl border border-line bg-surface p-4">
-        <legend className="px-1 text-sm font-semibold">BoxShip updates</legend>
+      </FormSection>
+      <FormSection title="BoxShip updates" description="New versions of this server and its agents." columns>
         <div className="space-y-1">
-          <label htmlFor={downloadId} className="flex items-center gap-2 text-sm font-medium">
+          <label htmlFor={downloadId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <input
               id={downloadId}
               type="checkbox"
+              className="size-4 cursor-pointer accent-accent"
               checked={form.selfUpdateDownload}
               aria-describedby={`${downloadId}-hint`}
               onChange={(e) => set("selfUpdateDownload", e.target.checked)}
             />
             Download new versions in the background
           </label>
-          <p id={`${downloadId}-hint`} className="text-xs text-muted">
+          <p id={`${downloadId}-hint`} className="pl-6 text-xs text-muted">
             Nothing changes until you choose Update in Settings → BoxShip updates.
           </p>
         </div>
@@ -553,15 +559,15 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
             onChange={(v) => set(f.name, v)}
           />
         ))}
-      </fieldset>
-      <fieldset className="space-y-2 rounded-xl border border-line bg-surface p-4">
-        <legend className="px-1 text-sm font-semibold">Logging</legend>
+      </FormSection>
+      <FormSection title="Logging" description="How much the server writes to its log." columns>
+        <div className="space-y-1">
         <label htmlFor={levelId} className="block text-sm font-medium">
           Log level
         </label>
         <select
           id={levelId}
-          className={inputClass}
+          className={`${inputClass} w-40`}
           value={form.logLevel}
           onChange={(e) => set("logLevel", e.target.value)}
         >
@@ -573,24 +579,29 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
         </select>
         <p className="text-xs text-muted">Changes the server log output immediately.</p>
         {errorFor("logLevel") && <p className="text-xs text-bad">{errorFor("logLevel")}</p>}
-      </fieldset>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" variant="primary" disabled={sameForm(form, saved) || mutation.isPending}>
-          {mutation.isPending ? "Saving…" : "Save"}
-        </Button>
-        <Button
-          onClick={() => {
-            setForm(toForm(data.defaults));
-            setFieldError(null);
-          }}
-        >
-          Reset to defaults
-        </Button>
-        {toast && (
+        </div>
+      </FormSection>
+      <div className={stickyBar}>
+        {toast ? (
           <span role="status" className="text-sm text-ok">
             Settings saved.
           </span>
+        ) : (
+          !sameForm(form, saved) && <span className="text-sm text-muted">Unsaved changes</span>
         )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Button
+            onClick={() => {
+              setForm(toForm(data.defaults));
+              setFieldError(null);
+            }}
+          >
+            Reset to defaults
+          </Button>
+          <Button type="submit" variant="primary" disabled={sameForm(form, saved) || mutation.isPending}>
+            {mutation.isPending ? "Saving…" : "Save"}
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -602,16 +613,11 @@ export function ServerSettingsPage() {
   const q = useServerSettings(isAdmin);
 
   return (
-    <section className="mx-auto max-w-xl space-y-4">
-      <div className="flex items-center gap-2">
-        <Link to="/settings" className="text-sm text-muted hover:text-fg">
-          Settings
-        </Link>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <h1 className="text-lg font-semibold">Server</h1>
-      </div>
+    <section className="mx-auto max-w-4xl space-y-4">
+      <SettingsHeader
+        title="Server"
+        description="Applied right away, without a restart."
+      />
       {!isAdmin ? (
         <p className="text-sm text-muted">Only administrators can change server settings.</p>
       ) : (

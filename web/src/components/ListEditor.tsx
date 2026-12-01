@@ -1,4 +1,5 @@
-import { Button, inputClass } from "./ui";
+import { Plus, X } from "lucide-react";
+import { Button, IconButton, inputClass } from "./ui";
 
 interface Props {
   /** Accessible name, e.g. "Command"; items are "Command item 1". */
@@ -29,14 +30,24 @@ export function ListEditor({ label, value, onChange, placeholder, addLabel = "Ad
               aria-invalid={errors?.[i] ? true : undefined}
               onChange={(e) => onChange(value.map((v, j) => (j === i ? e.target.value : v)))}
             />
-            <Button aria-label={`Remove ${label} item ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}>
-              ×
-            </Button>
+            <IconButton
+              label={`Remove ${label} item ${i + 1}`}
+              tone="danger"
+              className="size-8 shrink-0"
+              onClick={() => onChange(value.filter((_, j) => j !== i))}
+            >
+              <X aria-hidden="true" />
+            </IconButton>
           </div>
           {errors?.[i] && <p className="text-xs text-bad">{errors[i]}</p>}
         </div>
       ))}
-      <Button onClick={() => onChange([...value, ""])}>{addLabel}</Button>
+      <div>
+        <Button onClick={() => onChange([...value, ""])}>
+          <Plus aria-hidden="true" />
+          {addLabel}
+        </Button>
+      </div>
     </div>
   );
 }

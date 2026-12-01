@@ -5,7 +5,8 @@ import { ApiError } from "../../api/client";
 import { shortVolumeName, useVolumes, volumeApi, volumesKey, type VolumeSummary } from "../../api/volumes";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { Plus, Trash2 } from "lucide-react";
+import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, SearchField, Segmented } from "../../components/ui";
 import { formatBytes, formatDate } from "../../format";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
@@ -181,39 +182,27 @@ export function VolumesPage() {
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold">Volumes</h2>
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            Create volume
-          </Button>
-          <Button onClick={() => setPruning(true)}>Prune</Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Filter by use" className="inline-flex overflow-hidden rounded-md border border-line">
-            {USE_FILTERS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={useFilter === f}
-                onClick={() => setUse(f)}
-                className={`cursor-pointer px-2.5 py-1 text-xs font-medium ${
-                  useFilter === f ? "bg-accent text-accent-fg" : "bg-surface text-fg hover:bg-idle-bg"
-                }`}
-              >
-                {f === "all" ? "All" : f === "used" ? "In use" : "Unused"}
-              </button>
-            ))}
-          </div>
-          <input
-            type="search"
-            aria-label="Search volumes"
-            placeholder="Search name, driver, container…"
-            className={`${inputClass} w-64 max-w-full`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
+      <PageHeader
+        title="Volumes"
+        description={list.data ? `${list.data.length} volumes` : undefined}
+        actions={
+          <>
+            <Button onClick={() => setPruning(true)}>Prune</Button>
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
+              Create volume
+            </Button>
+          </>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField label="Search volumes" placeholder="Search name, driver, container…" value={search} onChange={setSearch} />
+        <Segmented
+          label="Filter by use"
+          options={USE_FILTERS.map((f) => ({ id: f, label: f === "all" ? "All" : f === "used" ? "In use" : "Unused" }))}
+          value={useFilter}
+          onChange={setUse}
+        />
       </div>
 
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
@@ -224,20 +213,20 @@ export function VolumesPage() {
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+      <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-xs">
         <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead className="border-b border-line text-xs text-muted uppercase">
+          <thead className="border-b border-line bg-surface-2 text-xs text-muted">
             <tr>
               <th className="px-3 py-2 font-medium">Name</th>
               <th className="px-3 py-2 font-medium">Driver</th>
               <th className="px-3 py-2 font-medium">Created</th>
               <th className="px-3 py-2 font-medium">Used by</th>
-              <th className="px-3 py-2 font-medium">Actions</th>
+              <th className="px-3 py-2 text-right font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((v) => (
-              <tr key={v.name} className="border-b border-line last:border-0 hover:bg-bg">
+              <tr key={v.name} className="border-b border-line last:border-0 hover:bg-surface-2">
                 <td className="px-3 py-2 font-medium">
                   <Link
                     to={`${page}/${encodeURIComponent(v.name)}`}
@@ -261,17 +250,18 @@ export function VolumesPage() {
                     <span className="text-muted">Unused</span>
                   )}
                 </td>
-                <td className="px-3 py-2">
-                  <Button
-                    variant="danger"
+                <td className="px-3 py-1.5 text-right">
+                  <IconButton
+                    tone="danger"
+                    label="Remove"
                     disabled={remove.isPending}
                     onClick={() => {
                       setForce(false);
                       setRemoveTarget(v);
                     }}
                   >
-                    Remove
-                  </Button>
+                    <Trash2 aria-hidden="true" />
+                  </IconButton>
                 </td>
               </tr>
             ))}

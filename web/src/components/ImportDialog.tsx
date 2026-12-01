@@ -39,11 +39,11 @@ export function ImportDialog({ hostId, onClose }: { hostId: string; onClose: () 
     <DialogFrame title="Import images" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         <label className="block space-y-1 text-sm">
-          <span>Image archive</span>
+          <span className="font-medium">Image archive</span>
           <input
             type="file"
             accept=".tar,.tar.gz,.tgz,application/x-tar,application/gzip"
-            className="block w-full text-sm file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-surface file:px-2.5 file:py-1 file:text-xs file:text-fg"
+            className="block w-full text-sm text-muted file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line-strong file:bg-surface file:px-3 file:text-[13px] file:font-medium file:text-fg file:shadow-xs hover:file:bg-surface-2"
             disabled={running}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />

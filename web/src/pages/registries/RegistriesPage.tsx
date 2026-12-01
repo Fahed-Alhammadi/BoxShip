@@ -1,42 +1,62 @@
 import { Link } from "react-router";
+import { ChevronRight, Plus } from "lucide-react";
 import { kindLabel, useRegistries } from "../../api/registries";
 import type { Registry, RegistryKind } from "../../api/types";
-import { Badge, ErrorBanner } from "../../components/ui";
-import { PageHeader, useAdminId } from "../users/shared";
+import { SettingsHeader } from "../../components/SettingsList";
+import { Badge, ButtonLink, ErrorBanner, table, IconLink } from "../../components/ui";
+import { useAdminId } from "../users/shared";
 
 const KIND_TILE: Record<RegistryKind, { text: string; className: string }> = {
   dockerhub: { text: "Hub", className: "bg-[#015ad0] text-white" },
-  ghcr: { text: "GH", className: "bg-[#09224a] text-white" },
+  ghcr: { text: "GH", className: "bg-nav-bg text-white" },
   v2: { text: "v2", className: "bg-idle-bg text-fg" },
 };
 
 /** The kind's tile (text only: no logos are loaded from third parties). */
-export function KindTile({ kind }: { kind: RegistryKind | string }) {
+export function KindTile({ kind, size = "md" }: { kind: RegistryKind | string; size?: "sm" | "md" }) {
   const tile = KIND_TILE[kind as RegistryKind] ?? KIND_TILE.v2;
+  const box = size === "sm" ? "size-7 text-[10px]" : "size-9 text-xs";
   return (
     <span
       aria-hidden="true"
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold ${tile.className}`}
+      className={`flex shrink-0 items-center justify-center rounded-md font-semibold ${box} ${tile.className}`}
     >
       {tile.text}
     </span>
   );
 }
 
-function RegistryRowContent({ r }: { r: Registry }) {
+function RegistryRow({ r, isAdmin }: { r: Registry; isAdmin: boolean }) {
+  const to = `/settings/registries/${r.id}`;
   return (
-    <>
-      <KindTile kind={r.kind} />
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="font-medium break-all">{r.name}</span>
-          {r.shared && <Badge tone="ok">Shared</Badge>}
-        </span>
-        <span className="text-xs break-all text-muted">
-          {kindLabel(r.kind)} · {r.address} · {r.username}
-        </span>
-      </span>
-    </>
+    <tr className={table.row}>
+      <td className={table.td}>
+        <div className="flex items-center gap-3">
+          <KindTile kind={r.kind} size="sm" />
+          <span className="flex min-w-0 flex-col">
+            {isAdmin ? (
+              <Link to={to} className="font-medium break-all hover:text-accent hover:underline">
+                {r.name}
+              </Link>
+            ) : (
+              <span className="font-medium break-all">{r.name}</span>
+            )}
+            <span className="text-xs text-muted">{kindLabel(r.kind)}</span>
+          </span>
+        </div>
+      </td>
+      <td className={`${table.td} font-mono text-xs break-all text-muted`}>
+        {r.address} · {r.username}
+      </td>
+      <td className={table.td}>{r.shared ? <Badge tone="ok">Shared</Badge> : <span className="text-muted">—</span>}</td>
+      {isAdmin && (
+        <td className={`${table.td} text-right`}>
+          <IconLink to={to} label={`Edit ${r.name}`}>
+            <ChevronRight aria-hidden="true" />
+          </IconLink>
+        </td>
+      )}
+    </tr>
   );
 }
 
@@ -49,69 +69,63 @@ export function RegistriesPage() {
   const isAdmin = adminId !== null;
   const registries = useRegistries();
   const list = Array.isArray(registries.data) ? registries.data : [];
+  const cols = isAdmin ? 4 : 3;
 
   return (
-    <section className="mx-auto max-w-2xl space-y-4">
-      <PageHeader title="Registries" />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">
-          {isAdmin
+    <section className="mx-auto max-w-4xl space-y-4">
+      <SettingsHeader
+        title="Registries"
+        description={
+          isAdmin
             ? "Saved logins for pulls, builds and stack deploys. Each is sent only to the host doing that operation."
-            : "Logins an administrator shared with all users. Pulls, builds and stack deploys from these registries use them."}
-        </p>
-        {isAdmin && (
-          <Link
-            to="/settings/registries/new"
-            className="inline-flex items-center rounded-md border border-transparent bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg hover:opacity-90"
-          >
-            Add registry
-          </Link>
-        )}
-      </div>
-      {registries.error && (
-        <ErrorBanner>{registries.error.message}</ErrorBanner>
-      )}
-      {registries.isPending && !registries.error && (
-        <p className="text-muted">Loading…</p>
-      )}
-      {registries.isSuccess && list.length === 0 && (
-        <p className="text-sm text-muted">
-          {isAdmin
-            ? "No registries yet. Pulls are anonymous until you add one."
-            : "No shared registries."}
-        </p>
-      )}
-      {list.length > 0 && (
-        <ul
-          aria-label="Registries"
-          className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface"
-        >
-          {list.map((r) => (
-            <li key={r.id}>
-              {isAdmin ? (
-                <Link
-                  to={`/settings/registries/${r.id}`}
-                  className="flex items-center gap-3 px-4 py-3 hover:bg-idle-bg"
-                >
-                  <RegistryRowContent r={r} />
-                  <span aria-hidden="true" className="text-muted">
-                    ›
-                  </span>
-                </Link>
-              ) : (
-                <div className="flex items-center gap-3 px-4 py-3">
-                  <RegistryRowContent r={r} />
-                </div>
+            : "Logins an administrator shared with all users. Pulls, builds and stack deploys from these registries use them."
+        }
+        actions={
+          isAdmin && (
+            <ButtonLink to="/settings/registries/new" variant="primary">
+              <Plus aria-hidden="true" />
+              Add registry
+            </ButtonLink>
+          )
+        }
+      />
+      {registries.error && <ErrorBanner>{registries.error.message}</ErrorBanner>}
+      <div className={table.wrap}>
+        <table aria-label="Registries" className={`${table.table} min-w-[36rem]`}>
+          <thead className={table.head}>
+            <tr>
+              <th className={table.th}>Name</th>
+              <th className={table.th}>Address and user</th>
+              <th className={table.th}>Sharing</th>
+              {isAdmin && (
+                <th className={`${table.th} text-right`}>
+                  <span className="sr-only">Actions</span>
+                </th>
               )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {!isAdmin && (
-        <p className="text-sm text-muted">
-          Need another registry? Ask an administrator to add it.
-        </p>
-      )}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((r) => (
+              <RegistryRow key={r.id} r={r} isAdmin={isAdmin} />
+            ))}
+            {registries.isPending && !registries.error && (
+              <tr>
+                <td colSpan={cols} className="px-3 py-6 text-center text-muted">
+                  Loading…
+                </td>
+              </tr>
+            )}
+            {registries.isSuccess && list.length === 0 && (
+              <tr>
+                <td colSpan={cols} className="px-3 py-6 text-center text-muted">
+                  {isAdmin ? "No registries yet. Pulls are anonymous until you add one." : "No shared registries."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {!isAdmin && <p className="text-sm text-muted">Need another registry? Ask an administrator to add it.</p>}
     </section>
   );
 }

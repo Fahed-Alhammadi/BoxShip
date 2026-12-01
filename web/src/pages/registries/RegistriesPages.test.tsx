@@ -152,14 +152,16 @@ describe("registry matching", () => {
 describe("RegistriesPage", () => {
   it("admins see every registry with kind, address, user and Shared, and can add one", async () => {
     b3RenderRegistries("/settings/registries");
-    const list = await screen.findByRole("list", { name: "Registries" });
-    const rows = within(list).getAllByRole("link");
+    // A table now: one row per registry (after the header row), its name links to the registry.
+    const list = await screen.findByRole("table", { name: "Registries" });
+    const rows = within(list).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("Docker Hub");
     expect(rows[0]).toHaveTextContent("docker.io · me");
     expect(rows[1]).toHaveTextContent("Shared");
     expect(rows[0]).not.toHaveTextContent("Shared");
-    expect(rows[2]).toHaveAttribute("href", "/settings/registries/3");
+    for (const row of rows) expect(within(row).getAllByRole("link").length).toBeGreaterThan(0);
+    expect(within(rows[2]).getByRole("link", { name: "Edit Work" })).toHaveAttribute("href", "/settings/registries/3");
     expect(screen.getByRole("link", { name: "Add registry" })).toHaveAttribute(
       "href",
       "/settings/registries/new",
@@ -168,7 +170,7 @@ describe("RegistriesPage", () => {
 
   it("users see the shared registries read-only", async () => {
     b3RenderRegistries("/settings/registries", { admin: false });
-    const list = await screen.findByRole("list", { name: "Registries" });
+    const list = await screen.findByRole("table", { name: "Registries" });
     expect(within(list).getByText("GitHub")).toBeInTheDocument();
     expect(within(list).queryAllByRole("link")).toHaveLength(0);
     expect(

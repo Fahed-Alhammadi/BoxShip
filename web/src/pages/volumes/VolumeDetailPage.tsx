@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { shortVolumeName, useVolume, volumeApi, volumesKey } from "../../api/volumes";
@@ -6,7 +6,8 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { FileBrowser } from "../../components/FileBrowser";
 import { JsonView } from "../../components/JsonView";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Badge, Button, ErrorBanner } from "../../components/ui";
+import { Trash2 } from "lucide-react";
+import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts } from "../../components/ui";
 import { formatDate } from "../../format";
 
 const TABS = [
@@ -15,28 +16,6 @@ const TABS = [
   { id: "inspect", label: "Inspect" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
-
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted">{k}</dt>
-          <dd className="min-w-0 break-words">{v || "—"}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2 rounded-lg border border-line bg-surface p-4">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {children}
-    </section>
-  );
-}
 
 function MapList({ map }: { map: Record<string, string> | null | undefined }) {
   const entries = Object.entries(map ?? {}).sort(([a], [b]) => a.localeCompare(b));
@@ -78,24 +57,32 @@ export function VolumeDetailPage() {
 
   const v = q.data;
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Link to={list} className="text-sm text-muted hover:text-accent">
-            Volumes ›
-          </Link>
-          <h2 className="font-mono text-sm font-semibold break-all" title={name}>
+    <section className="space-y-4">
+      <DetailHeader
+        back={{ to: list, label: "Volumes" }}
+        title={
+          <span className="font-mono" title={name}>
             {v ? shortVolumeName(v) : name}
-          </h2>
-          {v?.anonymous && <Badge tone="idle">Anonymous</Badge>}
-          {v && (v.usedBy.length > 0 ? <Badge tone="ok">In use</Badge> : <Badge tone="idle">Unused</Badge>)}
-        </div>
-        {v && (
-          <Button variant="danger" onClick={() => setRemoving(true)} disabled={remove.isPending}>
-            Remove
-          </Button>
-        )}
-      </div>
+          </span>
+        }
+        badges={
+          v && (
+            <>
+              {v.usedBy.length > 0 ? <Badge tone="ok">In use</Badge> : <Badge tone="idle">Unused</Badge>}
+              {v.anonymous && <Badge tone="idle">Anonymous</Badge>}
+            </>
+          )
+        }
+        subtitle={v && <span className="font-mono text-xs">{v.driver}</span>}
+        actions={
+          v && (
+            <Button variant="danger" onClick={() => setRemoving(true)} disabled={remove.isPending}>
+              <Trash2 aria-hidden="true" />
+              Remove
+            </Button>
+          )
+        }
+      />
       {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {v && (
@@ -103,7 +90,7 @@ export function VolumeDetailPage() {
           <Tabs tabs={TABS} active={tab} onChange={setTab} label="Volume sections" />
           <TabPanel active={tab}>
             {tab === "info" && (
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="grid items-start gap-4 xl:grid-cols-2">
                 <Card title="Volume">
                   <Facts
                     rows={[
@@ -122,7 +109,7 @@ export function VolumeDetailPage() {
                     <ul className="space-y-1 text-sm">
                       {v.usedBy.map((c) => (
                         <li key={c}>
-                          <Link to={`${containers}/${encodeURIComponent(c)}`} className="hover:text-accent">
+                          <Link to={`${containers}/${encodeURIComponent(c)}`} className="font-medium text-accent hover:underline">
                             {c}
                           </Link>
                         </li>
@@ -139,12 +126,16 @@ export function VolumeDetailPage() {
               </div>
             )}
             {tab === "files" && (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <p className="text-xs text-muted">Read-only. Files are read by a short-lived, locked-down helper container.</p>
                 <FileBrowser hostId={hostId} volume={name} path={path} onNavigate={navigatePath} />
               </div>
             )}
-            {tab === "inspect" && <JsonView value={v.raw} label="Volume inspect" />}
+            {tab === "inspect" && (
+              <Card>
+                <JsonView value={v.raw} label="Volume inspect" />
+              </Card>
+            )}
           </TabPanel>
         </>
       )}

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import type { Host, UpdatesSummary } from "../api/types";
 import { AuthContext, type AuthContextValue } from "../auth/context";
 import { HostLayout } from "./HostLayout";
+import { Layout } from "./Layout";
 import { jsonResponse, mockFetch, renderWithProviders } from "../test-utils";
 
 // The Updates tab's count comes from useUpdatesSummary (Milestone 6).
@@ -36,14 +37,19 @@ const auth: AuthContextValue = {
   endSession: () => {},
 };
 
+/** The host's areas live in the sidebar. */
+const hostNav = () => within(screen.getByRole("navigation", { name: "Host sections" }));
+
 function renderAt(route: string) {
   mockFetch(() => jsonResponse(200, [local, other]));
   renderWithProviders(
     <AuthContext.Provider value={auth}>
       <Routes>
+        <Route element={<Layout />}>
         <Route path="/hosts/:hostId" element={<HostLayout />}>
           <Route index element={<p>overview body</p>} />
           <Route path="updates" element={<p>updates body</p>} />
+        </Route>
         </Route>
       </Routes>
     </AuthContext.Provider>,
@@ -55,7 +61,7 @@ describe("HostLayout Updates tab", () => {
   it("shows the host's update count on the tab", async () => {
     renderAt("/hosts/local/updates");
     expect(await screen.findByText("updates body")).toBeInTheDocument();
-    const tab = screen.getByRole("link", { name: /^Updates\W+3$/ });
+    const tab = hostNav().getByRole("link", { name: /^Updates\W+3$/ });
     expect(tab).toHaveAttribute("href", "/hosts/local/updates");
     expect(tab).toHaveAttribute("aria-current", "page");
   });
@@ -63,6 +69,6 @@ describe("HostLayout Updates tab", () => {
   it("shows no count without updates", async () => {
     renderAt("/hosts/bbbbbbbbbbbb");
     expect(await screen.findByText("overview body")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Updates" })).toHaveTextContent(/^Updates$/);
+    expect(hostNav().getByRole("link", { name: "Updates" })).toHaveTextContent(/^Updates$/);
   });
 });

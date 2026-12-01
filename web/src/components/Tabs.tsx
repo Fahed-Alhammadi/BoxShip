@@ -56,7 +56,7 @@ export function Tabs<T extends string>({ tabs, active, onChange, label, idPrefix
   }
 
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-line">
+    <div role="tablist" aria-label={label} className="flex gap-5 overflow-x-auto border-b border-line">
       {tabs.map((t, i) => {
         const selected = t.id === active;
         return (
@@ -73,7 +73,7 @@ export function Tabs<T extends string>({ tabs, active, onChange, label, idPrefix
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={`-mb-px shrink-0 cursor-pointer border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap ${
+            className={`-mb-px shrink-0 cursor-pointer border-b-2 px-0.5 py-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
               selected ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"
             }`}
           >
@@ -88,7 +88,7 @@ export function Tabs<T extends string>({ tabs, active, onChange, label, idPrefix
 /** The panel shown for the active tab. */
 export function TabPanel({ active, idPrefix = "tab", children }: { active: string; idPrefix?: string; children: ReactNode }) {
   return (
-    <div role="tabpanel" id={`${idPrefix}-panel`} aria-labelledby={`${idPrefix}-${active}`} className="pt-3">
+    <div role="tabpanel" id={`${idPrefix}-panel`} aria-labelledby={`${idPrefix}-${active}`} className="pt-4">
       {children}
     </div>
   );

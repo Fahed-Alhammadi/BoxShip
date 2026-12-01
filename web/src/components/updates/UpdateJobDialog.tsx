@@ -25,7 +25,7 @@ function Outcome({ job }: { job: UpdateJob }) {
   switch (job.status) {
     case "done":
       return (
-        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+        <p role="status" className="rounded-md border border-ok/30 bg-ok-bg px-3 py-2 text-sm text-ok">
           {isRollbackJob(job)
             ? "Rolled back: the previous image runs again."
             : many
@@ -35,7 +35,7 @@ function Outcome({ job }: { job: UpdateJob }) {
       );
     case "rolled-back":
       return (
-        <div role="alert" className="space-y-1 rounded-md border border-warn bg-warn-bg px-3 py-2 text-sm text-warn">
+        <div role="alert" className="space-y-1 rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn">
           <p className="font-medium">The update did not work and was rolled back.</p>
           {job.error && <p>{job.error}</p>}
           <p>
@@ -110,7 +110,7 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
   const look = job ? jobLook(job.status) : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div
         ref={ref}
         role="dialog"
@@ -119,7 +119,7 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
         aria-busy={!final}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-lg border border-line bg-surface p-4 shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-xl border border-line bg-surface p-5 shadow-2xl"
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id={titleId} className="text-base font-semibold">

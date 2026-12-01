@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
+import { FileDown } from "lucide-react";
 import {
   exportUrl,
   imagesKey,
@@ -12,7 +13,7 @@ import {
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { JsonView } from "../../components/JsonView";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Button, ErrorBanner } from "../../components/ui";
+import { Button, Card, DetailHeader, ErrorBanner, Facts, buttonClass, table } from "../../components/ui";
 import { formatBytes, formatDate, shortId } from "../../format";
 
 const TAB_IDS = ["info", "history", "inspect"] as const;
@@ -21,15 +22,6 @@ const TABS = [
   { id: "history", label: "History" },
   { id: "inspect", label: "Inspect" },
 ] as const;
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="contents">
-      <dt className="text-muted">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </div>
-  );
-}
 
 function Mono({ items }: { items: string[] | null | undefined }) {
   if (!items || items.length === 0) return <>—</>;
@@ -45,65 +37,65 @@ function Mono({ items }: { items: string[] | null | undefined }) {
 }
 
 function argv(a: string[] | null | undefined): string {
-  return a && a.length > 0 ? JSON.stringify(a) : "—";
+  return a && a.length > 0 ? JSON.stringify(a) : "";
 }
 
 function Info({ img, onUntag }: { img: ImageInspect; onUntag: (tag: string) => void }) {
   const c = img.Config ?? {};
   const tags = img.RepoTags ?? [];
   const labels = Object.entries(c.Labels ?? {}).map(([k, v]) => `${k}=${v}`);
+  const mono = "font-mono text-xs break-all";
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-      <Row label="ID">
-        <span className="font-mono text-xs break-all">{img.Id}</span>
-      </Row>
-      <Row label="Tags">
-        {tags.length === 0 ? (
-          "—"
-        ) : (
-          <ul className="space-y-1">
-            {tags.map((t) => (
-              <li key={t} className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs break-all">{t}</span>
-                {tags.length > 1 && (
-                  <Button aria-label={`Untag ${t}`} onClick={() => onUntag(t)}>
-                    Untag
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Row>
-      <Row label="Digests">
-        <Mono items={img.RepoDigests} />
-      </Row>
-      <Row label="Size">{img.Size !== undefined ? formatBytes(img.Size) : "—"}</Row>
-      <Row label="Created">{formatDate(img.Created)}</Row>
-      <Row label="Platform">
-        {[img.Os, img.Architecture, img.Variant].filter(Boolean).join("/") || "—"}
-      </Row>
-      <Row label="Command">
-        <span className="font-mono text-xs break-all">{argv(c.Cmd)}</span>
-      </Row>
-      <Row label="Entrypoint">
-        <span className="font-mono text-xs break-all">{argv(c.Entrypoint)}</span>
-      </Row>
-      <Row label="Working dir">{c.WorkingDir || "—"}</Row>
-      <Row label="User">{c.User || "—"}</Row>
-      <Row label="Exposed ports">
-        <Mono items={Object.keys(c.ExposedPorts ?? {})} />
-      </Row>
-      <Row label="Volumes">
-        <Mono items={Object.keys(c.Volumes ?? {})} />
-      </Row>
-      <Row label="Environment">
-        <Mono items={c.Env} />
-      </Row>
-      <Row label="Labels">
-        <Mono items={labels} />
-      </Row>
-    </dl>
+    <div className="grid items-start gap-4 xl:grid-cols-2">
+      <Card title="Image">
+        <Facts
+          rows={[
+            ["ID", <span className={mono}>{img.Id}</span>],
+            [
+              "Tags",
+              tags.length === 0 ? (
+                ""
+              ) : (
+                <ul className="space-y-1">
+                  {tags.map((t) => (
+                    <li key={t} className="flex flex-wrap items-center gap-2">
+                      <span className={mono}>{t}</span>
+                      {tags.length > 1 && (
+                        <Button variant="ghost" className="h-6 px-1.5 text-xs" aria-label={`Untag ${t}`} onClick={() => onUntag(t)}>
+                          Untag
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ),
+            ],
+            ["Digests", <Mono items={img.RepoDigests} />],
+            ["Size", img.Size !== undefined ? formatBytes(img.Size) : ""],
+            ["Created", formatDate(img.Created)],
+            ["Platform", [img.Os, img.Architecture, img.Variant].filter(Boolean).join("/")],
+          ]}
+        />
+      </Card>
+      <Card title="Configuration">
+        <Facts
+          rows={[
+            ["Command", argv(c.Cmd) && <span className={mono}>{argv(c.Cmd)}</span>],
+            ["Entrypoint", argv(c.Entrypoint) && <span className={mono}>{argv(c.Entrypoint)}</span>],
+            ["Working dir", c.WorkingDir && <span className={mono}>{c.WorkingDir}</span>],
+            ["User", c.User],
+            ["Exposed ports", <Mono items={Object.keys(c.ExposedPorts ?? {})} />],
+            ["Volumes", <Mono items={Object.keys(c.Volumes ?? {})} />],
+          ]}
+        />
+      </Card>
+      <Card title="Environment">
+        {c.Env?.length ? <Mono items={c.Env} /> : <p className="text-sm text-muted">None.</p>}
+      </Card>
+      <Card title="Labels">
+        {labels.length ? <Mono items={labels} /> : <p className="text-sm text-muted">None.</p>}
+      </Card>
+    </div>
   );
 }
 
@@ -112,23 +104,23 @@ function History({ hostId, imageId }: { hostId: string; imageId: string }) {
   if (q.error) return <ErrorBanner>{q.error.message}</ErrorBanner>;
   if (!q.data) return <p className="text-sm text-muted">Loading…</p>;
   return (
-    <div className="overflow-x-auto rounded-lg border border-line">
-      <table className="w-full min-w-[40rem] text-left text-sm">
-        <thead className="border-b border-line text-xs text-muted uppercase">
+    <div className={table.wrap}>
+      <table className={`${table.table} min-w-[40rem]`}>
+        <thead className={table.head}>
           <tr>
-            <th className="px-3 py-2 font-medium">Layer</th>
-            <th className="px-3 py-2 font-medium">Created</th>
-            <th className="px-3 py-2 font-medium">Size</th>
-            <th className="px-3 py-2 font-medium">Created by</th>
+            <th className={table.th}>Layer</th>
+            <th className={table.th}>Created</th>
+            <th className={table.th}>Size</th>
+            <th className={table.th}>Created by</th>
           </tr>
         </thead>
         <tbody>
           {q.data.map((h, i) => (
-            <tr key={`${h.id}-${i}`} className="border-b border-line align-top last:border-0">
-              <td className="px-3 py-2 font-mono text-xs">{h.id === "<missing>" ? "—" : shortId(h.id)}</td>
-              <td className="px-3 py-2 whitespace-nowrap text-muted">{formatDate(h.created)}</td>
-              <td className="px-3 py-2 tabular-nums">{formatBytes(h.size)}</td>
-              <td className="px-3 py-2 font-mono text-xs break-all">
+            <tr key={`${h.id}-${i}`} className={`${table.row} align-top`}>
+              <td className={`${table.td} font-mono text-xs`}>{h.id === "<missing>" ? "—" : shortId(h.id)}</td>
+              <td className={`${table.td} whitespace-nowrap text-muted`}>{formatDate(h.created)}</td>
+              <td className={`${table.td} whitespace-nowrap tabular-nums`}>{formatBytes(h.size)}</td>
+              <td className={`${table.td} font-mono text-xs break-all`}>
                 {h.createdBy || "—"}
                 {h.comment && <div className="text-muted">{h.comment}</div>}
               </td>
@@ -161,34 +153,32 @@ export function ImageDetailPage() {
   const title = img?.RepoTags?.[0] ?? shortId(imageId);
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <Link to={list} className="text-xs text-muted hover:text-accent">
-            ← Images
-          </Link>
-          <h2 className="font-mono text-base font-semibold break-all">{title}</h2>
-        </div>
-        <a
-          href={exportUrl(hostId, imageId)}
-          download
-          className="inline-flex items-center rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium hover:bg-idle-bg"
-        >
-          Export
-        </a>
-      </div>
+    <section className="space-y-4">
+      <DetailHeader
+        back={{ to: list, label: "Images" }}
+        title={<span className="font-mono">{title}</span>}
+        subtitle={img ? <span className="font-mono text-xs">{shortId(img.Id)}</span> : undefined}
+        actions={
+          <a href={exportUrl(hostId, imageId)} download className={buttonClass()}>
+            <FileDown aria-hidden="true" />
+            Export
+          </a>
+        }
+      />
 
       {inspect.error && <ErrorBanner>{inspect.error.message}</ErrorBanner>}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
 
-      <div className="rounded-lg border border-line bg-surface p-4">
-        <Tabs tabs={TABS} active={tab} onChange={setTab} label="Image sections" idPrefix="image-tab" />
-        <TabPanel active={tab} idPrefix="image-tab">
-          {tab === "info" && (img ? <Info img={img} onUntag={setUntag} /> : !inspect.error && <p className="text-sm text-muted">Loading…</p>)}
-          {tab === "history" && <History hostId={hostId} imageId={imageId} />}
-          {tab === "inspect" && img && <JsonView value={img} label="image JSON" />}
-        </TabPanel>
-      </div>
+      <Tabs tabs={TABS} active={tab} onChange={setTab} label="Image sections" idPrefix="image-tab" />
+      <TabPanel active={tab} idPrefix="image-tab">
+        {tab === "info" && (img ? <Info img={img} onUntag={setUntag} /> : !inspect.error && <p className="text-sm text-muted">Loading…</p>)}
+        {tab === "history" && <History hostId={hostId} imageId={imageId} />}
+        {tab === "inspect" && img && (
+          <Card>
+            <JsonView value={img} label="image JSON" />
+          </Card>
+        )}
+      </TabPanel>
 
       {untag && (
         <ConfirmDialog

@@ -54,7 +54,7 @@ export function ContainerHistory({ hostId, name }: { hostId: string; name: strin
     body = <p className="text-sm text-muted">History is not available: {q.error.message}</p>;
   } else if (points.length < 2) {
     body = enabled ? (
-      <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted">
+      <p className="rounded-lg border border-dashed border-line-strong px-3 py-8 text-center text-sm text-muted">
         No history yet. BoxShip samples running containers {everyText(interval)}; the charts appear after two samples.
       </p>
     ) : (
@@ -100,7 +100,7 @@ export function ContainerHistory({ hostId, name }: { hostId: string; name: strin
   return (
     <section aria-labelledby={id} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={id} className="text-sm font-semibold">
+        <h3 id={id} className="text-[15px] font-semibold">
           History
         </h3>
         <RangePicker value={range} onChange={setPicked} retentionHours={retention} />

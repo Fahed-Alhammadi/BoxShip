@@ -184,7 +184,7 @@ describe("AccountPage", () => {
       "href",
       "/settings/account/two-factor",
     );
-    const buttons = screen.getAllByRole("button");
+    const buttons = within(screen.getByRole("main")).getAllByRole("button");
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toHaveAccessibleName("Sign out");
     expect(buttons[1]).toHaveAccessibleName("Delete account");

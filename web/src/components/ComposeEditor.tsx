@@ -75,7 +75,7 @@ function buildTheme(cm: CM) {
     "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-1px" },
     ".cm-content": { fontFamily: "var(--font-mono)", caretColor: "var(--fg)" },
     ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.5" },
-    ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
+    ".cm-gutters": { backgroundColor: "var(--surface-2)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
     ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--accent) 6%, transparent)" },
     ".cm-activeLineGutter": { backgroundColor: "color-mix(in srgb, var(--accent) 10%, transparent)" },
     ".cm-cursor": { borderLeftColor: "var(--fg)" },
@@ -191,7 +191,7 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
           requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2));
         }}
         style={{ minHeight }}
-        className="block w-full resize-y rounded-md border border-line bg-surface p-3 font-mono text-[13px] leading-6 text-fg"
+        className="block w-full resize-y rounded-md border border-line-strong bg-surface p-3 font-mono text-[13px] leading-6 text-fg focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25"
       />
     );
   }
@@ -200,7 +200,7 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
       ref={host}
       data-testid="code-editor"
       style={{ minHeight }}
-      className="overflow-hidden rounded-md border border-line [&_.cm-editor]:min-h-[inherit] [&_.cm-scroller]:min-h-[inherit]"
+      className="overflow-hidden rounded-md border border-line-strong [&_.cm-editor]:min-h-[inherit] [&_.cm-scroller]:min-h-[inherit]"
     />
   );
 }

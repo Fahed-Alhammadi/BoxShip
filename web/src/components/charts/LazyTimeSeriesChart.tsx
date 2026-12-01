@@ -8,8 +8,8 @@ const Chart = lazy(() => import("./TimeSeriesChart").then((m) => ({ default: m.T
 /** A same-size placeholder while the chart module loads. */
 export function ChartSkeleton({ title, height = 140 }: { title: string; height?: number }) {
   return (
-    <div className="rounded-lg border border-line bg-surface p-3" aria-busy="true" aria-label={`${title} chart loading`}>
-      <span className="text-xs font-medium text-muted uppercase">{title}</span>
+    <div className="rounded-lg border border-line bg-surface px-4 pt-3.5 pb-3 shadow-xs" aria-busy="true" aria-label={`${title} chart loading`}>
+      <span className="text-sm font-semibold">{title}</span>
       <div className="mt-2 animate-pulse rounded-sm bg-idle-bg" style={{ height: height + 20 }} />
     </div>
   );

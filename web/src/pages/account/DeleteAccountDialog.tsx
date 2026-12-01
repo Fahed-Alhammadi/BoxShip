@@ -56,7 +56,7 @@ export function DeleteAccountDialog({ username, twoFactor, onCancel, onDeleted }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onCancel}>
       <form
         ref={ref}
         role="dialog"
@@ -65,7 +65,7 @@ export function DeleteAccountDialog({ username, twoFactor, onCancel, onDeleted }
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => void onSubmit(e)}
-        className="w-full max-w-md space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xl"
+        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-surface p-5 shadow-2xl"
       >
         <h2 id={titleId} className="text-base font-semibold">
           Delete account
@@ -92,7 +92,7 @@ export function DeleteAccountDialog({ username, twoFactor, onCancel, onDeleted }
         )}
         <div className="flex justify-end gap-2 pt-1">
           <Button onClick={onCancel}>Cancel</Button>
-          <Button type="submit" variant="danger" disabled={busy || blocked || password === ""}>
+          <Button type="submit" variant="destructive" disabled={busy || blocked || password === ""}>
             Delete account
           </Button>
         </div>

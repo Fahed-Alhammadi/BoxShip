@@ -169,8 +169,8 @@ function LiveStats({ hostId, containerId, onReconnect }: { hostId: string; conta
 
 function Tile({ title, value, detail, children }: { title: string; value: string; detail: string; children: ReactNode }) {
   return (
-    <section className="rounded-lg border border-line bg-surface p-3">
-      <h3 className="text-xs font-medium text-muted uppercase">{title}</h3>
+    <section className="rounded-lg border border-line bg-surface shadow-xs p-3">
+      <h3 className="text-xs font-medium text-muted">{title}</h3>
       <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
       <p className="min-h-4 text-xs text-muted tabular-nums">{detail}</p>
       <div className="mt-2">{children}</div>

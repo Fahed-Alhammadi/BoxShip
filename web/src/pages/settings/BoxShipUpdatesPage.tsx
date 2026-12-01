@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useServerSettings } from "../../api/settings";
@@ -24,7 +24,15 @@ import type {
 } from "../../api/types";
 import { useAuth } from "../../auth/context";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { Badge, Button, ErrorBanner } from "../../components/ui";
+import { SettingsHeader } from "../../components/SettingsList";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorBanner,
+  Facts,
+  table,
+} from "../../components/ui";
 import {
   RestartOverlay,
   SELF_UPDATE_JOB_KEY,
@@ -41,39 +49,6 @@ import { formatDate } from "../../format";
 const DEFAULT_RESTART_TIMEOUT = 240;
 
 const MANUAL_COMMAND = "docker compose pull && docker compose up -d";
-
-function Card({
-  title,
-  children,
-  action,
-}: {
-  title: string;
-  children: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted">{k}</dt>
-          <dd className="min-w-0 break-all">{v || "—"}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 /** Reads (once) and forgets the job of an update that restarted the page. */
 function takeRestartedJob(): string | null {
@@ -102,7 +77,7 @@ function RestartResult({
     return (
       <p
         role="status"
-        className="rounded-md border border-line bg-bg px-3 py-2 text-sm text-muted"
+        className="rounded-md border border-line bg-surface px-3 py-2 text-sm text-muted"
       >
         Finishing the update…
       </p>
@@ -136,8 +111,7 @@ function RestartResult({
         {job.error ? `: ${job.error}` : "."}
       </p>
       <p>
-        BoxShip {version} is running. Your data was backed up before the
-        update.
+        BoxShip {version} is running. Your data was backed up before the update.
       </p>
     </div>
   );
@@ -178,25 +152,25 @@ function AgentsTable({
   onOpen: (id: string) => void;
 }) {
   if (agents.length === 0)
-    return <p className="text-sm text-muted">No agent hosts.</p>;
+    return <p className="px-4 pb-4 text-sm text-muted">No agent hosts.</p>;
   return (
-    <div className="-mx-4 overflow-x-auto px-4">
-      <table className="w-full min-w-[32rem] text-left text-sm">
+    <div className="overflow-x-auto border-t border-line">
+      <table className={`${table.table} min-w-[32rem]`}>
         <caption className="sr-only">
           Agent hosts and their BoxShip version
         </caption>
-        <thead className="text-xs text-muted uppercase">
+        <thead className={table.head}>
           <tr>
-            <th scope="col" className="py-1 pr-3 font-medium">
+            <th scope="col" className={table.th}>
               Host
             </th>
-            <th scope="col" className="py-1 pr-3 font-medium">
+            <th scope="col" className={table.th}>
               Version
             </th>
-            <th scope="col" className="py-1 pr-3 font-medium">
+            <th scope="col" className={table.th}>
               Status
             </th>
-            <th scope="col" className="py-1 font-medium">
+            <th scope="col" className={table.th}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -207,8 +181,8 @@ function AgentsTable({
             const running = job && !isFinalJob(job.status);
             const upToDate = !a.canUpdate && !a.reason;
             return (
-              <tr key={a.hostId} className="border-t border-line align-top">
-                <td className="py-2 pr-3">
+              <tr key={a.hostId} className={`${table.row} align-top`}>
+                <td className={table.td}>
                   <Link
                     to={`/hosts/${encodeURIComponent(a.hostId)}`}
                     className="font-medium hover:text-accent hover:underline"
@@ -216,8 +190,10 @@ function AgentsTable({
                     {a.name}
                   </Link>
                 </td>
-                <td className="py-2 pr-3 tabular-nums">{a.version || "—"}</td>
-                <td className="py-2 pr-3">
+                <td className={`${table.td} tabular-nums`}>
+                  {a.version || "—"}
+                </td>
+                <td className={table.td}>
                   <div className="flex flex-wrap items-center gap-1">
                     <Badge tone={a.status === "online" ? "ok" : "idle"}>
                       {a.status}
@@ -240,7 +216,7 @@ function AgentsTable({
                     <p className="mt-1 text-xs text-muted">{a.reason}</p>
                   )}
                 </td>
-                <td className="py-2 text-right">
+                <td className={`${table.td} text-right`}>
                   {a.canUpdate && (
                     <Button
                       disabled={!canAct || !!running}
@@ -336,8 +312,9 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
       )}
 
       <Card
+        as="h2"
         title="This server"
-        action={
+        actions={
           sys.supported && (
             <Button onClick={() => check.mutate()} disabled={check.isPending}>
               {check.isPending ? "Checking…" : "Check now"}
@@ -345,104 +322,108 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
           )
         }
       >
-        <Facts
-          rows={[
-            [
-              "Version",
-              <span className="font-medium">
-                {sys.current.version || "unknown"}
-              </span>,
-            ],
-            [
-              "Image",
-              sys.current.imageRef && (
-                <span className="font-mono text-xs">
-                  {sys.current.imageRef}
-                </span>
-              ),
-            ],
-            [
-              "Image ID",
-              sys.current.imageId && (
-                <span className="font-mono text-xs">
-                  {shortDigest(sys.current.imageId)}
-                </span>
-              ),
-            ],
-            [
-              "Digest",
-              sys.current.digest && (
-                <span className="font-mono text-xs">
-                  {shortDigest(sys.current.digest)}
-                </span>
-              ),
-            ],
-          ]}
-        />
+        <div className="space-y-3">
+          <Facts
+            rows={[
+              [
+                "Version",
+                <span className="font-medium">
+                  {sys.current.version || "unknown"}
+                </span>,
+              ],
+              [
+                "Image",
+                sys.current.imageRef && (
+                  <span className="font-mono text-xs">
+                    {sys.current.imageRef}
+                  </span>
+                ),
+              ],
+              [
+                "Image ID",
+                sys.current.imageId && (
+                  <span className="font-mono text-xs">
+                    {shortDigest(sys.current.imageId)}
+                  </span>
+                ),
+              ],
+              [
+                "Digest",
+                sys.current.digest && (
+                  <span className="font-mono text-xs">
+                    {shortDigest(sys.current.digest)}
+                  </span>
+                ),
+              ],
+            ]}
+          />
 
-        {!sys.supported ? (
-          <div className="space-y-2 rounded-md border border-line bg-bg px-3 py-2 text-sm">
-            <p>
-              <span className="font-medium">
-                Updating from here is not available.
-              </span>{" "}
-              {sys.reason && <span className="text-muted">{sys.reason}</span>}
+          {!sys.supported ? (
+            <div className="space-y-2 rounded-md border border-line bg-surface-2 px-3 py-2.5 text-sm">
+              <p>
+                <span className="font-medium">
+                  Updating from here is not available.
+                </span>{" "}
+                {sys.reason && <span className="text-muted">{sys.reason}</span>}
+              </p>
+              <p className="text-muted">
+                Update by hand in the folder of docker-compose.yaml:
+              </p>
+              <pre className="overflow-x-auto rounded-md border border-line bg-surface p-2 font-mono text-xs">
+                {MANUAL_COMMAND}
+              </pre>
+            </div>
+          ) : avail ? (
+            <div className="space-y-2 rounded-md border border-accent/30 bg-accent/5 px-3 py-2.5 text-sm">
+              <p className="font-medium">
+                BoxShip{" "}
+                {avail.version !== "unknown"
+                  ? avail.version
+                  : shortDigest(avail.digest)}{" "}
+                is available.
+              </p>
+              <p className="text-muted">
+                {avail.downloaded
+                  ? "Downloaded and ready to install."
+                  : "Not downloaded yet: it is downloaded when you update."}
+                {avail.changelogUrl && (
+                  <>
+                    {" "}
+                    <a
+                      href={avail.changelogUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-accent hover:underline"
+                    >
+                      What's new<span aria-hidden="true"> ↗</span>
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  </>
+                )}
+              </p>
+              <Button
+                variant="primary"
+                disabled={!canAct}
+                onClick={() => setPending({ kind: "server" })}
+              >
+                Update server
+              </Button>
+            </div>
+          ) : (
+            <p className="flex items-center gap-2 text-sm">
+              <Badge tone="ok">Up to date</Badge>
+              {checked && <span className="text-muted">Checked just now.</span>}
             </p>
-            <p className="text-muted">
-              Update by hand in the folder of docker-compose.yaml:
-            </p>
-            <pre className="overflow-x-auto rounded-md border border-line bg-surface p-2 font-mono text-xs">
-              {MANUAL_COMMAND}
-            </pre>
-          </div>
-        ) : avail ? (
-          <div className="space-y-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm">
-            <p className="font-medium">
-              BoxShip{" "}
-              {avail.version !== "unknown"
-                ? avail.version
-                : shortDigest(avail.digest)}{" "}
-              is available.
-            </p>
-            <p className="text-muted">
-              {avail.downloaded
-                ? "Downloaded and ready to install."
-                : "Not downloaded yet: it is downloaded when you update."}
-              {avail.changelogUrl && (
-                <>
-                  {" "}
-                  <a
-                    href={avail.changelogUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-accent hover:underline"
-                  >
-                    What's new<span aria-hidden="true"> ↗</span>
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                </>
-              )}
-            </p>
-            <Button
-              variant="primary"
-              disabled={!canAct}
-              onClick={() => setPending({ kind: "server" })}
-            >
-              Update server
-            </Button>
-          </div>
-        ) : (
-          <p className="flex items-center gap-2 text-sm">
-            <Badge tone="ok">Up to date</Badge>
-            {checked && <span className="text-muted">Checked just now.</span>}
-          </p>
-        )}
-        {sys.lastJob && <JobLine job={sys.lastJob} onOpen={setJobId} />}
+          )}
+          {sys.lastJob && <JobLine job={sys.lastJob} onOpen={setJobId} />}
+        </div>
       </Card>
 
       <Card
+        as="h2"
+        flush
         title="Agents"
-        action={
+        actions={
           showAllAgents && (
             <Button
               variant="primary"
@@ -455,7 +436,7 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
         }
       >
         {avail && updatable.length > 0 && (
-          <p className="text-xs text-muted">
+          <p className="px-4 pb-3 text-xs text-muted">
             Update the server first; the agents then follow its version.
           </p>
         )}
@@ -538,13 +519,12 @@ function CheckAllHosts() {
   });
   const err = m.error;
   return (
-    <div className="rounded-lg border border-line bg-surface p-4">
-      <h2 className="text-sm font-semibold">Image updates on all hosts</h2>
-      <p className="mt-1 text-sm text-muted">
+    <Card as="h2" title="Image updates on all hosts">
+      <p className="text-sm text-muted">
         Hosts are checked on the schedule in Settings → Server. Check every
         online host now; results appear on each host's Updates tab.
       </p>
-      <div className="mt-3 flex items-center gap-3">
+      <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button onClick={() => m.mutate()} disabled={m.isPending}>
           {m.isPending ? "Starting…" : "Check all hosts now"}
         </Button>
@@ -560,7 +540,7 @@ function CheckAllHosts() {
           <ErrorBanner>{err.message}</ErrorBanner>
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -571,16 +551,11 @@ export function BoxShipUpdatesPage() {
   const q = useSystemUpdate(isAdmin);
 
   return (
-    <section className="mx-auto max-w-2xl space-y-4">
-      <div className="flex items-center gap-2">
-        <Link to="/settings" className="text-sm text-muted hover:text-fg">
-          Settings
-        </Link>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <h1 className="text-lg font-semibold">BoxShip updates</h1>
-      </div>
+    <section className="mx-auto max-w-3xl space-y-4">
+      <SettingsHeader
+        title="BoxShip updates"
+        description="New versions for this installation and its agents. Nothing is updated without a click."
+      />
       {!isAdmin ? (
         <p className="text-sm text-muted">
           Only administrators can update BoxShip.

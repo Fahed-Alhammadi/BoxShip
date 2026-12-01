@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
+import { ShieldCheck } from "lucide-react";
 import { ApiError } from "../api/client";
 import type { Branding } from "../api/types";
 import { useAuth } from "../auth/context";
@@ -69,28 +70,36 @@ export function LoginPage() {
     });
   }
 
-  const card = "w-full max-w-sm space-y-4 rounded-lg border border-line bg-surface p-6 shadow-sm";
+  const card = "relative w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-7 shadow-2xl shadow-black/30";
 
   if (challenge) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4">
+      <div className="flex min-h-screen items-center justify-center bg-nav-bg bg-[radial-gradient(ellipse_at_top,rgb(1_90_208/0.35),transparent_60%)] p-4">
         <form onSubmit={onCode} className={card}>
-          <h1 className="text-xl font-semibold tracking-tight">Two-factor sign-in</h1>
-          <p className="text-sm text-muted">
-            {useRecovery
-              ? "Enter one of the recovery codes you saved when you turned on two-factor sign-in. Each code works once."
-              : "Enter the 6-digit code from your authenticator app."}
-          </p>
+          <div className="flex flex-col items-center gap-2 text-center">
+            <span
+              aria-hidden="true"
+              className="flex size-12 items-center justify-center rounded-full bg-accent/10 text-accent"
+            >
+              <ShieldCheck className="size-6" />
+            </span>
+            <h1 className="text-xl font-semibold tracking-tight">Two-factor sign-in</h1>
+            <p className="text-sm text-muted">
+              {useRecovery
+                ? "Enter one of the recovery codes you saved when you turned on two-factor sign-in. Each code works once."
+                : "Enter the 6-digit code from your authenticator app."}
+            </p>
+          </div>
           {error && <ErrorBanner>{error}</ErrorBanner>}
           <div className="space-y-1">
-            <label htmlFor="code" className="text-sm font-medium">
+            <label htmlFor="code" className="block text-sm font-medium">
               {useRecovery ? "Recovery code" : "Code"}
             </label>
             {useRecovery ? (
               <input
                 id="code"
                 key="recovery"
-                className={`${inputClass} w-full font-mono`}
+                className={`${inputClass} h-10 w-full text-center font-mono`}
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -104,7 +113,7 @@ export function LoginPage() {
               <input
                 id="code"
                 key="totp"
-                className={`${inputClass} w-full font-mono tracking-widest`}
+                className={`${inputClass} h-10 w-full text-center font-mono text-base tracking-[0.4em]`}
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 pattern="[0-9]{6}"
@@ -117,16 +126,16 @@ export function LoginPage() {
               />
             )}
           </div>
-          <Button type="submit" variant="primary" className="w-full py-2 text-sm" disabled={busy}>
+          <Button type="submit" variant="primary" className="h-10 w-full text-sm" disabled={busy}>
             Verify
           </Button>
-          <div className="flex justify-between text-sm">
-            <button type="button" className="cursor-pointer text-accent" onClick={() => backToPassword()}>
+          <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-3 text-sm">
+            <button type="button" className="cursor-pointer text-muted hover:text-accent" onClick={() => backToPassword()}>
               ‹ Back
             </button>
             <button
               type="button"
-              className="cursor-pointer text-accent"
+              className="cursor-pointer text-accent hover:underline"
               onClick={() => {
                 setUseRecovery(!useRecovery);
                 setCode("");
@@ -142,17 +151,17 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
+    <div className="flex min-h-screen items-center justify-center bg-nav-bg bg-[radial-gradient(ellipse_at_top,rgb(1_90_208/0.35),transparent_60%)] p-4">
       <form onSubmit={onPassword} className={card}>
         <LoginHeader appName={appName} banner={loginBanner} />
         {error && <ErrorBanner>{error}</ErrorBanner>}
         <div className="space-y-1">
-          <label htmlFor="username" className="text-sm font-medium">
+          <label htmlFor="username" className="block text-sm font-medium">
             Username
           </label>
           <input
             id="username"
-            className={`${inputClass} w-full`}
+            className={`${inputClass} h-9 w-full`}
             autoComplete="username"
             autoFocus
             required
@@ -161,20 +170,20 @@ export function LoginPage() {
           />
         </div>
         <div className="space-y-1">
-          <label htmlFor="password" className="text-sm font-medium">
+          <label htmlFor="password" className="block text-sm font-medium">
             Password
           </label>
           <input
             id="password"
             type="password"
-            className={`${inputClass} w-full`}
+            className={`${inputClass} h-9 w-full`}
             autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
-        <Button type="submit" variant="primary" className="w-full py-2 text-sm" disabled={busy}>
+        <Button type="submit" variant="primary" className="h-10 w-full text-sm" disabled={busy}>
           Sign in
         </Button>
       </form>

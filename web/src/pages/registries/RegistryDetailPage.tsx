@@ -21,11 +21,11 @@ import type {
   RegistryTestResult,
 } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { Button, ErrorBanner, inputClass } from "../../components/ui";
+import { SettingsHeader } from "../../components/SettingsList";
+import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
 import {
   errorMessage,
   Field,
-  PageHeader,
   Section,
   Switch,
   useAdminId,
@@ -115,8 +115,13 @@ export function RegistryDetailPage() {
   }
 
   return (
-    <section className="mx-auto max-w-2xl space-y-4">
-      <PageHeader title={title} parent={PARENT} />
+    <section className="mx-auto max-w-3xl space-y-4">
+      <SettingsHeader
+        title={title}
+        parent={PARENT}
+        description={reg ? `${reg.name} · ${reg.address}` : undefined}
+        badges={reg?.shared && <Badge tone="ok">Shared</Badge>}
+      />
       {body}
     </section>
   );
@@ -268,15 +273,18 @@ function RegistryForm({ registry }: { registry?: Registry }) {
   return (
     <div className="space-y-4">
       <form noValidate onSubmit={submit} className="space-y-4">
-        <Section title={registry ? "Login" : "New login"}>
+        <Section
+          title={registry ? "Login" : "New login"}
+          description="The address, the account and who may use it."
+        >
           {registry ? (
             <div className="flex items-center gap-3">
               <KindTile kind={registry.kind} />
               <span className="text-sm">{kindLabel(registry.kind)}</span>
             </div>
           ) : (
-            <label className="block space-y-1 text-sm">
-              <span className="block font-medium">Kind</span>
+            <label className="block space-y-1">
+              <span className="block text-sm font-medium">Kind</span>
               <select
                 className={`${inputClass} w-full`}
                 value={form.kind}
@@ -300,10 +308,12 @@ function RegistryForm({ registry }: { registry?: Registry }) {
               error={fieldError("address")}
             />
           ) : (
-            <p className="text-sm">
-              <span className="font-medium">Address: </span>
-              <code className="font-mono">{fixed}</code>
-            </p>
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Address</p>
+              <p className="flex h-8 items-center rounded-md border border-line bg-surface-2 px-2.5 text-sm">
+                <code className="font-mono">{fixed}</code>
+              </p>
+            </div>
           )}
           <Field
             label="Name"
@@ -350,12 +360,12 @@ function RegistryForm({ registry }: { registry?: Registry }) {
           {error && !shownFields.includes(error.field ?? "") && (
             <ErrorBanner>{error.message}</ErrorBanner>
           )}
-          {saved && (
-            <p role="status" className="text-sm text-ok">
-              Saved.
-            </p>
-          )}
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+            {saved && (
+              <p role="status" className="mr-auto text-sm text-ok">
+                Saved.
+              </p>
+            )}
             {clientError && touched && clientError.message !== REAUTH && (
               <span className="text-xs text-muted">{clientError.message}</span>
             )}
@@ -373,11 +383,11 @@ function RegistryForm({ registry }: { registry?: Registry }) {
       <TestSection request={testRequest} />
 
       {registry && (
-        <Section title="Delete">
-          <p className="text-sm text-muted">
-            Pulls, builds and stack deploys from {registry.address} become
-            anonymous.
-          </p>
+        <Section
+          title="Delete"
+          tone="danger"
+          description={`Pulls, builds and stack deploys from ${registry.address} become anonymous.`}
+        >
           <div className="flex justify-end">
             <Button
               variant="danger"
@@ -442,18 +452,18 @@ function TestSection({
   }
 
   return (
-    <Section title="Test">
-      <p className="text-sm text-muted">
-        The Docker engine of the chosen host signs in with this login.
-      </p>
+    <Section
+      title="Test"
+      description="The Docker engine of the chosen host signs in with this login."
+    >
       {online.length === 0 ? (
         <p className="text-sm text-muted">
           {hosts.isPending ? "Loading hosts…" : "No host is online."}
         </p>
       ) : (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-            <span className="font-medium">Host</span>
+          <label className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-sm font-medium">Host</span>
             <select
               className={inputClass}
               value={chosen}
@@ -479,7 +489,7 @@ function TestSection({
       {result && (
         <p
           role="status"
-          className={`text-sm break-words ${result.ok ? "text-ok" : "text-bad"}`}
+          className={`rounded-md px-3 py-2 text-sm break-words ${result.ok ? "bg-ok-bg text-ok" : "bg-bad-bg text-bad"}`}
         >
           {result.ok ? "Signed in: " : "Sign-in failed: "}
           {result.message}

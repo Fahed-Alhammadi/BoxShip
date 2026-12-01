@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { ChevronRight, CircleArrowUp, Library, Palette, Server, SunMoon, Users } from "lucide-react";
 import { useAuth } from "../auth/context";
 import { Avatar } from "../components/Avatar";
 import { ActionRow, NavRow, RowGroup, Tile } from "../components/SettingsList";
@@ -13,29 +14,31 @@ export function SettingsPage() {
   const { user } = state;
 
   return (
-    <section className="mx-auto max-w-xl space-y-6">
-      <h1 className="text-lg font-semibold">Settings</h1>
+    <section className="mx-auto max-w-xl space-y-5">
+      <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
 
       <Link
         to="/settings/account"
-        className="flex items-center gap-4 rounded-xl border border-line bg-surface p-4 hover:border-accent"
+        className="group flex items-center gap-4 rounded-lg border border-line bg-surface p-4 shadow-xs transition-colors hover:border-line-strong hover:bg-surface-2"
       >
-        <Avatar name={user.username} size={48} />
-        <span className="flex flex-col">
-          <span className="text-base font-semibold">{user.username}</span>
-          <span className="text-xs text-muted">
+        <Avatar name={user.username} size={52} />
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-base font-semibold">{user.username}</span>
+          <span className="truncate text-xs text-muted">
             {user.isAdmin ? "Administrator" : "User"} · {window.location.host}
           </span>
         </span>
-        <span aria-hidden="true" className="ml-auto text-muted">
-          ›
-        </span>
+        <ChevronRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted group-hover:text-fg" />
         <span className="sr-only">Account</span>
       </Link>
 
       <RowGroup>
         <ActionRow
-          icon={<Tile color="#6366f1">◐</Tile>}
+          icon={
+            <Tile color="#6366f1">
+              <SunMoon />
+            </Tile>
+          }
           title="Appearance"
           value={theme === "dark" ? "Dark" : "Light"}
           onClick={toggleTheme}
@@ -45,7 +48,11 @@ export function SettingsPage() {
       <RowGroup>
         <NavRow
           to="/settings/registries"
-          icon={<Tile color="#0891b2">⬢</Tile>}
+          icon={
+            <Tile color="#0891b2">
+              <Library />
+            </Tile>
+          }
           title="Registries"
           detail={user.isAdmin ? "Logins for Docker Hub, ghcr.io and private registries" : "Shared registry logins"}
         />
@@ -55,25 +62,41 @@ export function SettingsPage() {
         <RowGroup>
           <NavRow
             to="/settings/users"
-            icon={<Tile color="#015ad0">⚇</Tile>}
+            icon={
+              <Tile color="#015ad0">
+                <Users />
+              </Tile>
+            }
             title="Users and teams"
             detail="Accounts, roles and host access"
           />
           <NavRow
             to="/settings/server"
-            icon={<Tile color="#0f766e">⚙</Tile>}
+            icon={
+              <Tile color="#0f766e">
+                <Server />
+              </Tile>
+            }
             title="Server"
             detail="Sign-in, limits, hosts, stacks, templates, metrics and logging"
           />
           <NavRow
             to="/settings/branding"
-            icon={<Tile color="#db2777">✦</Tile>}
+            icon={
+              <Tile color="#db2777">
+                <Palette />
+              </Tile>
+            }
             title="Branding"
             detail="App name, logo, colour and login banner"
           />
           <NavRow
             to="/settings/updates"
-            icon={<Tile color="#16a34a">⇪</Tile>}
+            icon={
+              <Tile color="#16a34a">
+                <CircleArrowUp />
+              </Tile>
+            }
             title="BoxShip updates"
             detail="New versions for this installation and its agents"
           />

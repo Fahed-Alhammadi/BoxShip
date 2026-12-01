@@ -8,7 +8,8 @@ import { ImportDialog } from "../../components/ImportDialog";
 import { PullDialog } from "../../components/PullDialog";
 import { RollbackImageChip } from "../../components/updates/RollbackImageChip";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { Download, FileDown, Hammer, Tag, Trash2, Upload } from "lucide-react";
+import { Badge, Button, ButtonLink, ErrorBanner, IconButton, PageHeader, SearchField, Segmented, inputClass, iconButtonClass } from "../../components/ui";
 import { formatBytes, formatDate, shortId } from "../../format";
 
 const FILTERS = [
@@ -111,46 +112,30 @@ export function ImagesPage() {
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold">Images</h2>
-          <Button variant="primary" onClick={() => setDialog({ kind: "pull" })}>
-            Pull
-          </Button>
-          <Link
-            to={`${page}/build`}
-            className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium hover:bg-idle-bg"
-          >
-            Build
-          </Link>
-          <Button onClick={() => setDialog({ kind: "import" })}>Import</Button>
-          <Button onClick={() => setDialog({ kind: "prune", all: false })}>Prune</Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div role="group" aria-label="Filter images" className="inline-flex overflow-hidden rounded-md border border-line">
-            {FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={filter === f.id}
-                onClick={() => setFilter(f.id)}
-                className={`cursor-pointer px-2.5 py-1 text-xs font-medium ${
-                  filter === f.id ? "bg-accent text-accent-fg" : "bg-surface text-fg hover:bg-idle-bg"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-          <input
-            type="search"
-            aria-label="Search images"
-            placeholder="Search tag or ID…"
-            className={`${inputClass} w-56 max-w-full`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
+      <PageHeader
+        title="Images"
+        description={list.data ? `${list.data.length} images, ${formatBytes(list.data.reduce((n, i) => n + i.size, 0))} in total` : undefined}
+        actions={
+          <>
+            <Button onClick={() => setDialog({ kind: "prune", all: false })}>Prune</Button>
+            <Button onClick={() => setDialog({ kind: "import" })}>
+              <Upload aria-hidden="true" />
+              Import
+            </Button>
+            <ButtonLink to={`${page}/build`}>
+              <Hammer aria-hidden="true" />
+              Build
+            </ButtonLink>
+            <Button variant="primary" onClick={() => setDialog({ kind: "pull" })}>
+              <Download aria-hidden="true" />
+              Pull
+            </Button>
+          </>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField label="Search images" placeholder="Search tag or ID…" value={search} onChange={setSearch} />
+        <Segmented label="Filter images" options={FILTERS} value={filter} onChange={setFilter} />
       </div>
 
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
@@ -161,16 +146,16 @@ export function ImagesPage() {
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+      <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-xs">
         <table className="w-full min-w-[48rem] text-left text-sm">
-          <thead className="border-b border-line text-xs text-muted uppercase">
+          <thead className="border-b border-line bg-surface-2 text-xs text-muted">
             <tr>
               <th className="px-3 py-2 font-medium">Tags</th>
               <th className="px-3 py-2 font-medium">ID</th>
               <th className="px-3 py-2 font-medium">Size</th>
               <th className="px-3 py-2 font-medium">Created</th>
               <th className="px-3 py-2 font-medium">Usage</th>
-              <th className="px-3 py-2 font-medium">Actions</th>
+              <th className="px-3 py-2 text-right font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -178,7 +163,7 @@ export function ImagesPage() {
               const detail = `${page}/${encodeURIComponent(img.id)}`;
               const name = imageName(img);
               return (
-                <tr key={img.id} className="border-b border-line last:border-0 hover:bg-bg">
+                <tr key={img.id} className="border-b border-line last:border-0 hover:bg-surface-2">
                   <td className="px-3 py-2 font-mono text-xs break-all">
                     <Link to={detail} className="hover:text-accent hover:underline">
                       {name}
@@ -198,26 +183,27 @@ export function ImagesPage() {
                     <UsageBadge img={img} />
                   </td>
                   <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-1">
-                      <Button aria-label={`Tag ${name}`} onClick={() => setDialog({ kind: "tag", image: img, ref: "" })}>
-                        Tag
-                      </Button>
+                    <div className="flex items-center justify-end gap-0.5">
+                      <IconButton label={`Tag ${name}`} onClick={() => setDialog({ kind: "tag", image: img, ref: "" })}>
+                        <Tag aria-hidden="true" />
+                      </IconButton>
                       <a
                         href={exportUrl(hostId, img.id)}
                         download
                         aria-label={`Export ${name}`}
-                        className="inline-flex items-center rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium hover:bg-idle-bg"
+                        title="Export"
+                        className={iconButtonClass()}
                       >
-                        Export
+                        <FileDown aria-hidden="true" className="size-4" />
                       </a>
-                      <Button
-                        variant="danger"
-                        aria-label={`Remove ${name}`}
+                      <IconButton
+                        tone="danger"
+                        label={`Remove ${name}`}
                         disabled={mutation.isPending}
                         onClick={() => setDialog({ kind: "remove", image: img, force: false })}
                       >
-                        Remove
-                      </Button>
+                        <Trash2 aria-hidden="true" />
+                      </IconButton>
                     </div>
                   </td>
                 </tr>

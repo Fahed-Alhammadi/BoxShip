@@ -2,7 +2,8 @@ import { useState } from "react";
 import { send } from "../api/client";
 import { useVolumeFiles, volumeFileContentPath, type BrowseEntry } from "../api/volumes";
 import { formatBytes, formatDate } from "../format";
-import { Button, ErrorBanner } from "./ui";
+import { CornerLeftUp, Download, Eye, File, FileQuestion, FileSymlink, Folder } from "lucide-react";
+import { Button, ErrorBanner, IconButton, table, iconButtonClass } from "./ui";
 
 /** Files up to this size can be previewed as text. */
 export const PREVIEW_MAX_BYTES = 256 * 1024;
@@ -39,12 +40,8 @@ export function decodeText(buf: ArrayBuffer): string | null {
 }
 
 function TypeIcon({ e }: { e: BrowseEntry }) {
-  const glyph = e.type === "dir" ? "▸" : e.type === "symlink" ? "↪" : e.type === "file" ? "•" : "?";
-  return (
-    <span aria-hidden="true" className="inline-block w-4 text-center text-muted">
-      {glyph}
-    </span>
-  );
+  const I = e.type === "dir" ? Folder : e.type === "symlink" ? FileSymlink : e.type === "file" ? File : FileQuestion;
+  return <I aria-hidden="true" className={`size-4 shrink-0 ${e.type === "dir" ? "text-accent" : "text-muted"}`} />;
 }
 
 /** Read-only browser for one volume folder, with text preview and downloads. */
@@ -71,10 +68,10 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
 
   return (
     <div className="space-y-3">
-      <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 text-sm">
+      <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs">
         <button
           type="button"
-          className="cursor-pointer font-medium hover:text-accent"
+          className="cursor-pointer font-medium hover:text-accent aria-[current=page]:text-fg"
           aria-current={parts.length === 0 ? "page" : undefined}
           onClick={() => onNavigate("")}
         >
@@ -110,26 +107,27 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
       )}
 
       {q.data && (
-        <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-          <table className="w-full min-w-[36rem] text-left text-sm">
-            <thead className="border-b border-line text-xs text-muted uppercase">
+        <div className={table.wrap}>
+          <table className={`${table.table} min-w-[36rem]`}>
+            <thead className={table.head}>
               <tr>
-                <th className="px-3 py-2 font-medium">Name</th>
-                <th className="px-3 py-2 font-medium">Size</th>
-                <th className="px-3 py-2 font-medium">Mode</th>
-                <th className="px-3 py-2 font-medium">Modified</th>
-                <th className="px-3 py-2 font-medium">Actions</th>
+                <th className={table.th}>Name</th>
+                <th className={table.th}>Size</th>
+                <th className={table.th}>Mode</th>
+                <th className={table.th}>Modified</th>
+                <th className={`${table.th} text-right`}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {path && (
-                <tr className="border-b border-line">
-                  <td className="px-3 py-2" colSpan={5}>
+                <tr className={table.row}>
+                  <td className={table.td} colSpan={5}>
                     <button
                       type="button"
-                      className="cursor-pointer hover:text-accent"
+                      className="inline-flex cursor-pointer items-center gap-2 text-muted hover:text-accent"
                       onClick={() => onNavigate(parts.slice(0, -1).join("/"))}
                     >
+                      <CornerLeftUp aria-hidden="true" className="size-4" />
                       .. (up one folder)
                     </button>
                   </td>
@@ -138,47 +136,50 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
               {q.data.entries.map((e) => {
                 const p = join(path, e.name);
                 return (
-                  <tr key={e.name} className="border-b border-line last:border-0 hover:bg-bg">
-                    <td className="px-3 py-2 break-all">
-                      <TypeIcon e={e} />{" "}
-                      {e.unreadableName ? (
-                        <span
-                          className="text-muted italic"
-                          title={UNREADABLE_NAME_HINT}
-                          aria-label={`${e.name} (cannot be opened: ${UNREADABLE_NAME_HINT})`}
-                        >
-                          {e.name}
-                          {e.type === "dir" ? "/" : ""}
-                        </span>
-                      ) : e.type === "dir" ? (
-                        <button type="button" className="cursor-pointer font-medium hover:text-accent" onClick={() => onNavigate(p)}>
-                          {e.name}/
-                        </button>
-                      ) : (
-                        <span>{e.name}</span>
-                      )}
-                      {e.type === "symlink" && (
-                        <span className="ml-1 font-mono text-xs text-muted">→ {e.target || "?"}</span>
-                      )}
+                  <tr key={e.name} className={table.row}>
+                    <td className={`${table.td} break-all`}>
+                      <span className="flex items-center gap-2">
+                        <TypeIcon e={e} />
+                        {e.unreadableName ? (
+                          <span
+                            className="text-muted italic"
+                            title={UNREADABLE_NAME_HINT}
+                            aria-label={`${e.name} (cannot be opened: ${UNREADABLE_NAME_HINT})`}
+                          >
+                            {e.name}
+                            {e.type === "dir" ? "/" : ""}
+                          </span>
+                        ) : e.type === "dir" ? (
+                          <button type="button" className="cursor-pointer font-medium hover:text-accent" onClick={() => onNavigate(p)}>
+                            {e.name}/
+                          </button>
+                        ) : (
+                          <span>{e.name}</span>
+                        )}
+                        {e.type === "symlink" && (
+                          <span className="font-mono text-xs text-muted">→ {e.target || "?"}</span>
+                        )}
+                      </span>
                     </td>
-                    <td className="px-3 py-2 tabular-nums">{e.type === "file" ? formatBytes(e.size) : "—"}</td>
-                    <td className="px-3 py-2 font-mono text-xs">{e.mode || "—"}</td>
-                    <td className="px-3 py-2 text-muted">{formatDate(e.modTime)}</td>
-                    <td className="px-3 py-2">
+                    <td className={`${table.td} whitespace-nowrap tabular-nums`}>{e.type === "file" ? formatBytes(e.size) : "—"}</td>
+                    <td className={`${table.td} font-mono text-xs`}>{e.mode || "—"}</td>
+                    <td className={`${table.td} whitespace-nowrap text-muted`}>{formatDate(e.modTime)}</td>
+                    <td className={`${table.td} py-1.5`}>
                       {e.type === "file" && !e.unreadableName && (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex items-center justify-end gap-0.5">
                           {e.size <= PREVIEW_MAX_BYTES && (
-                            <Button onClick={() => void openPreview(e)} aria-label={`Preview ${e.name}`}>
-                              Preview
-                            </Button>
+                            <IconButton label={`Preview ${e.name}`} onClick={() => void openPreview(e)}>
+                              <Eye aria-hidden="true" />
+                            </IconButton>
                           )}
                           <a
                             href={downloadHref(p)}
                             download={e.name}
                             aria-label={`Download ${e.name}`}
-                            className="inline-flex items-center rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium hover:bg-idle-bg"
+                            title="Download"
+                            className={iconButtonClass()}
                           >
-                            Download
+                            <Download aria-hidden="true" className="size-4" />
                           </a>
                         </div>
                       )}
@@ -199,9 +200,9 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
       )}
 
       {preview && (
-        <section aria-label={`Preview of ${preview.path}`} className="space-y-2 rounded-lg border border-line bg-surface p-3">
+        <section aria-label={`Preview of ${preview.path}`} className="space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate font-mono text-xs">{preview.path}</h3>
+            <h3 className="truncate font-mono text-xs font-medium">{preview.path}</h3>
             <Button onClick={() => setPreview(null)}>Close</Button>
           </div>
           {preview.state === "loading" && <p className="text-sm text-muted">Loading…</p>}
@@ -210,7 +211,7 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
             <p className="text-sm text-muted">This is not a text file. Download it to open it.</p>
           )}
           {preview.state === "text" && (
-            <pre className="max-h-[60vh] overflow-auto rounded-md bg-bg p-3 font-mono text-xs whitespace-pre-wrap">
+            <pre className="max-h-[60vh] overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-xs whitespace-pre-wrap">
               {preview.text}
             </pre>
           )}

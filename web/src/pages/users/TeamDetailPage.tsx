@@ -6,13 +6,13 @@ import { deleteTeam, renameTeam, setTeamHosts, setTeamMembers, teamNameError, te
 import { usersKey, useUsers, type AdminUser } from "../../api/users";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HostPicker } from "../../components/HostPicker";
+import { SettingsHeader } from "../../components/SettingsList";
 import { Button, ErrorBanner } from "../../components/ui";
 import {
   AdminOnlyNote,
   errorMessage,
   Field,
   isStaleList,
-  PageHeader,
   Section,
   STALE_LIST_MESSAGE,
   useAdminId,
@@ -67,9 +67,9 @@ function MembersPicker({
 }) {
   if (users.length === 0) return <p className="text-sm text-muted">No users.</p>;
   return (
-    <fieldset aria-label={label} className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+    <fieldset aria-label={label} className="divide-y divide-line overflow-hidden rounded-lg border border-line">
       {users.map((u) => (
-        <label key={u.id} className="flex cursor-pointer items-center gap-3 px-4 py-3">
+        <label key={u.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
           <input
             type="checkbox"
             className="h-4 w-4"
@@ -128,7 +128,7 @@ function TeamDetail({ team }: { team: Team }) {
     <>
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {notice && (
-        <p role="status" className="text-sm text-ok">
+        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
           {notice}
         </p>
       )}
@@ -137,7 +137,7 @@ function TeamDetail({ team }: { team: Team }) {
         <RenameTeamForm key={team.name} team={team} busy={busy} onRename={(name) => void run(() => renameTeam(team, name), "Team renamed.")} />
       </Section>
 
-      <Section title="Members">
+      <Section title="Members" description="Users in this team.">
         {users.error && <ErrorBanner>{users.error.message}</ErrorBanner>}
         <MembersPicker users={users.data ?? []} selected={members.value} onChange={members.set} disabled={busy} label={`Members of ${team.name}`} />
         <div className="flex justify-end">
@@ -151,8 +151,7 @@ function TeamDetail({ team }: { team: Team }) {
         </div>
       </Section>
 
-      <Section title="Hosts">
-        <p className="text-sm text-muted">Every member may use these hosts, with full control inside them.</p>
+      <Section title="Hosts" description="Every member may use these hosts, with full control inside them.">
         {hosts.error && <ErrorBanner>{hosts.error.message}</ErrorBanner>}
         <HostPicker hosts={hosts.data ?? []} selected={hostDraft.value} onChange={hostDraft.set} disabled={busy} label={`Hosts of ${team.name}`} />
         <div className="flex justify-end">
@@ -166,9 +165,13 @@ function TeamDetail({ team }: { team: Team }) {
         </div>
       </Section>
 
-      <Button variant="danger" className="w-full py-2 text-sm" disabled={busy} onClick={() => setConfirmDelete(true)}>
-        Delete team
-      </Button>
+      <Section title="Delete team" tone="danger" description="Members keep their accounts but lose the hosts granted through this team.">
+        <div className="flex justify-end">
+          <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
+            Delete team
+          </Button>
+        </div>
+      </Section>
 
       {confirmDelete && (
         <ConfirmDialog
@@ -205,8 +208,15 @@ export function TeamDetailPage() {
   const team = teams.data?.find((t) => String(t.id) === teamId);
 
   return (
-    <section className="mx-auto max-w-2xl space-y-4">
-      <PageHeader title={team?.name ?? "Team"} parent={PARENT} />
+    <section className="mx-auto max-w-3xl space-y-4">
+      <SettingsHeader
+        title={team?.name ?? "Team"}
+        parent={PARENT}
+        description={
+          team &&
+          `${team.memberIds.length === 1 ? "1 member" : `${team.memberIds.length} members`} · ${team.hostIds.length === 1 ? "1 host" : `${team.hostIds.length} hosts`}`
+        }
+      />
       {selfId === null ? (
         <AdminOnlyNote />
       ) : (

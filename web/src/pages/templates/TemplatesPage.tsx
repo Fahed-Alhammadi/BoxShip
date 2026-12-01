@@ -3,10 +3,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { matchesTemplate, refreshTemplates, templateCategories, templatesKey, useTemplates } from "../../api/templates";
 import { AuthContext } from "../../auth/context";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { RefreshCw } from "lucide-react";
+import { Badge, Button, ErrorBanner, PageHeader, SearchField, Segmented } from "../../components/ui";
 import { MonogramTile, TypeBadge } from "./TemplateTile";
 
 type TypeFilter = "all" | "container" | "stack";
+
+const TYPE_OPTIONS = [
+  { id: "all", label: "All" },
+  { id: "container", label: "Containers" },
+  { id: "stack", label: "Stacks" },
+] as const satisfies readonly { id: TypeFilter; label: string }[];
 
 /** The app-template catalogue for a host: search, category and type filters, cards. */
 export function TemplatesPage() {
@@ -41,8 +48,8 @@ export function TemplatesPage() {
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-        active ? "border-transparent bg-accent text-accent-fg" : "border-line bg-surface text-fg hover:bg-idle-bg"
+      className={`h-7 cursor-pointer rounded-md border px-2.5 text-xs font-medium transition-colors ${
+        active ? "border-accent/40 bg-accent/10 text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-fg"
       }`}
     >
       {label}
@@ -50,51 +57,29 @@ export function TemplatesPage() {
   );
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold">App templates</h2>
-          {isAdmin && source?.url && (
+    <section className="space-y-4">
+      <PageHeader
+        title="App templates"
+        description="Start an app from a ready-made setup. Containers open the create form to review; stacks are saved for you to review before deploying."
+        actions={
+          isAdmin &&
+          source?.url && (
             <Button onClick={() => refresh.mutate()} disabled={refresh.isPending}>
+              <RefreshCw aria-hidden="true" />
               {refresh.isPending ? "Refreshing…" : "Refresh list"}
             </Button>
-          )}
-        </div>
-        <input
-          type="search"
-          aria-label="Search templates"
-          placeholder="Search apps…"
-          className={`${inputClass} w-64 max-w-full`}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          )
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField label="Search templates" placeholder="Search apps…" value={search} onChange={setSearch} />
+        <Segmented
+          label="Filter by type"
+          options={TYPE_OPTIONS}
+          value={type}
+          onChange={setType}
         />
-      </div>
-
-      <p className="text-sm text-muted">
-        Start an app from a ready-made setup. Containers open the create form to review; stacks are saved for you to review
-        before deploying.
-      </p>
-
-      {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
-      {refresh.error && <ErrorBanner onDismiss={() => refresh.reset()}>{refresh.error.message}</ErrorBanner>}
-      {isAdmin && source?.url.includes("?") && (
-        <div role="note" className="rounded-md border border-warn bg-warn-bg px-3 py-2 text-sm text-warn">
-          The template list address has a query string. If it carries a token, it is stored in plain text in the server
-          settings and every administrator can see it: give the token read access to the list only, or use a list that
-          needs no secret. Users see only the host.
-        </div>
-      )}
-      {source?.error && (
-        <div role="note" className="rounded-md border border-warn bg-warn-bg px-3 py-2 text-sm text-warn">
-          {source.error}
-          {isAdmin ? " Check the address in Settings → Server." : " Showing the templates that could be loaded."}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by type">
-        {chip("All", type === "all", () => setType("all"))}
-        {chip("Containers", type === "container", () => setType("container"))}
-        {chip("Stacks", type === "stack", () => setType("stack"))}
       </div>
       {categories.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by category">
@@ -104,28 +89,48 @@ export function TemplatesPage() {
         </div>
       )}
 
+      {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
+      {refresh.error && <ErrorBanner onDismiss={() => refresh.reset()}>{refresh.error.message}</ErrorBanner>}
+      {isAdmin && source?.url.includes("?") && (
+        <div role="note" className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn">
+          The template list address has a query string. If it carries a token, it is stored in plain text in the server
+          settings and every administrator can see it: give the token read access to the list only, or use a list that
+          needs no secret. Users see only the host.
+        </div>
+      )}
+      {source?.error && (
+        <div role="note" className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn">
+          {source.error}
+          {isAdmin ? " Check the address in Settings → Server." : " Showing the templates that could be loaded."}
+        </div>
+      )}
+
       {list.isPending && <p className="text-sm text-muted">Loading…</p>}
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {shown.map((t) => (
-          <li key={t.id}>
+          <li key={t.id} className="min-w-0">
             <Link
               to={`${base}/${encodeURIComponent(t.id)}`}
-              className="flex h-full gap-3 rounded-lg border border-line bg-surface p-3 hover:border-accent"
+              className="flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-xs transition-colors hover:border-accent/50 hover:bg-surface-2"
             >
-              <MonogramTile title={t.title} />
-              <span className="min-w-0 flex-1 space-y-1">
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-fg">{t.title}</span>
-                  <TypeBadge template={t} />
-                  {t.administratorOnly && <Badge tone="idle">Admins only</Badge>}
+              <span className="flex min-w-0 items-start gap-3">
+                <MonogramTile title={t.title} />
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="block truncate font-medium text-fg">{t.title}</span>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <TypeBadge template={t} />
+                    {t.administratorOnly && <Badge tone="idle">Admins only</Badge>}
+                  </span>
                 </span>
-                <span className="line-clamp-2 block text-sm text-muted">{t.description}</span>
               </span>
+              <span className="line-clamp-2 min-h-10 text-sm text-muted">{t.description}</span>
             </Link>
           </li>
         ))}
       </ul>
-      {list.isSuccess && shown.length === 0 && <p className="py-6 text-center text-sm text-muted">No templates match.</p>}
+      {list.isSuccess && shown.length === 0 && (
+        <p className="rounded-lg border border-dashed border-line-strong py-10 text-center text-sm text-muted">No templates match.</p>
+      )}
       {list.data && (
         <p className="text-xs text-muted">
           {list.data.source.url

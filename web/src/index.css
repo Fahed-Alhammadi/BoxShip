@@ -1,51 +1,81 @@
 @import "tailwindcss";
+@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/*
+ * Two layers: the console (canvas, surfaces, hairlines, one blue for
+ * actions) stays quiet; the navigation rail is the brand navy, and the
+ * brand cyan appears only there, as the marker of where you are.
+ */
 :root {
-  --bg: #f6f7f9;
+  --bg: #f1f3f6;
   --surface: #ffffff;
-  --fg: #16181d;
-  --muted: #5b6270;
-  --line: #dde1e8;
+  --surface-2: #f7f8fa;
+  --fg: #111a2b;
+  --muted: #5a6477;
+  --line: #e0e4eb;
+  --line-strong: #cbd2dc;
   --accent: #015ad0;
   --accent-fg: #ffffff;
-  --ok: #166534;
-  --ok-bg: #dcfce7;
-  --warn: #854d0e;
-  --warn-bg: #fef3c7;
-  --bad: #b91c1c;
-  --bad-bg: #fee2e2;
-  --idle: #475569;
-  --idle-bg: #e5e9f0;
+  --ok: #12703a;
+  --ok-bg: #e1f5e8;
+  --warn: #8a5300;
+  --warn-bg: #fdf1d8;
+  --bad: #b42318;
+  --bad-bg: #fde8e6;
+  --idle: #4a5568;
+  --idle-bg: #e8ecf1;
+
+  --nav-bg: #09224a;
+  --nav-bg-2: #0c2a5a;
+  --nav-fg: #d5dfee;
+  --nav-muted: #8399bb;
+  --nav-line: rgb(255 255 255 / 0.08);
+  --nav-hover: rgb(255 255 255 / 0.06);
+  --nav-active: rgb(30 217 255 / 0.12);
+  --nav-rail: #1ed9ff;
+  --backdrop: rgb(11 18 32 / 0.5);
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --bg: #0f1216;
+  --bg: #0f1318;
   --surface: #181c22;
-  --fg: #e6e9ee;
-  --muted: #9aa3b2;
-  --line: #2b313b;
+  --surface-2: #1d222a;
+  --fg: #e6eaf0;
+  --muted: #98a2b3;
+  --line: #2a313c;
+  --line-strong: #39424f;
   --accent: #3ba1fd;
   --accent-fg: #0b1220;
-  --ok: #86efac;
-  --ok-bg: #14301f;
-  --warn: #fde68a;
-  --warn-bg: #3a2e0c;
-  --bad: #fca5a5;
-  --bad-bg: #3b1616;
+  --ok: #7ee2a2;
+  --ok-bg: #13301f;
+  --warn: #f8d27a;
+  --warn-bg: #362a0d;
+  --bad: #fca5a0;
+  --bad-bg: #3a1716;
   --idle: #b6bfce;
   --idle-bg: #262c36;
+
+  --nav-bg: #0a1830;
+  --nav-bg-2: #0d1f3d;
+  --nav-fg: #d5dfee;
+  --nav-muted: #7d90ae;
+  --backdrop: rgb(0 0 0 / 0.6);
   color-scheme: dark;
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-ok: var(--ok);
@@ -56,8 +86,21 @@
   --color-bad-bg: var(--bad-bg);
   --color-idle: var(--idle);
   --color-idle-bg: var(--idle-bg);
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --color-nav-bg: var(--nav-bg);
+  --color-nav-bg-2: var(--nav-bg-2);
+  --color-nav-fg: var(--nav-fg);
+  --color-nav-muted: var(--nav-muted);
+  --color-nav-line: var(--nav-line);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-active: var(--nav-active);
+  --color-nav-rail: var(--nav-rail);
+  --color-backdrop: var(--backdrop);
+  --font-sans: "IBM Plex Sans Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -65,9 +108,26 @@ body {
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Numbers in tables line up. */
+table {
+  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

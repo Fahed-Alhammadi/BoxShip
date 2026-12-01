@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import type { Host } from "../api/types";
 import { AuthContext, type AuthContextValue } from "../auth/context";
 import { HostLayout } from "./HostLayout";
+import { Layout } from "./Layout";
 import { jsonResponse, mockFetch, renderWithProviders } from "../test-utils";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -32,11 +33,15 @@ function auth(isAdmin: boolean): AuthContextValue {
   };
 }
 
+/** The host's areas live in the sidebar. */
+const hostNav = () => within(screen.getByRole("navigation", { name: "Host sections" }));
+
 function renderAt(route: string, isAdmin = true) {
   mockFetch(() => jsonResponse(200, [local, offline, refused]));
   renderWithProviders(
     <AuthContext.Provider value={auth(isAdmin)}>
       <Routes>
+        <Route element={<Layout />}>
         <Route path="/hosts/:hostId" element={<HostLayout />}>
           <Route index element={<p>overview body</p>} />
           <Route path="metrics" element={<p>metrics body</p>} />
@@ -44,6 +49,7 @@ function renderAt(route: string, isAdmin = true) {
           <Route path="images/:imageId" element={<p>image detail</p>} />
           <Route path="stacks/:name" element={<p>stack page</p>} />
           <Route path="settings" element={<p>settings body</p>} />
+        </Route>
         </Route>
       </Routes>
     </AuthContext.Provider>,
@@ -56,50 +62,50 @@ describe("HostLayout", () => {
     renderAt("/hosts/local");
     expect(await screen.findByText("Online")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Host sections" });
-    for (const name of ["Overview", "Metrics", "Containers", "Stacks", "Images", "Updates", "Networks", "Volumes", "Templates", "Events", "Settings"]) {
-      expect(nav).toContainElement(screen.getByRole("link", { name }));
+    for (const name of ["Overview", "Metrics", "Containers", "Stacks", "Images", "Updates", "Networks", "Volumes", "Templates", "Events", "Host settings"]) {
+      expect(nav).toContainElement(hostNav().getByRole("link", { name }));
     }
-    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Images" })).toHaveAttribute("href", "/hosts/local/images");
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/hosts/local/settings");
+    expect(hostNav().getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    expect(hostNav().getByRole("link", { name: "Images" })).toHaveAttribute("href", "/hosts/local/images");
+    expect(hostNav().getByRole("link", { name: "Host settings" })).toHaveAttribute("href", "/hosts/local/settings");
     expect(screen.getByText("overview body")).toBeInTheDocument();
   });
 
-  it("lists the tabs in order, with Updates (Milestone 6), Metrics (Milestone 5), Stacks and Templates (Milestone 4)", async () => {
+  it("lists the sections in their sidebar groups: host, workloads, resources, maintenance", async () => {
     renderAt("/hosts/local");
     expect(await screen.findByText("Online")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Host sections" });
     const names = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
-    expect(names).toEqual(["Overview", "Metrics", "Containers", "Stacks", "Images", "Updates", "Networks", "Volumes", "Templates", "Events", "Settings"]);
-    expect(screen.getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/hosts/local/metrics");
-    expect(screen.getByRole("link", { name: "Stacks" })).toHaveAttribute("href", "/hosts/local/stacks");
-    expect(screen.getByRole("link", { name: "Templates" })).toHaveAttribute("href", "/hosts/local/templates");
+    expect(names).toEqual(["Overview", "Metrics", "Events", "Containers", "Stacks", "Templates", "Images", "Networks", "Volumes", "Updates", "Host settings"]);
+    expect(hostNav().getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/hosts/local/metrics");
+    expect(hostNav().getByRole("link", { name: "Stacks" })).toHaveAttribute("href", "/hosts/local/stacks");
+    expect(hostNav().getByRole("link", { name: "Templates" })).toHaveAttribute("href", "/hosts/local/templates");
   });
 
   it("marks Metrics active on the metrics page, and not Overview", async () => {
     renderAt("/hosts/local/metrics");
     expect(await screen.findByText("metrics body")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Metrics" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    expect(hostNav().getByRole("link", { name: "Metrics" })).toHaveAttribute("aria-current", "page");
+    expect(hostNav().getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
   });
 
   it("marks Stacks active on a stack's page", async () => {
     renderAt("/hosts/local/stacks/web");
     expect(await screen.findByText("stack page")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Stacks" })).toHaveAttribute("aria-current", "page");
+    expect(hostNav().getByRole("link", { name: "Stacks" })).toHaveAttribute("aria-current", "page");
   });
 
   it("marks the active section, also on its sub-pages", async () => {
     renderAt("/hosts/local/images/abc");
     expect(await screen.findByText("image detail")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Images" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    expect(hostNav().getByRole("link", { name: "Images" })).toHaveAttribute("aria-current", "page");
+    expect(hostNav().getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
   });
 
   it("hides the Settings tab from non-admins", async () => {
     renderAt("/hosts/local", false);
     expect(await screen.findByText("Online")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    expect(hostNav().queryByRole("link", { name: "Host settings" })).not.toBeInTheDocument();
   });
 
   it("explains an offline agent and shows its version warning", async () => {
@@ -113,6 +119,6 @@ describe("HostLayout", () => {
     renderAt("/hosts/bbbbbbbbbbbb");
     expect(await screen.findByText("Refused")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("update the agent");
-    expect(screen.getByRole("link", { name: "Host settings" })).toHaveAttribute("href", "/hosts/bbbbbbbbbbbb/settings");
+    expect(within(screen.getByRole("alert")).getByRole("link", { name: "Host settings" })).toHaveAttribute("href", "/hosts/bbbbbbbbbbbb/settings");
   });
 });

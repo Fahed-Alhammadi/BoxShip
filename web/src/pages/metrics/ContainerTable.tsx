@@ -5,6 +5,7 @@ import type { ContainerRow } from "../../api/types";
 import { formatBytes } from "../../format";
 import { formatPercent, formatRate } from "../../components/charts/scale";
 import { Sparkline } from "../../components/Sparkline";
+import { table } from "../../components/ui";
 
 export type SortKey = "name" | "cpu" | "mem" | "net";
 export interface Sort {
@@ -53,28 +54,28 @@ export function ContainerTable({ hostId }: { hostId: string }) {
     setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "name" }));
 
   return (
-    <section aria-labelledby="metrics-containers" className="rounded-lg border border-line bg-surface">
-      <h3 id="metrics-containers" className="px-4 pt-4 text-sm font-semibold">
+    <section aria-labelledby="metrics-containers" className="rounded-lg border border-line bg-surface shadow-xs">
+      <h3 id="metrics-containers" className="px-4 pt-3.5 pb-3 text-sm font-semibold">
         Containers
       </h3>
-      {q.isPending && <p className="p-4 text-sm text-muted">Loading…</p>}
-      {q.error && <p className="p-4 text-sm text-muted">Container metrics are not available: {q.error.message}</p>}
+      {q.isPending && <p className="px-4 pb-4 text-sm text-muted">Loading…</p>}
+      {q.error && <p className="px-4 pb-4 text-sm text-muted">Container metrics are not available: {q.error.message}</p>}
       {q.data !== undefined && !q.error && rows.length === 0 && (
-        <p className="p-4 text-sm text-muted">No container samples yet. Running containers show up after the next sample.</p>
+        <p className="px-4 pb-4 text-sm text-muted">No container samples yet. Running containers show up after the next sample.</p>
       )}
       {rows.length > 0 && (
-        <div className="overflow-x-auto p-1">
-          <table className="w-full min-w-[36rem] text-left text-sm">
-            <thead className="text-xs text-muted uppercase">
+        <div className="overflow-x-auto border-t border-line">
+          <table className={`${table.table} min-w-[36rem]`}>
+            <thead className={table.head}>
               <tr>
                 {columns.map((c) => (
                   <th
                     key={c.key}
                     scope="col"
-                    className="px-3 py-2 font-medium"
+                    className={table.th}
                     aria-sort={sort.key === c.key ? (sort.desc ? "descending" : "ascending") : "none"}
                   >
-                    <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-fg" onClick={() => toggle(c.key)}>
+                    <button type="button" className="inline-flex cursor-pointer items-center gap-1 hover:text-fg" onClick={() => toggle(c.key)}>
                       {c.label}
                       <span aria-hidden="true" className="w-2">
                         {sort.key === c.key ? (sort.desc ? "↓" : "↑") : ""}
@@ -82,7 +83,7 @@ export function ContainerTable({ hostId }: { hostId: string }) {
                     </button>
                   </th>
                 ))}
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className={table.th}>
                   Last hour
                 </th>
               </tr>
@@ -92,8 +93,8 @@ export function ContainerTable({ hostId }: { hostId: string }) {
                 const l = r.latest;
                 const cpu = (r.cpu ?? []).filter((v) => Number.isFinite(v));
                 return (
-                  <tr key={r.name} className="border-t border-line">
-                    <th scope="row" className="max-w-56 truncate px-3 py-2 font-medium">
+                  <tr key={r.name} className={table.row}>
+                    <th scope="row" className={`${table.td} max-w-56 truncate font-medium`}>
                       {r.containerId ? (
                         <Link
                           className="text-accent hover:underline"
@@ -107,11 +108,11 @@ export function ContainerTable({ hostId }: { hostId: string }) {
                         </>
                       )}
                     </th>
-                    <td className="px-3 py-2 tabular-nums">{formatPercent(l?.cpu)}</td>
-                    <td className="px-3 py-2 tabular-nums">
+                    <td className={`${table.td} tabular-nums`}>{formatPercent(l?.cpu)}</td>
+                    <td className={`${table.td} tabular-nums`}>
                       {l?.memUsed != null ? formatBytes(l.memUsed) : "—"}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                    <td className={`${table.td} whitespace-nowrap tabular-nums`}>
                       {l && (l.netRx !== null || l.netTx !== null) ? `↓ ${formatRate(l.netRx)} ↑ ${formatRate(l.netTx)}` : "—"}
                     </td>
                     <td className="w-32 px-3 py-1">

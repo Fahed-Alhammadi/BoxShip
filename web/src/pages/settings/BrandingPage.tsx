@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
 import { ApiError } from "../../api/client";
 import {
   BRANDING_LIMITS,
@@ -24,6 +23,7 @@ import { normalizeBranding, useBrandingQueryClient } from "../../branding/useBra
 import { BrandMark } from "../../components/BrandMark";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Logo } from "../../components/Logo";
+import { FormSection, SettingsHeader } from "../../components/SettingsList";
 import { Button, ErrorBanner, inputClass } from "../../components/ui";
 import { APP_NAME } from "../../config";
 import { LoginHeader } from "../LoginPage";
@@ -37,15 +37,7 @@ export function BrandingPage() {
   const isAdmin = state.status === "authenticated" && state.user.isAdmin;
   return (
     <section className="mx-auto max-w-5xl space-y-4">
-      <div className="flex items-center gap-2">
-        <Link to="/settings" className="text-sm text-muted hover:text-fg">
-          Settings
-        </Link>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <h1 className="text-lg font-semibold">Branding</h1>
-      </div>
+      <SettingsHeader title="Branding" description="Your own name, colour, banner and images for this installation." />
       {isAdmin ? <BrandingEditor /> : <p className="text-sm text-muted">Only administrators can change the branding.</p>}
     </section>
   );
@@ -150,8 +142,7 @@ function BrandingForm({ saved }: { saved: Branding }) {
       <div className="space-y-4">
         <form onSubmit={submit} className="space-y-4" noValidate>
           {generalError && <ErrorBanner>{generalError}</ErrorBanner>}
-          <fieldset className="space-y-4 rounded-xl border border-line bg-surface p-4">
-            <legend className="px-1 text-sm font-semibold">Name and colour</legend>
+          <FormSection title="Name and colour" description="What the app is called and its accent colour.">
             <div className="space-y-1">
               <label htmlFor={nameId} className="block text-sm font-medium">
                 App name
@@ -182,7 +173,7 @@ function BrandingForm({ saved }: { saved: Branding }) {
                   id={colourId}
                   type="color"
                   aria-label="Pick the accent colour"
-                  className="h-8 w-10 cursor-pointer rounded-md border border-line bg-surface p-0.5"
+                  className="h-8 w-10 cursor-pointer rounded-md border border-line-strong bg-surface p-0.5 shadow-xs"
                   value={isHexColor(form.accentColor) ? form.accentColor.toLowerCase() : DEFAULT_ACCENT}
                   onChange={(e) => set("accentColor", e.target.value)}
                 />
@@ -214,9 +205,8 @@ function BrandingForm({ saved }: { saved: Branding }) {
               )}
               {errorFor("accentColor") && <p className="text-xs text-bad">{errorFor("accentColor")}</p>}
             </div>
-          </fieldset>
-          <fieldset className="space-y-4 rounded-xl border border-line bg-surface p-4">
-            <legend className="px-1 text-sm font-semibold">Login page</legend>
+          </FormSection>
+          <FormSection title="Login page" description="A message shown above the sign-in form.">
             <div className="space-y-1">
               <label htmlFor={bannerId} className="block text-sm font-medium">
                 Banner
@@ -243,21 +233,20 @@ function BrandingForm({ saved }: { saved: Branding }) {
               </p>
               {errorFor("loginBanner") && <p className="text-xs text-bad">{errorFor("loginBanner")}</p>}
             </div>
-          </fieldset>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" variant="primary" className="px-3 py-1.5 text-sm" disabled={save.isPending || !accentValid}>
-              Save
-            </Button>
+          </FormSection>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-4 py-3 shadow-xs">
             {toast && (
               <span role="status" className="text-sm text-ok">
                 {toast}
               </span>
             )}
+            <Button type="submit" variant="primary" className="ml-auto" disabled={save.isPending || !accentValid}>
+              Save
+            </Button>
           </div>
         </form>
 
-        <fieldset className="space-y-4 rounded-xl border border-line bg-surface p-4">
-          <legend className="px-1 text-sm font-semibold">Images</legend>
+        <FormSection title="Images" description="Each image is uploaded on its own; it does not need Save.">
           <ImageField
             kind="logo"
             label="Logo"
@@ -274,16 +263,16 @@ function BrandingForm({ saved }: { saved: Branding }) {
             onPending={(p) => setPending((s) => ({ ...s, favicon: p }))}
             onChanged={refresh}
           />
-        </fieldset>
+        </FormSection>
 
-        <fieldset className="space-y-2 rounded-xl border border-line bg-surface p-4">
-          <legend className="px-1 text-sm font-semibold">Reset</legend>
-          <p className="text-sm text-muted">Clears the name, colour and banner and removes both images.</p>
-          <Button variant="danger" disabled={reset.isPending} onClick={() => setConfirmReset(true)}>
-            Reset to {APP_NAME}
-          </Button>
+        <FormSection title="Reset" tone="danger" description="Clears the name, colour and banner and removes both images.">
+          <div className="flex justify-end">
+            <Button variant="danger" disabled={reset.isPending} onClick={() => setConfirmReset(true)}>
+              Reset to {APP_NAME}
+            </Button>
+          </div>
           {reset.error && <ErrorBanner>{reset.error.message}</ErrorBanner>}
-        </fieldset>
+        </FormSection>
         {confirmReset && (
           <ConfirmDialog
             title={`Reset to ${APP_NAME}?`}
@@ -392,7 +381,7 @@ function ImageField({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
         <div
-          className="flex h-16 w-28 shrink-0 items-center justify-center rounded-lg border border-dashed border-line bg-bg"
+          className="flex h-16 w-28 shrink-0 items-center justify-center rounded-lg border border-dashed border-line-strong bg-surface-2"
           aria-label={`${label} preview`}
           role="img"
         >
@@ -467,11 +456,11 @@ function ImageField({
 
 /** The light theme's base colours (index.css :root), for the light preview inside a dark page. */
 const LIGHT_BASE = {
-  "--bg": "#f6f7f9",
+  "--bg": "#f1f3f6",
   "--surface": "#ffffff",
-  "--fg": "#16181d",
-  "--muted": "#5b6270",
-  "--line": "#dde1e8",
+  "--fg": "#111a2b",
+  "--muted": "#5a6477",
+  "--line": "#e0e4eb",
   "--accent": "#015ad0",
   "--accent-fg": "#ffffff",
 };
@@ -489,7 +478,10 @@ function previewStyle(theme: "light" | "dark", accent: string): CSSProperties {
 function BrandingPreview({ branding }: { branding: Branding }) {
   return (
     <aside aria-label="Preview" className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-      <h2 className="text-sm font-semibold">Preview</h2>
+      <div>
+        <h2 className="text-sm font-semibold">Preview</h2>
+        <p className="text-xs text-muted">The sign-in page in light and dark mode, before you save.</p>
+      </div>
       {(["light", "dark"] as const).map((theme) => (
         <div
           key={theme}
