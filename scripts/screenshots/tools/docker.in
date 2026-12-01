@@ -1,0 +1,56 @@
+#!/bin/bash
+# Fake `docker` CLI for the screenshot rig (macOS bash 3.2). Only what the
+# BoxShip stack runner calls: `compose version --short` and
+# `compose ... --project-name N [--project-directory D --file -] up|pull|stop|start|restart|down`.
+# The stacks folders are baked in by up.sh (the runner passes no env).
+STACK_DIRS="@STACK_DIRS@"
+[ "$1" = "compose" ] || { echo "fake docker: only 'compose' is supported" >&2; exit 1; }
+shift
+name=""; dir=""; sub=""; rest=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --ansi|--progress|--env-file|--file) shift 2; continue ;;
+    --project-name) name="$2"; shift 2; continue ;;
+    --project-directory) dir="$2"; shift 2; continue ;;
+    version) echo "2.40.3"; exit 0 ;;
+    up|pull|stop|start|restart|down) sub="$1"; shift; rest="$*"; break ;;
+    *) shift ;;
+  esac
+done
+if [ -z "$dir" ]; then
+  for d in $STACK_DIRS; do [ -d "$d/$name" ] && dir="$d/$name"; done
+fi
+compose=""
+if [ "$sub" = "up" ] || [ "$sub" = "pull" ]; then compose="$(cat)"; fi
+services() { printf '%s\n' "$compose" | awk '/^services:/{s=1;next} /^[^ #]/{s=0} s && /^  [A-Za-z0-9_.-]+:[[:space:]]*$/{gsub(/[ :]/,"");print}'; }
+images() { printf '%s\n' "$compose" | awk '/^    image:/{print $2}'; }
+svcs="$(services)"
+[ -z "$svcs" ] && svcs="app"
+case "$sub" in
+  pull)
+    for i in $(images); do echo " Image $i Pulling"; sleep 0.3; done
+    for i in $(images); do echo " Image $i Pulled"; done
+    ;;
+  up)
+    echo " Network ${name}_default  Creating"; sleep 0.2
+    echo " Network ${name}_default  Created"
+    for s in $svcs; do echo " Container ${name}-${s}-1  Creating"; done; sleep 0.3
+    for s in $svcs; do echo " Container ${name}-${s}-1  Created"; done
+    for s in $svcs; do echo " Container ${name}-${s}-1  Starting"; sleep 0.3; done
+    for s in $svcs; do echo " Container ${name}-${s}-1  Started"; done
+    [ -n "$dir" ] && mkdir -p "$dir" && touch "$dir/.up"
+    ;;
+  stop|start|restart)
+    v="Stopping"; d="Stopped"
+    [ "$sub" = "start" ] && v="Starting" && d="Started"
+    [ "$sub" = "restart" ] && v="Restarting" && d="Started"
+    for s in $svcs; do echo " Container ${name}-${s}-1  $v"; done; sleep 0.3
+    for s in $svcs; do echo " Container ${name}-${s}-1  $d"; done
+    ;;
+  down)
+    for s in $svcs; do echo " Container ${name}-${s}-1  Stopping"; echo " Container ${name}-${s}-1  Removed"; done
+    echo " Network ${name}_default  Removed"
+    [ -n "$dir" ] && rm -f "$dir/.up"
+    ;;
+esac
+exit 0
