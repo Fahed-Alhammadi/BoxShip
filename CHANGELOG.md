@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Starting an update, rollback or another update action right after one finished could fail with
+  "an update is already running on this host" (or "another operation is running on this stack").
+  A finished job now lets go of its host and stack before it shows as done.
+
+### Security
+
+- Updated the OpenTelemetry Go modules, an indirect dependency of the Docker client, to v1.47.0
+  (GO-2026-6974). BoxShip does not turn on tracing, so it was not exposed in practice.
+
 ## 1.0.0 — 2026-12-01
 
 The first public release of BoxShip: a self-hosted Docker manager with a web UI, shipped as one
