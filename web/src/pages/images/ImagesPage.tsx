@@ -1,0 +1,347 @@
+import { useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams, useSearchParams } from "react-router";
+import { exportUrl, imagesKey, pruneImages, removeImage, tagImage, useImages, type ImageSummary } from "../../api/images";
+import { useUpdateIndex } from "../../api/updates";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { ImportDialog } from "../../components/ImportDialog";
+import { PullDialog } from "../../components/PullDialog";
+import { RollbackImageChip } from "../../components/updates/RollbackImageChip";
+import { UpdateBadge } from "../../components/updates/UpdateBadge";
+import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { formatBytes, formatDate, shortId } from "../../format";
+
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "inUse", label: "In use" },
+  { id: "unused", label: "Unused" },
+  { id: "dangling", label: "Dangling" },
+] as const;
+type Filter = (typeof FILTERS)[number]["id"];
+
+function matches(img: ImageSummary, f: Filter): boolean {
+  switch (f) {
+    case "inUse":
+      return img.inUse;
+    case "unused":
+      return !img.inUse;
+    case "dangling":
+      return img.dangling;
+    default:
+      return true;
+  }
+}
+
+/** First tag, or "<none>" for a dangling image. */
+function imageName(img: Pick<ImageSummary, "repoTags">): string {
+  return img.repoTags[0] ?? "<none>";
+}
+
+function UsageBadge({ img }: { img: ImageSummary }) {
+  if (img.inUse) return <Badge tone="ok">In use ({img.containers})</Badge>;
+  if (img.dangling) return <Badge tone="warn">Dangling</Badge>;
+  return <Badge tone="idle">Unused</Badge>;
+}
+
+type Dialog =
+  | { kind: "pull" }
+  | { kind: "import" }
+  | { kind: "prune"; all: boolean }
+  | { kind: "tag"; image: ImageSummary; ref: string }
+  | { kind: "remove"; image: ImageSummary; force: boolean };
+
+/** Image list with Pull, Build, Import and Prune (M2 plan Tasks 10-12). */
+export function ImagesPage() {
+  const { hostId = "" } = useParams();
+  const queryClient = useQueryClient();
+  const list = useImages(hostId);
+  const updateIndex = useUpdateIndex(hostId);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [search, setSearch] = useState("");
+  const [params, setParams] = useSearchParams();
+  // `?pull=1` (the empty container list links here) opens the Pull dialog.
+  const [dialog, setDialog] = useState<Dialog | null>(() => (params.get("pull") === "1" ? { kind: "pull" } : null));
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const page = `/hosts/${encodeURIComponent(hostId)}/images`;
+  const refresh = () => queryClient.invalidateQueries({ queryKey: imagesKey(hostId) });
+
+  const mutation = useMutation({
+    mutationFn: async (d: Dialog): Promise<string> => {
+      switch (d.kind) {
+        case "prune": {
+          const r = await pruneImages(hostId, d.all);
+          const n = r.deleted?.length ?? 0;
+          return `Removed ${n} ${n === 1 ? "image" : "images"}, reclaimed ${formatBytes(r.spaceReclaimed)}.`;
+        }
+        case "tag":
+          await tagImage(hostId, d.image.id, d.ref.trim());
+          return `Tagged ${shortId(d.image.id)} as ${d.ref.trim()}.`;
+        case "remove": {
+          const r = await removeImage(hostId, d.image.id, { force: d.force });
+          return r.deleted.length > 0 ? `Removed ${imageName(d.image)}.` : `Untagged ${r.untagged.join(", ")}.`;
+        }
+        default:
+          return "";
+      }
+    },
+    onMutate: () => {
+      setError(null);
+      setNotice(null);
+    },
+    onSuccess: (msg) => setNotice(msg || null),
+    onError: (err) => setError(err.message),
+    onSettled: refresh,
+  });
+
+  const visible = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return (list.data ?? []).filter(
+      (img) =>
+        matches(img, filter) &&
+        (!needle || img.id.toLowerCase().includes(needle) || img.repoTags.some((t) => t.toLowerCase().includes(needle))),
+    );
+  }, [list.data, filter, search]);
+
+  function confirm(d: Dialog) {
+    setDialog(null);
+    mutation.mutate(d);
+  }
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold">Images</h2>
+          <Button variant="primary" onClick={() => setDialog({ kind: "pull" })}>
+            Pull
+          </Button>
+          <Link
+            to={`${page}/build`}
+            className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium hover:bg-idle-bg"
+          >
+            Build
+          </Link>
+          <Button onClick={() => setDialog({ kind: "import" })}>Import</Button>
+          <Button onClick={() => setDialog({ kind: "prune", all: false })}>Prune</Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="group" aria-label="Filter images" className="inline-flex overflow-hidden rounded-md border border-line">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={filter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={`cursor-pointer px-2.5 py-1 text-xs font-medium ${
+                  filter === f.id ? "bg-accent text-accent-fg" : "bg-surface text-fg hover:bg-idle-bg"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <input
+            type="search"
+            aria-label="Search images"
+            placeholder="Search tag or ID…"
+            className={`${inputClass} w-56 max-w-full`}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
+      {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
+      {notice && (
+        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+          {notice}
+        </p>
+      )}
+
+      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+        <table className="w-full min-w-[48rem] text-left text-sm">
+          <thead className="border-b border-line text-xs text-muted uppercase">
+            <tr>
+              <th className="px-3 py-2 font-medium">Tags</th>
+              <th className="px-3 py-2 font-medium">ID</th>
+              <th className="px-3 py-2 font-medium">Size</th>
+              <th className="px-3 py-2 font-medium">Created</th>
+              <th className="px-3 py-2 font-medium">Usage</th>
+              <th className="px-3 py-2 font-medium">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((img) => {
+              const detail = `${page}/${encodeURIComponent(img.id)}`;
+              const name = imageName(img);
+              return (
+                <tr key={img.id} className="border-b border-line last:border-0 hover:bg-bg">
+                  <td className="px-3 py-2 font-mono text-xs break-all">
+                    <Link to={detail} className="hover:text-accent hover:underline">
+                      {name}
+                    </Link>
+                    {img.repoTags.length > 1 && (
+                      <span className="ml-1.5 text-muted" title={img.repoTags.slice(1).join("\n")}>
+                        +{img.repoTags.length - 1}
+                      </span>
+                    )}
+                    <UpdateBadge hostId={hostId} targets={updateIndex.byImage.get(img.id)} />
+                    <RollbackImageChip repoTags={img.repoTags} />
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs">{shortId(img.id)}</td>
+                  <td className="px-3 py-2 tabular-nums">{formatBytes(img.size)}</td>
+                  <td className="px-3 py-2 text-muted">{formatDate(img.created)}</td>
+                  <td className="px-3 py-2">
+                    <UsageBadge img={img} />
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap gap-1">
+                      <Button aria-label={`Tag ${name}`} onClick={() => setDialog({ kind: "tag", image: img, ref: "" })}>
+                        Tag
+                      </Button>
+                      <a
+                        href={exportUrl(hostId, img.id)}
+                        download
+                        aria-label={`Export ${name}`}
+                        className="inline-flex items-center rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium hover:bg-idle-bg"
+                      >
+                        Export
+                      </a>
+                      <Button
+                        variant="danger"
+                        aria-label={`Remove ${name}`}
+                        disabled={mutation.isPending}
+                        onClick={() => setDialog({ kind: "remove", image: img, force: false })}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {list.isSuccess && visible.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                  No images to show.
+                </td>
+              </tr>
+            )}
+            {list.isPending && (
+              <tr>
+                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                  Loading…
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {dialog?.kind === "pull" && (
+        <PullDialog
+          hostId={hostId}
+          onClose={() => {
+            setDialog(null);
+            if (params.has("pull")) {
+              setParams(
+                (p) => {
+                  const n = new URLSearchParams(p);
+                  n.delete("pull");
+                  return n;
+                },
+                { replace: true },
+              );
+            }
+          }}
+        />
+      )}
+      {dialog?.kind === "import" && <ImportDialog hostId={hostId} onClose={() => setDialog(null)} />}
+
+      {dialog?.kind === "prune" && (
+        <ConfirmDialog
+          title="Prune images?"
+          confirmLabel="Prune"
+          danger
+          onCancel={() => setDialog(null)}
+          onConfirm={() => confirm(dialog)}
+        >
+          <fieldset className="space-y-1">
+            <legend className="sr-only">What to remove</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="prune" checked={!dialog.all} onChange={() => setDialog({ kind: "prune", all: false })} />
+              Dangling images only (no tag, not used)
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="prune" checked={dialog.all} onChange={() => setDialog({ kind: "prune", all: true })} />
+              All unused images (no container uses them)
+            </label>
+          </fieldset>
+          <p>
+            {dialog.all
+              ? "Every image that no container uses is deleted, tagged or not. You can pull them again later."
+              : "Untagged images that no container uses are deleted."}
+          </p>
+        </ConfirmDialog>
+      )}
+
+      {dialog?.kind === "tag" && (
+        <ConfirmDialog
+          title={`Tag ${imageName(dialog.image)}`}
+          confirmLabel="Add tag"
+          onCancel={() => setDialog(null)}
+          onConfirm={() => dialog.ref.trim() && confirm(dialog)}
+        >
+          <label className="block space-y-1">
+            <span>New tag</span>
+            <input
+              className={`${inputClass} w-full font-mono`}
+              placeholder="myrepo/app:1.0"
+              value={dialog.ref}
+              onChange={(e) => setDialog({ ...dialog, ref: e.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <p>Without a tag part, “latest” is used.</p>
+        </ConfirmDialog>
+      )}
+
+      {dialog?.kind === "remove" && (
+        <ConfirmDialog
+          title={`Remove ${imageName(dialog.image)}?`}
+          confirmLabel="Remove"
+          danger
+          onCancel={() => setDialog(null)}
+          onConfirm={() => confirm(dialog)}
+        >
+          <p>
+            The image {shortId(dialog.image.id)}
+            {dialog.image.repoTags.length > 0 && <> and its tags {dialog.image.repoTags.join(", ")}</>} will be deleted.
+          </p>
+          {(dialog.image.inUse || dialog.image.repoTags.length > 1) && (
+            <>
+              {dialog.image.inUse && (
+                <p>
+                  {dialog.image.containers === 1 ? "1 container uses" : `${dialog.image.containers} containers use`} this
+                  image. A running container always blocks removal; stopped ones need force.
+                </p>
+              )}
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={dialog.force}
+                  onChange={(e) => setDialog({ ...dialog, force: e.target.checked })}
+                />
+                Force
+              </label>
+            </>
+          )}
+        </ConfirmDialog>
+      )}
+    </section>
+  );
+}

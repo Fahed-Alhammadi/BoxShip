@@ -1,0 +1,18 @@
+services:
+  boxship:
+    image: ghcr.io/fahed-alhammadi/boxship:latest
+    container_name: boxship
+    restart: unless-stopped
+    ports:
+      - "8080:8080"                 # behind a reverse proxy on this host: "127.0.0.1:8080:8080"
+    env_file: .env
+    volumes:
+      - ./data:/data                # BoxShip's own data (database)
+      - /var/run/docker.sock:/var/run/docker.sock   # remove to not manage this host
+      - /opt/boxship/stacks:/opt/boxship/stacks   # stacks; must be the same path on both sides
+      - /proc:/host/proc:ro         # host CPU, memory and network for the dashboards
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]  # used only at startup to switch to PUID/PGID

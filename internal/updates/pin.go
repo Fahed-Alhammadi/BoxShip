@@ -1,0 +1,346 @@
+package updates
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/distribution/reference"
+
+	"github.com/fahed-alhammadi/boxship/internal/docker"
+	"github.com/fahed-alhammadi/boxship/internal/store"
+	"github.com/fahed-alhammadi/boxship/internal/validate"
+)
+
+const (
+	// pinStepPrefix starts the job step that tells the user about a pin.
+	pinStepPrefix = "Kept the current image for a rollback as "
+	// planStepPrefix starts a job step that carries one plan entry as JSON
+	// (only while the job detail cannot hold the plan itself, see
+	// planSetter).
+	planStepPrefix = "Plan: "
+	// maxPullSteps caps the job lines of one pull.
+	maxPullSteps = 10
+	// undoTimeout bounds each undo or record step; they run detached from
+	// the job's deadline so a slow pull or deploy cannot leave the host
+	// half updated.
+	undoTimeout = 2 * time.Minute
+	// verifyMargin is kept free after the pulls for the health wait and the
+	// restore.
+	verifyMargin = time.Minute
+)
+
+// Plan entry kinds.
+const (
+	planTag       = "tag"       // an image reference moved from Before to After
+	planPin       = "pin"       // a rollback tag moved from Before to After
+	planContainer = "container" // container Name (ID OldID) recreated from image Before to After
+)
+
+// planEntry is one change a job is about to make, saved before it makes
+// it: a restart in the middle can undo it (Updater.recover), and the sweep
+// finds the pins of jobs that never recorded them.
+type planEntry struct {
+	Kind       string `json:"kind"`
+	Ref        string `json:"ref,omitempty"`    // tag and pin: the reference
+	Before     string `json:"before,omitempty"` // image ID before ("" = the tag did not exist)
+	After      string `json:"after,omitempty"`  // image ID after
+	Name       string `json:"name,omitempty"`   // container: its name
+	OldID      string `json:"oldId,omitempty"`  // container: the old container's ID
+	WasRunning bool   `json:"wasRunning,omitempty"`
+}
+
+// planSetter is how a job keeps its plan as structured data in its saved
+// detail. The job registry provides it (JobHandle.SetPlan: store raw as
+// the detail's "plan" and save the job before returning); until it does,
+// each entry is kept as a job step starting with planStepPrefix.
+type planSetter interface {
+	SetPlan(ctx context.Context, raw json.RawMessage) error
+}
+
+// planBook holds the plans of the running jobs (zero value ready).
+type planBook struct {
+	mu sync.Mutex
+	m  map[string][]planEntry
+}
+
+// addPlan saves e in j's plan before the change it describes is made.
+func (u *Updater) addPlan(ctx context.Context, j *JobHandle, e planEntry) error {
+	u.plans.mu.Lock()
+	if u.plans.m == nil {
+		u.plans.m = map[string][]planEntry{}
+	}
+	list := append(u.plans.m[j.ID()], e)
+	u.plans.m[j.ID()] = list
+	u.plans.mu.Unlock()
+	if ps, ok := any(j).(planSetter); ok {
+		raw, err := json.Marshal(list)
+		if err != nil {
+			return err
+		}
+		return ps.SetPlan(ctx, raw)
+	}
+	b, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	j.Log(LevelInfo, "%s%s", planStepPrefix, b)
+	j.persist() // on disk before the change is made
+	return nil
+}
+
+// dropPlan forgets a finished job's plan (memory only).
+func (u *Updater) dropPlan(j *JobHandle) {
+	u.plans.mu.Lock()
+	delete(u.plans.m, j.ID())
+	u.plans.mu.Unlock()
+}
+
+// planOf reads a saved job's plan: the detail's "plan", else the plan
+// steps.
+func planOf(rec store.JobRecord) []planEntry {
+	var d struct {
+		Plan  []planEntry `json:"plan"`
+		Steps []Step      `json:"steps"`
+	}
+	if json.Unmarshal(rec.Detail, &d) != nil {
+		return nil
+	}
+	if d.Plan != nil {
+		return d.Plan
+	}
+	var out []planEntry
+	for _, s := range d.Steps {
+		raw, ok := strings.CutPrefix(s.Text, planStepPrefix)
+		if !ok {
+			continue
+		}
+		var e planEntry
+		if json.Unmarshal([]byte(raw), &e) == nil && e.Kind != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// detached is a context for an undo or record step: never cancelled with
+// the job, bounded by d.
+func detached(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), d)
+}
+
+// pullContext bounds the pulls so that reserve (the health wait and the
+// restore) is left of ctx's deadline; at least half of what is left.
+func pullContext(ctx context.Context, reserve time.Duration) (context.Context, context.CancelFunc) {
+	dl, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	rem := time.Until(dl)
+	b := rem - reserve
+	if b < rem/2 {
+		b = rem / 2
+	}
+	return context.WithTimeout(ctx, b)
+}
+
+// tagTarget is the image ID ref points to now ("" when the tag does not
+// exist).
+func tagTarget(ctx context.Context, api docker.API, ref string) (string, error) {
+	m, err := api.ImageMeta(ctx, ref)
+	if errors.Is(err, docker.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("inspect %s: %w", ref, err)
+	}
+	return m.ID, nil
+}
+
+// restoreTag points ref back to before (removes it when before is ""),
+// but only while it points to after: a tag changed by someone else since
+// is left alone (an error says so).
+func restoreTag(ctx context.Context, api docker.API, ref, before, after string) error {
+	cur, err := tagTarget(ctx, api, ref)
+	if err != nil {
+		return err
+	}
+	switch {
+	case cur == before:
+		return nil
+	case cur != after:
+		return fmt.Errorf("%s was changed meanwhile (it points to %s); left as it is", ref, shortDigest(cur))
+	case before == "":
+		return untag(ctx, api, ref)
+	}
+	return moveTag(ctx, api, before, ref)
+}
+
+// pin tags imageID with the rollback tag and tells the user.
+func pin(ctx context.Context, j *JobHandle, api docker.API, imageID, tag string) error {
+	if err := api.TagImage(ctx, imageID, tag); err != nil {
+		return fmt.Errorf("keep the current image for a rollback: %w", err)
+	}
+	j.Log(LevelInfo, "%s%s", pinStepPrefix, tag)
+	return nil
+}
+
+// planPinFor saves the plan of a pin of imageID as tag.
+func (u *Updater) planPinFor(ctx context.Context, j *JobHandle, api docker.API, imageID, tag string) (planEntry, error) {
+	before, err := tagTarget(ctx, api, tag)
+	if err != nil {
+		return planEntry{}, err
+	}
+	e := planEntry{Kind: planPin, Ref: tag, Before: before, After: imageID}
+	return e, u.addPlan(ctx, j, e)
+}
+
+// unpin undoes a pin: the tag goes back to what it pinned before (an
+// earlier rollback record's image) or is removed, only while it still
+// points to the image this job pinned. Runs detached.
+func (u *Updater) unpin(ctx context.Context, j *JobHandle, api docker.API, e planEntry, prev *store.RollbackRow) {
+	ctx, cancel := detached(ctx, undoTimeout)
+	defer cancel()
+	err := restoreTag(ctx, api, e.Ref, e.Before, e.After)
+	if err != nil && e.Before != "" && errors.Is(err, docker.ErrNotFound) {
+		// The earlier record's image is gone: drop the useless record.
+		if prev != nil && u.cfg.Store != nil {
+			_ = u.cfg.Store.DeleteRollback(ctx, prev.ID)
+		}
+		err = restoreTag(ctx, api, e.Ref, "", e.After)
+	}
+	if err != nil {
+		j.Log(LevelWarn, "Could not undo %s: %v", e.Ref, err)
+	}
+}
+
+// untag removes tag without force (a missing tag is fine).
+func untag(ctx context.Context, api docker.API, tag string) error {
+	_, err := api.RemoveImage(ctx, tag, false)
+	if errors.Is(err, docker.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// errPinMoved: a recorded pin no longer names the record's image (another
+// record or server took the tag); it is left alone.
+var errPinMoved = errors.New("the rollback tag now names another image; it is left alone")
+
+// untagRecorded removes a record's pin, only while it still names the
+// record's old image.
+func untagRecorded(ctx context.Context, api docker.API, r store.RollbackRow) error {
+	cur, err := tagTarget(ctx, api, r.RollbackTag)
+	if err != nil {
+		return err
+	}
+	switch cur {
+	case "":
+		return nil
+	case r.OldImageID:
+		return untag(ctx, api, r.RollbackTag)
+	}
+	return errPinMoved
+}
+
+// pullDigest pulls repo@digest, checks the pulled image carries that repo
+// digest and returns its image ID. Pull progress is collapsed into a few
+// job lines.
+func pullDigest(ctx context.Context, j *JobHandle, api docker.API, repo reference.Named, digest, auth string) (string, error) {
+	if !validate.Digest(digest) {
+		return "", fmt.Errorf("invalid digest %q", digest)
+	}
+	ref := repo.Name() + "@" + digest
+	j.Log(LevelInfo, "Pulling %s", ref)
+	rc, err := api.PullImage(ctx, ref, docker.PullOptions{RegistryAuth: auth})
+	if err != nil {
+		return "", fmt.Errorf("pull %s: %w", ref, err)
+	}
+	defer rc.Close()
+	steps, layers := 0, map[string]bool{}
+	for p, err := range docker.DecodeProgress(rc) {
+		if err != nil {
+			return "", fmt.Errorf("pull %s: %w", ref, err)
+		}
+		if p.Error != "" {
+			return "", fmt.Errorf("pull %s: %s", ref, p.Error)
+		}
+		switch {
+		case p.ID != "" && p.Status != "":
+			layers[p.ID] = true // per-layer progress: counted, not logged
+		case p.Status != "" && steps < maxPullSteps-1:
+			j.Log(LevelInfo, "%s", strings.TrimSpace(p.Status))
+			steps++
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("pull %s: %w", ref, err)
+	}
+	if len(layers) > 0 {
+		j.Log(LevelInfo, "Pull finished (%d layers)", len(layers))
+	}
+	meta, err := api.ImageMeta(ctx, ref)
+	if err != nil {
+		return "", fmt.Errorf("inspect the pulled image: %w", err)
+	}
+	if !hasRepoDigest(meta.RepoDigests, repo, digest) {
+		return "", fmt.Errorf("the pulled image does not carry %s", ref)
+	}
+	if !validate.FullImageID(meta.ID) {
+		return "", fmt.Errorf("the engine reported an invalid image ID for %s", ref)
+	}
+	return meta.ID, nil
+}
+
+// hasRepoDigest reports whether one of an image's repo digests is
+// repo@digest (engines list them in familiar form: "nginx@sha256:…").
+func hasRepoDigest(repoDigests []string, repo reference.Named, digest string) bool {
+	for _, rd := range repoDigests {
+		named, err := reference.ParseNormalizedNamed(rd)
+		if err != nil {
+			continue
+		}
+		d, ok := named.(reference.Digested)
+		if ok && named.Name() == repo.Name() && d.Digest().String() == digest {
+			return true
+		}
+	}
+	return false
+}
+
+// moveTag points ref at imageID and checks it took.
+func moveTag(ctx context.Context, api docker.API, imageID, ref string) error {
+	if err := api.TagImage(ctx, imageID, ref); err != nil {
+		return fmt.Errorf("tag %s: %w", ref, err)
+	}
+	cur, err := tagTarget(ctx, api, ref)
+	if err != nil {
+		return err
+	}
+	if cur != imageID {
+		return fmt.Errorf("%s points to %s, not to %s", ref, shortDigest(cur), shortDigest(imageID))
+	}
+	return nil
+}
+
+// updateRef parses the reference a container runs as an updatable tag.
+// imageID is the container's image (a reference that is a prefix of it was
+// an image ID).
+func updateRef(ref, imageID string) (reference.NamedTagged, error) {
+	hexID := strings.TrimPrefix(imageID, "sha256:")
+	if ref == "" || (len(ref) >= 4 && strings.HasPrefix(hexID, strings.TrimPrefix(ref, "sha256:"))) {
+		return nil, fmt.Errorf("%w: the container was started from an image ID", ErrNotCheckable)
+	}
+	named, err := validate.UpdateRef(ref)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrNotCheckable, err)
+	}
+	if reference.Domain(named) == "localhost" || reference.FamiliarName(named) == validate.RollbackRepo {
+		return nil, fmt.Errorf("%w: a local image", ErrNotCheckable)
+	}
+	return named, nil
+}

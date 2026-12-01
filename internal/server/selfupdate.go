@@ -1,0 +1,186 @@
+package server
+
+// BoxShip updates (Milestone 6, area B3): the server's own version
+// and agents. Every route is admin only (requireAdmin in
+// routes_updates.go); the agent route resolves the host with hostFor
+// first. Updates run as jobs: 202 {"jobId"}, then GET /api/updates/jobs/{id}.
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/fahed-alhammadi/boxship/internal/hosts"
+	"github.com/fahed-alhammadi/boxship/internal/selfupdate"
+	"github.com/fahed-alhammadi/boxship/internal/updates"
+	"github.com/fahed-alhammadi/boxship/internal/validate"
+)
+
+// selfUpdateState is the B3 area's state on the server (zero value ready).
+type selfUpdateState struct{}
+
+// Timeouts of the background work these handlers start.
+const (
+	selfUpdateCheckTimeout = 15 * time.Minute // a check and its background download
+	selfUpdateJobTimeout   = 2 * time.Hour    // pulls on slow links plus the health waits
+)
+
+// selfUpdateUnavailable answers 503 when the BoxShip update parts are
+// not wired (tests, or a server started without them).
+func (s *server) selfUpdateUnavailable(w http.ResponseWriter, needJobs bool) bool {
+	if s.SelfUpdate == nil || (needJobs && s.Jobs == nil) {
+		writeError(w, http.StatusServiceUnavailable, "BoxShip updates are not available")
+		return true
+	}
+	return false
+}
+
+// selfUpdateJobError answers a job that could not start: 409 when another
+// update holds the lock.
+func (s *server) selfUpdateJobError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, updates.ErrHostBusy), errors.Is(err, updates.ErrSelfUpdateBusy), errors.Is(err, updates.ErrUpdatesRunning):
+		writeError(w, http.StatusConflict, err.Error())
+	default:
+		s.Logger.Error("start BoxShip update job", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+	}
+}
+
+// runSelfUpdateJob runs fn for job j detached from the request, with
+// Finish(failed) as the fallback (a second Finish is a no-op).
+func (s *server) runSelfUpdateJob(r *http.Request, j *updates.JobHandle, fn func(ctx context.Context) error) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), selfUpdateJobTimeout)
+		defer cancel()
+		defer j.Finish(updates.JobFailed, errors.New("the update stopped unexpectedly"))
+		if err := fn(ctx); err != nil {
+			s.Logger.Info("BoxShip update", "job", j.ID(), "err", err)
+		}
+	}()
+}
+
+// handleSystemUpdateStatus is GET /api/system/update.
+func (s *server) handleSystemUpdateStatus(w http.ResponseWriter, r *http.Request) {
+	if s.selfUpdateUnavailable(w, false) {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.SelfUpdate.Status(r.Context()))
+}
+
+// handleSystemUpdateCheck is POST /api/system/update/check: checks BoxShip's
+// own image now (and downloads a newer one when that setting is
+// on). 202; GET /api/system/update shows the result.
+func (s *server) handleSystemUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	if s.selfUpdateUnavailable(w, false) {
+		return
+	}
+	if !decodeOptionalJSON(w, r, maxSmallBody, &struct{}{}) {
+		return
+	}
+	o := s.SelfUpdate
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), selfUpdateCheckTimeout)
+		defer cancel()
+		if err := o.Check(ctx); err != nil {
+			s.Logger.Info("check for a new BoxShip version", "err", err)
+		}
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "checking"})
+}
+
+// handleSystemUpdate is POST /api/system/update ({digest}): the server
+// updates itself to the offered version and restarts. 202 {jobId}; 409
+// when it is not possible here, the digest is not the one on offer, or
+// other updates run.
+func (s *server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
+	if s.selfUpdateUnavailable(w, true) {
+		return
+	}
+	var body struct {
+		Digest string `json:"digest"`
+	}
+	if !decodeJSON(w, r, maxSmallBody, &body) {
+		return
+	}
+	if !validate.Digest(body.Digest) {
+		writeFieldError(w, "digest", "invalid digest")
+		return
+	}
+	u, _ := currentUser(r.Context())
+	if err := s.SelfUpdate.CheckServerUpdate(r.Context(), body.Digest); err != nil {
+		if errors.Is(err, selfupdate.ErrNotSupported) || errors.Is(err, selfupdate.ErrNotOffered) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		s.Logger.Error("check BoxShip update", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	j, err := s.Jobs.Start(r.Context(), updates.JobServer, hosts.LocalID, "boxship", u.ID)
+	if err != nil {
+		s.selfUpdateJobError(w, err)
+		return
+	}
+	o, digest := s.SelfUpdate, body.Digest
+	s.runSelfUpdateJob(r, j, func(ctx context.Context) error { return o.UpdateServer(ctx, j, digest) })
+	writeJSON(w, http.StatusAccepted, map[string]string{"jobId": j.ID()})
+}
+
+// handleAgentUpdate is POST /api/hosts/{hostID}/agent/update ({digest?}):
+// updates that host's agent (default: to the version its row shows,
+// normally the server's own image). 202 {jobId}.
+func (s *server) handleAgentUpdate(w http.ResponseWriter, r *http.Request) {
+	h, _, ok := s.hostFor(w, r)
+	if !ok {
+		return
+	}
+	if s.selfUpdateUnavailable(w, true) {
+		return
+	}
+	if h.Kind != hosts.KindAgent {
+		writeError(w, http.StatusBadRequest, "this host has no agent: update the server instead")
+		return
+	}
+	var body struct {
+		Digest string `json:"digest,omitempty"`
+	}
+	if !decodeOptionalJSON(w, r, maxSmallBody, &body) {
+		return
+	}
+	if body.Digest != "" && !validate.Digest(body.Digest) {
+		writeFieldError(w, "digest", "invalid digest")
+		return
+	}
+	u, _ := currentUser(r.Context())
+	j, err := s.Jobs.Start(r.Context(), updates.JobAgent, h.ID, "boxship", u.ID)
+	if err != nil {
+		s.selfUpdateJobError(w, err)
+		return
+	}
+	o, hostID, digest := s.SelfUpdate, h.ID, body.Digest
+	s.runSelfUpdateJob(r, j, func(ctx context.Context) error { return o.UpdateAgent(ctx, j, hostID, digest) })
+	writeJSON(w, http.StatusAccepted, map[string]string{"jobId": j.ID()})
+}
+
+// handleAgentsUpdate is POST /api/agents/update: every online agent whose
+// image differs from its target, one at a time, stopping at the first
+// failure. 202 {jobId}.
+func (s *server) handleAgentsUpdate(w http.ResponseWriter, r *http.Request) {
+	if s.selfUpdateUnavailable(w, true) {
+		return
+	}
+	if !decodeOptionalJSON(w, r, maxSmallBody, &struct{}{}) {
+		return
+	}
+	u, _ := currentUser(r.Context())
+	j, err := s.Jobs.Start(r.Context(), updates.JobAgentsAll, "", "boxship", u.ID)
+	if err != nil {
+		s.selfUpdateJobError(w, err)
+		return
+	}
+	o := s.SelfUpdate
+	s.runSelfUpdateJob(r, j, func(ctx context.Context) error { return o.UpdateAllAgents(ctx, j) })
+	writeJSON(w, http.StatusAccepted, map[string]string{"jobId": j.ID()})
+}

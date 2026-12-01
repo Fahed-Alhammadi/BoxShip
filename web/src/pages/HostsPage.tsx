@@ -1,0 +1,141 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import { useHosts } from "../api/hosts";
+import { useMetricsSummary } from "../api/metrics";
+import type { Host, HostSummary, MetricsSummary, UpdatesHostSummary } from "../api/types";
+import { useUpdatesSummary } from "../api/updates";
+import { useAuth } from "../auth/context";
+import { HostStatusBadge, hostStatusDetail } from "../components/HostStatusBadge";
+import { HostSummaryStrip } from "../components/metrics/HostSummaryStrip";
+import { HistoryOffNote } from "../components/metrics/common";
+import { HostUpdatesBadge } from "../components/updates/HostUpdatesBadge";
+import { UpdatesHeaderCount } from "../components/updates/UpdatesHeaderCount";
+import { Button, ErrorBanner } from "../components/ui";
+import { AddHostDialog } from "./hosts/AddHostDialog";
+
+function sameEngineNote(h: Host, all: Host[]): string {
+  const names = (h.sameEngineAs ?? []).map((id) => all.find((o) => o.id === id)?.name ?? id);
+  return names.length ? `Same Docker engine as ${names.join(", ")}` : "";
+}
+
+/** Summary rows by host id, for the listed hosts only (a malformed answer gives none). */
+export function summariesByHost(m: MetricsSummary | undefined, hosts: Host[]): Map<string, HostSummary> {
+  const listed = new Set(hosts.map((h) => h.id));
+  const out = new Map<string, HostSummary>();
+  const rows = m && Array.isArray(m.hosts) ? m.hosts : [];
+  for (const r of rows) if (r && listed.has(r.hostId)) out.set(r.hostId, r);
+  return out;
+}
+
+/** "2 of 3 hosts online · 12 of 15 containers running". */
+function Totals({ hosts, rows }: { hosts: Host[]; rows: Map<string, HostSummary> }) {
+  const online = hosts.filter((h) => h.status === "online").length;
+  let running = 0;
+  let total = 0;
+  for (const r of rows.values()) {
+    running += r.running;
+    total += r.running + r.stopped;
+  }
+  return (
+    <p className="text-sm text-muted tabular-nums" data-testid="hosts-totals">
+      <span className="font-medium text-fg">{online}</span> of {hosts.length} {hosts.length === 1 ? "host" : "hosts"} online
+      {rows.size > 0 && (
+        <>
+          {" · "}
+          <span className="font-medium text-fg">{running}</span> of {total} containers running
+        </>
+      )}
+    </p>
+  );
+}
+
+function HostCard({
+  host,
+  all,
+  summary,
+  updates,
+}: {
+  host: Host;
+  all: Host[];
+  summary?: HostSummary;
+  updates?: UpdatesHostSummary;
+}) {
+  const same = sameEngineNote(host, all);
+  return (
+    <Link
+      to={`/hosts/${encodeURIComponent(host.id)}`}
+      className="block h-full rounded-lg border border-line bg-surface p-4 hover:border-accent"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate font-medium">{host.name}</span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <HostUpdatesBadge summary={updates} />
+          <HostStatusBadge status={host.status} />
+        </span>
+      </div>
+      {host.status === "online" ? (
+        <p className="mt-2 text-xs text-muted">
+          Docker {host.engine.version} · {host.engine.os}/{host.engine.arch}
+        </p>
+      ) : (
+        <p className={`mt-2 break-words text-xs ${host.status === "pending" || host.status === "offline" ? "text-muted" : "text-bad"}`}>
+          {hostStatusDetail(host)}
+        </p>
+      )}
+      {host.kind === "agent" && host.agent?.hostname && (
+        <p className="mt-1 truncate text-xs text-muted">
+          Agent on {host.agent.hostname}
+          {host.agent.version ? ` · ${host.agent.version}` : ""}
+        </p>
+      )}
+      {host.agent?.warning && <p className="mt-1 text-xs text-warn">{host.agent.warning}</p>}
+      {same && <p className="mt-1 text-xs text-muted">{same}</p>}
+      <HostSummaryStrip host={host} summary={summary} />
+    </Link>
+  );
+}
+
+export function HostsPage() {
+  const { data, error, isPending } = useHosts();
+  const { state } = useAuth();
+  const isAdmin = state.status === "authenticated" && state.user.isAdmin;
+  const [adding, setAdding] = useState(false);
+  const metrics = useMetricsSummary();
+  const rows = summariesByHost(metrics.data, data ?? []);
+  const historyOff = metrics.data?.enabled === false;
+  const updates = useUpdatesSummary();
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">Hosts</h1>
+        {isAdmin && (
+          <Button variant="primary" onClick={() => setAdding(true)}>
+            Add host
+          </Button>
+        )}
+      </div>
+      {data && data.length > 0 && <Totals hosts={data} rows={rows} />}
+      <UpdatesHeaderCount summary={updates.data} />
+      {historyOff && <HistoryOffNote compact />}
+      {error && <ErrorBanner>{error.message}</ErrorBanner>}
+      {isPending && !error && <p className="text-muted">Loading…</p>}
+      {data && data.length === 0 && (
+        <p className="text-sm text-muted">No hosts yet. An admin can give you access to one.</p>
+      )}
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {data?.map((h) => (
+          <li key={h.id}>
+            <HostCard
+              host={h}
+              all={data}
+              summary={rows.get(h.id)}
+              updates={updates.data?.hosts.find((u) => u.hostId === h.id)}
+            />
+          </li>
+        ))}
+      </ul>
+      {adding && <AddHostDialog onClose={() => setAdding(false)} />}
+    </section>
+  );
+}

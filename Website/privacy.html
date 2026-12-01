@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy: BoxShip</title>
+  <meta name="description" content="BoxShip collects no data. It runs on your own server and sends nothing to its author.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#09224a">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="img/favicon-16.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="BoxShip home">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="img/boxship-logo-white.png">
+          <img src="img/boxship-logo.png" width="720" height="193" alt="BoxShip">
+        </picture>
+      </a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <article class="prose">
+      <h1>Privacy policy</h1>
+      <p class="updated">Last updated 1 December 2026</p>
+
+      <p>BoxShip is software you run on your own server. Its author does not operate a service, and the app does not send any data to its author or to anyone else.</p>
+
+      <h2>What the app stores</h2>
+      <p>BoxShip keeps a small database in the data folder you mount (<code>./data</code> by default). It holds user names, password hashes (Argon2id), sign-in sessions, teams and host access, the hosts you add and the server settings you choose. It stays on your server, under your control. Deleting the folder deletes the data.</p>
+      <p>If you turn on two-factor sign-in, the secret behind your authenticator codes is stored encrypted (AES-256-GCM) with a key that BoxShip creates in the same data folder (<code>secret.key</code>). Recovery codes are stored only as keyed hashes, never as readable text. Join tokens for new hosts are stored only as hashes too.</p>
+      <p>Compose stacks you create are stored in the same database. A stack's <code>.env</code> file, where passwords usually go, is stored encrypted with <code>secret.key</code>; when a stack is deployed, its files are also written to the stacks folder on the host that runs it.</p>
+      <p>Registry logins (for Docker Hub, ghcr.io or your own registry) are stored encrypted on your server with <code>secret.key</code>. They are never shown again after you save them, never written to logs, and only sent where they belong: to the Docker host that pulls, builds or deploys with them, for that operation only, and for image update checks to the registry they belong to (a Docker Hub login only to Docker Hub's own sign-in service).</p>
+      <p>An agent on a remote host keeps its own key and the ID of its host in that host's data folder. It keeps no registry logins: a login it needs for an operation lives in a temporary folder in memory and is removed when the operation ends.</p>
+      <p>Metrics (CPU, memory, network and disk use of your hosts and containers) are kept in the same database on your server, for as long as your administrator sets (24 hours by default), and can be deleted in Settings. They are never sent anywhere. Branding (the app name, banner, logo and icon your administrator sets) is stored there too, and is shown on the sign-in page to anyone who opens it. Results of image update checks, the update history and, before BoxShip updates itself, a copy of the database (in <code>/data/backups</code>, the last three kept) stay on your server as well.</p>
+      <p>Your browser keeps one session cookie for signing in, and remembers your light or dark theme choice in local storage. There are no tracking or advertising cookies.</p>
+
+      <h2>What the app sends</h2>
+      <p>Nothing about you or your containers leaves your server. Apart from the update checks described below, the app talks only to the Docker engines you connect it to. Agents on remote hosts connect only to the BoxShip server address you give them, which is your own server; nothing goes to the author or to any other service. When you pull an image or build from a Git URL, your Docker engine downloads it from the registry or repository you name.</p>
+      <p>App templates: the built-in templates are part of the app. The server fetches a template list only from the address your administrator sets in Settings, and a stack template's compose file only from its Git repository (for the built-in ones, this project's repository on GitHub), and only when the list is shown or a stack is created from a template. Template logos are never loaded, so your browser does not contact template authors.</p>
+      <p>Image update checks: to tell you when a newer image is out, the server asks Docker Hub which image a tag points to now, with <code>HEAD</code> requests that do not download anything or count as pulls, and each of your hosts asks the other registries your containers' images come from (such as ghcr.io or your own registry) through its own Docker engine. Only the image names and tags in use are sent, plus a saved login for that registry when there is one. Your administrator can turn the checks off in Settings.</p>
+      <p>BoxShip's own updates use the same check of its own image, and download a new version only from the image repository BoxShip was installed from (normally <code>ghcr.io/fahed-alhammadi/boxship</code>). There is no separate update server, and GitHub is not contacted; the "What's new" link only opens in your browser when you click it.</p>
+      <p>The app has no telemetry, analytics or crash reporting, and nothing is ever updated without a click.</p>
+
+      <h2>This website</h2>
+      <p>This site is hosted on GitHub Pages. It uses no cookies, analytics or third-party scripts and fonts. GitHub may log visits as described in the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy statement</a>.</p>
+
+      <h2>Links to GitHub</h2>
+      <p>The Help, Send feedback and Website links in the app open GitHub pages in your browser. What you post in GitHub Issues is public and covered by GitHub's terms.</p>
+
+      <h2>Contact</h2>
+      <p>Questions about this policy: open an issue at <a href="https://github.com/Fahed-Alhammadi/BoxShip/issues">github.com/Fahed-Alhammadi/BoxShip/issues</a>.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>© 2026 Fahed Alhammadi. Open source under the MIT License.</span>
+      <nav aria-label="Footer">
+        <a href="./">Home</a>
+        <a href="https://github.com/Fahed-Alhammadi/BoxShip">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

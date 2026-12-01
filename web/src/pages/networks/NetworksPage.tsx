@@ -1,0 +1,345 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "react-router";
+import { ApiError } from "../../api/client";
+import {
+  NETWORK_DRIVERS,
+  networkApi,
+  networksKey,
+  useNetworks,
+  type NetworkCreate,
+  type NetworkSummary,
+} from "../../api/networks";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
+import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+
+const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+
+interface CreateForm {
+  name: string;
+  driver: string;
+  subnet: string;
+  gateway: string;
+  ipRange: string;
+  internal: boolean;
+  attachable: boolean;
+  enableIPv6: boolean;
+  parent: string;
+  options: KeyValue[];
+  labels: KeyValue[];
+}
+
+const emptyForm: CreateForm = {
+  name: "",
+  driver: "bridge",
+  subnet: "",
+  gateway: "",
+  ipRange: "",
+  internal: false,
+  attachable: false,
+  enableIPv6: false,
+  parent: "",
+  options: [],
+  labels: [],
+};
+
+/** Client-side checks that mirror the server; returns field → message. */
+function validateNetworkForm(f: CreateForm): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!NAME_RE.test(f.name)) errors.name = "Use letters, digits, '_', '.' and '-', starting with a letter or digit.";
+  if ((f.gateway || f.ipRange) && !f.subnet) errors.subnet = "A gateway or IP range needs a subnet.";
+  if (f.driver !== "bridge" && !f.parent.trim()) errors.parent = `${f.driver} needs the host interface (e.g. eth0).`;
+  return errors;
+}
+
+function toRequest(f: CreateForm): NetworkCreate {
+  const options = toRecord(f.options);
+  if (f.driver !== "bridge" && f.parent.trim()) options.parent = f.parent.trim();
+  return {
+    name: f.name.trim(),
+    driver: f.driver,
+    internal: f.internal,
+    attachable: f.attachable,
+    enableIPv6: f.enableIPv6,
+    ipam: f.subnet.trim()
+      ? [{ subnet: f.subnet.trim(), gateway: f.gateway.trim(), ipRange: f.ipRange.trim() }]
+      : [],
+    options,
+    labels: toRecord(f.labels),
+  };
+}
+
+/** Maps a server field ("ipam[0].gateway", "options.parent") to a form field. */
+function formField(field: string | undefined): keyof CreateForm | "form" {
+  if (!field) return "form";
+  if (field === "name" || field === "driver") return field;
+  if (field.endsWith(".subnet")) return "subnet";
+  if (field.endsWith(".gateway")) return "gateway";
+  if (field.endsWith(".ipRange")) return "ipRange";
+  if (field === "options.parent") return "parent";
+  return "form";
+}
+
+function FieldError({ id, msg }: { id: string; msg?: string }) {
+  if (!msg) return null;
+  return (
+    <p id={id} className="text-xs text-bad">
+      {msg}
+    </p>
+  );
+}
+
+function CreateNetworkDialog({ hostId, onClose }: { hostId: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState<CreateForm>(emptyForm);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const set = <K extends keyof CreateForm>(k: K, v: CreateForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const create = useMutation({
+    mutationFn: () => networkApi.create(hostId, toRequest(form)),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: networksKey(hostId) });
+      onClose();
+    },
+    onError: (err) => {
+      const field = formField(err instanceof ApiError ? err.field : undefined);
+      setErrors({ [field]: err.message });
+    },
+  });
+
+  function submit() {
+    const errs = validateNetworkForm(form);
+    setErrors(errs);
+    if (Object.keys(errs).length === 0) create.mutate();
+  }
+
+  const input = (k: "name" | "subnet" | "gateway" | "ipRange" | "parent", label: string, placeholder = "") => (
+    <div className="space-y-1">
+      <label className="block space-y-1">
+        <span className="text-xs font-medium text-fg">{label}</span>
+        <input
+          className={`${inputClass} w-full`}
+          value={form[k]}
+          placeholder={placeholder}
+          aria-invalid={!!errors[k]}
+          aria-describedby={errors[k] ? `net-${k}-error` : undefined}
+          onChange={(e) => set(k, e.target.value)}
+        />
+      </label>
+      <FieldError id={`net-${k}-error`} msg={errors[k]} />
+    </div>
+  );
+
+  return (
+    <ConfirmDialog
+      title="Create network"
+      confirmLabel={create.isPending ? "Creating…" : "Create"}
+      onConfirm={submit}
+      onCancel={onClose}
+    >
+      <div className="max-h-[70vh] space-y-3 overflow-y-auto pr-1 text-fg">
+        {errors.form && <ErrorBanner>{errors.form}</ErrorBanner>}
+        {input("name", "Name", "my-network")}
+        <div className="space-y-1">
+          <label className="block space-y-1">
+            <span className="text-xs font-medium">Driver</span>
+            <select className={`${inputClass} w-full`} value={form.driver} onChange={(e) => set("driver", e.target.value)}>
+              {NETWORK_DRIVERS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </label>
+          <FieldError id="net-driver-error" msg={errors.driver} />
+        </div>
+        {form.driver !== "bridge" && input("parent", "Parent interface", "eth0")}
+        {input("subnet", "Subnet (optional)", "10.10.0.0/24")}
+        {input("gateway", "Gateway (optional)", "10.10.0.1")}
+        {input("ipRange", "IP range (optional)", "10.10.0.128/25")}
+        <div className="flex flex-wrap gap-4 text-sm">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={form.internal} onChange={(e) => set("internal", e.target.checked)} />
+            Internal (no outside access)
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={form.attachable} onChange={(e) => set("attachable", e.target.checked)} />
+            Attachable
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={form.enableIPv6} onChange={(e) => set("enableIPv6", e.target.checked)} />
+            IPv6
+          </label>
+        </div>
+        <KeyValueEditor label="Driver options" value={form.options} onChange={(v) => set("options", v)} />
+        <KeyValueEditor label="Labels" value={form.labels} onChange={(v) => set("labels", v)} />
+      </div>
+    </ConfirmDialog>
+  );
+}
+
+function subnetsText(n: NetworkSummary): string {
+  const s = (n.subnets ?? []).map((c) => c.subnet).filter(Boolean);
+  return s.length ? s.join(", ") : "—";
+}
+
+/** Network list, create and prune (M2 plan Task 13). */
+export function NetworksPage() {
+  const { hostId = "" } = useParams();
+  const qc = useQueryClient();
+  const list = useNetworks(hostId);
+  const [creating, setCreating] = useState(false);
+  const [pruning, setPruning] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<NetworkSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+
+  const refresh = () => qc.invalidateQueries({ queryKey: networksKey(hostId) });
+  const remove = useMutation({
+    mutationFn: (n: NetworkSummary) => networkApi.remove(hostId, n.id),
+    onMutate: () => setError(null),
+    onError: (e) => setError(e.message),
+    onSettled: refresh,
+  });
+  const prune = useMutation({
+    mutationFn: () => networkApi.prune(hostId),
+    onMutate: () => setError(null),
+    onSuccess: (r) => {
+      const n = r.deleted?.length ?? 0;
+      setNotice(n === 0 ? "No unused networks to remove." : `Removed ${n} unused network${n === 1 ? "" : "s"}.`);
+    },
+    onError: (e) => setError(e.message),
+    onSettled: refresh,
+  });
+
+  const needle = search.trim().toLowerCase();
+  const rows = (list.data ?? []).filter(
+    (n) => !needle || [n.name, n.driver, n.id, subnetsText(n)].some((f) => f.toLowerCase().includes(needle)),
+  );
+  const page = `/hosts/${encodeURIComponent(hostId)}/networks`;
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold">Networks</h2>
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            Create network
+          </Button>
+          <Button onClick={() => setPruning(true)} disabled={prune.isPending}>
+            Prune unused
+          </Button>
+        </div>
+        <input
+          type="search"
+          aria-label="Search networks"
+          placeholder="Search name, driver, subnet…"
+          className={`${inputClass} w-64 max-w-full`}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
+      {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
+      {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
+      {notice && (
+        <p role="status" className="text-sm text-muted">
+          {notice}
+        </p>
+      )}
+
+      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+        <table className="w-full min-w-[44rem] text-left text-sm">
+          <thead className="border-b border-line text-xs text-muted uppercase">
+            <tr>
+              <th className="px-3 py-2 font-medium">Name</th>
+              <th className="px-3 py-2 font-medium">Driver</th>
+              <th className="px-3 py-2 font-medium">Scope</th>
+              <th className="px-3 py-2 font-medium">Subnets</th>
+              <th className="px-3 py-2 font-medium">Containers</th>
+              <th className="px-3 py-2 font-medium">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((n) => (
+              <tr key={n.id} className="border-b border-line last:border-0 hover:bg-bg">
+                <td className="px-3 py-2 font-medium">
+                  <Link to={`${page}/${encodeURIComponent(n.id)}`} className="hover:text-accent hover:underline">
+                    {n.name}
+                  </Link>
+                  {n.predefined && (
+                    <span className="ml-2">
+                      <Badge tone="idle">Built-in</Badge>
+                    </span>
+                  )}
+                  {n.internal && (
+                    <span className="ml-2">
+                      <Badge tone="warn">Internal</Badge>
+                    </span>
+                  )}
+                </td>
+                <td className="px-3 py-2">{n.driver}</td>
+                <td className="px-3 py-2 text-muted">{n.scope}</td>
+                <td className="px-3 py-2 font-mono text-xs">{subnetsText(n)}</td>
+                <td className="px-3 py-2 tabular-nums">{n.containers}</td>
+                <td className="px-3 py-2">
+                  {!n.predefined && (
+                    <Button variant="danger" disabled={remove.isPending} onClick={() => setRemoveTarget(n)}>
+                      Remove
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {list.isSuccess && rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                  No networks to show.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {creating && <CreateNetworkDialog hostId={hostId} onClose={() => setCreating(false)} />}
+      {removeTarget && (
+        <ConfirmDialog
+          title={`Remove network ${removeTarget.name}?`}
+          confirmLabel="Remove"
+          danger
+          onCancel={() => setRemoveTarget(null)}
+          onConfirm={() => {
+            remove.mutate(removeTarget);
+            setRemoveTarget(null);
+          }}
+        >
+          {removeTarget.containers > 0 ? (
+            <p>
+              {removeTarget.containers} container{removeTarget.containers === 1 ? " is" : "s are"} still connected. Disconnect
+              them first, or the engine refuses.
+            </p>
+          ) : (
+            <p>The network is removed from this host.</p>
+          )}
+        </ConfirmDialog>
+      )}
+      {pruning && (
+        <ConfirmDialog
+          title="Remove unused networks?"
+          confirmLabel="Prune"
+          danger
+          onCancel={() => setPruning(false)}
+          onConfirm={() => {
+            setPruning(false);
+            setNotice(null);
+            prune.mutate();
+          }}
+        >
+          <p>Every network that no container uses is removed. Built-in networks (bridge, host, none) are kept.</p>
+        </ConfirmDialog>
+      )}
+    </section>
+  );
+}

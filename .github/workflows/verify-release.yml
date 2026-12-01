@@ -1,0 +1,41 @@
+# Checks a published release the way a new user gets it: scripts/verify-release.sh pulls the
+# image without a registry login (amd64 pulled and run; arm64 listed), checks its labels, starts
+# it with only the required settings and the hardened flags, and signs in over plain HTTP.
+# Started by the tag run's verify job after the GitHub release exists; run it by hand from
+# Actions → Verify release → Run workflow (for example after making the package public).
+# Needs the ghcr.io package to be public: until then it fails and says so.
+name: Verify release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Published version to check (X.Y.Z or X.Y.Z-pre, without the v)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # no packages permission and no login: the pull must work anonymously
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the version input
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
+            || { echo "::error::'$VERSION' is not X.Y.Z or X.Y.Z-pre"; exit 1; }
+      - name: Verify the published image
+        run: bash scripts/verify-release.sh "$VERSION"

@@ -1,0 +1,189 @@
+{
+  "version": "3",
+  "templates": [
+    {
+      "id": 1,
+      "type": 1,
+      "title": "Nginx",
+      "description": "Fast, small web server and reverse proxy. Serves the files in its html volume.",
+      "categories": ["Web server", "Proxy"],
+      "platform": "linux",
+      "name": "nginx",
+      "image": "nginx:stable-alpine",
+      "ports": ["8080:80/tcp"],
+      "volumes": [{ "container": "/usr/share/nginx/html" }],
+      "restart_policy": "unless-stopped"
+    },
+    {
+      "id": 2,
+      "type": 1,
+      "title": "Caddy",
+      "description": "Web server with automatic HTTPS. Put a Caddyfile in its config volume to proxy your apps.",
+      "categories": ["Web server", "Proxy"],
+      "platform": "linux",
+      "name": "caddy",
+      "image": "caddy:2",
+      "ports": ["80:80/tcp", "443:443/tcp", "443:443/udp"],
+      "volumes": [{ "container": "/data" }, { "container": "/config" }],
+      "restart_policy": "unless-stopped"
+    },
+    {
+      "id": 3,
+      "type": 1,
+      "title": "Uptime Kuma",
+      "description": "Self-hosted monitoring: checks your sites and services and alerts you when one goes down.",
+      "note": "Open the web address right away after the start and create your account: until then, the first visitor becomes the administrator.",
+      "categories": ["Monitoring"],
+      "platform": "linux",
+      "name": "uptime-kuma",
+      "image": "louislam/uptime-kuma:1",
+      "ports": ["3001:3001/tcp"],
+      "volumes": [{ "container": "/app/data" }],
+      "restart_policy": "unless-stopped"
+    },
+    {
+      "id": 4,
+      "type": 1,
+      "title": "Vaultwarden",
+      "description": "Lightweight password manager server, compatible with the Bitwarden apps.",
+      "note": "The apps need HTTPS: put Vaultwarden behind a reverse proxy with a certificate (for example Caddy) and set the domain below; never expose plain HTTP port 8081 to the internet. Sign-ups start turned off: switch them on only while you create your own accounts, then off again.",
+      "categories": ["Security"],
+      "platform": "linux",
+      "name": "vaultwarden",
+      "image": "vaultwarden/server:latest",
+      "ports": ["8081:80/tcp"],
+      "volumes": [{ "container": "/data" }],
+      "env": [
+        { "name": "DOMAIN", "label": "Public address", "description": "The HTTPS address the apps use, e.g. https://vault.example.com", "default": "" },
+        {
+          "name": "SIGNUPS_ALLOWED",
+          "label": "Allow sign-ups",
+          "select": [
+            { "text": "No", "value": "false", "default": true },
+            { "text": "Yes", "value": "true" }
+          ]
+        }
+      ],
+      "restart_policy": "unless-stopped"
+    },
+    {
+      "id": 5,
+      "type": 1,
+      "title": "Gitea",
+      "description": "Painless self-hosted Git service with issues, pull requests and a package registry.",
+      "note": "Open the web address right away after the start and finish the setup: until then, the first visitor can configure the server and becomes the administrator. Git over SSH uses host port 2222.",
+      "categories": ["Development"],
+      "platform": "linux",
+      "name": "gitea",
+      "image": "gitea/gitea:latest",
+      "ports": ["3000:3000/tcp", "2222:22/tcp"],
+      "volumes": [{ "container": "/data" }],
+      "env": [
+        { "name": "USER_UID", "label": "User ID", "default": "1000", "preset": true },
+        { "name": "USER_GID", "label": "Group ID", "default": "1000", "preset": true }
+      ],
+      "restart_policy": "unless-stopped"
+    },
+    {
+      "id": 6,
+      "type": 1,
+      "title": "PostgreSQL",
+      "description": "The open-source relational database.",
+      "note": "Published on this host's loopback address only (127.0.0.1:5432). Other containers reach it over a shared network by its container name; change the host IP in the form only if other machines must connect.",
+      "categories": ["Database"],
+      "platform": "linux",
+      "name": "postgres",
+      "image": "postgres:17-alpine",
+      "ports": ["127.0.0.1:5432:5432/tcp"],
+      "volumes": [{ "container": "/var/lib/postgresql/data" }],
+      "env": [
+        { "name": "POSTGRES_USER", "label": "Superuser name", "default": "postgres" },
+        { "name": "POSTGRES_PASSWORD", "label": "Superuser password", "description": "Required. Choose a long password." },
+        { "name": "POSTGRES_DB", "label": "Database name", "description": "Created on the first start; empty means the user name." }
+      ],
+      "restart_policy": "unless-stopped"
+    },
+    {
+      "id": 7,
+      "type": 1,
+      "title": "Redis",
+      "description": "In-memory key-value store, cache and message broker, with append-only persistence turned on.",
+      "note": "Redis has no password by default, so it is published on this host's loopback address only (127.0.0.1:6379). Other containers reach it over a shared network by its container name. To require a password, add --requirepass followed by a long password to the command.",
+      "categories": ["Database"],
+      "platform": "linux",
+      "name": "redis",
+      "image": "redis:7-alpine",
+      "command": "redis-server --appendonly yes",
+      "ports": ["127.0.0.1:6379:6379/tcp"],
+      "volumes": [{ "container": "/data" }],
+      "restart_policy": "unless-stopped"
+    },
+    {
+      "id": 8,
+      "type": 1,
+      "title": "Adminer",
+      "description": "Database management in a single page: PostgreSQL, MySQL, MariaDB, SQLite and more.",
+      "note": "Put it on the same network as the database and sign in with the database container's name as the server. It can reach any server its network can, so it is published on this host's loopback address only (127.0.0.1:8082): open it through an SSH tunnel or a reverse proxy with sign-in.",
+      "categories": ["Database", "Tools"],
+      "platform": "linux",
+      "name": "adminer",
+      "image": "adminer:latest",
+      "ports": ["127.0.0.1:8082:8080/tcp"],
+      "restart_policy": "unless-stopped"
+    },
+    {
+      "id": 101,
+      "type": 3,
+      "title": "WordPress with MariaDB",
+      "description": "WordPress and its database as one stack. The site answers on host port 8000.",
+      "note": "Saved as a stack for you to review before deploying. The passwords below go into the stack's .env. After the deploy, open the site right away and run the installer: until then, the first visitor sets up the site and its admin account.",
+      "categories": ["CMS", "Web server"],
+      "platform": "linux",
+      "repository": {
+        "url": "https://github.com/Fahed-Alhammadi/BoxShip",
+        "stackfile": "templates/stacks/wordpress/compose.yaml"
+      },
+      "env": [
+        { "name": "DB_PASSWORD", "label": "Database password", "description": "Used by WordPress to reach MariaDB." },
+        { "name": "DB_ROOT_PASSWORD", "label": "Database root password" },
+        { "name": "WP_PORT", "label": "Host port", "default": "8000" }
+      ]
+    },
+    {
+      "id": 102,
+      "type": 3,
+      "title": "Gitea with PostgreSQL",
+      "description": "Gitea backed by PostgreSQL, for teams that outgrow the built-in SQLite database.",
+      "note": "Saved as a stack for you to review before deploying. After the deploy, open the web address right away and finish the setup: until then, the first visitor becomes the administrator.",
+      "categories": ["Development", "Database"],
+      "platform": "linux",
+      "repository": {
+        "url": "https://github.com/Fahed-Alhammadi/BoxShip",
+        "stackfile": "templates/stacks/gitea/compose.yaml"
+      },
+      "env": [
+        { "name": "DB_PASSWORD", "label": "Database password" },
+        { "name": "HTTP_PORT", "label": "Web port", "default": "3000" },
+        { "name": "SSH_PORT", "label": "SSH port", "default": "2222" }
+      ]
+    },
+    {
+      "id": 103,
+      "type": 3,
+      "title": "Nextcloud",
+      "description": "File sync and sharing with MariaDB and Redis. The site answers on host port 8090.",
+      "note": "Saved as a stack for you to review before deploying. Open the site right away after the deploy and create the admin account: until then, the first visitor becomes the administrator.",
+      "categories": ["Storage", "Productivity"],
+      "platform": "linux",
+      "repository": {
+        "url": "https://github.com/Fahed-Alhammadi/BoxShip",
+        "stackfile": "templates/stacks/nextcloud/compose.yaml"
+      },
+      "env": [
+        { "name": "DB_PASSWORD", "label": "Database password" },
+        { "name": "DB_ROOT_PASSWORD", "label": "Database root password" },
+        { "name": "NC_PORT", "label": "Host port", "default": "8090" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+// Shared pieces of the update UI: chips, job labels and the "start a job,
+// then show its dialog" state. Tokens only (light and dark come from them).
+import { useState, type ReactNode } from "react";
+import { ApiError } from "../../api/client";
+import type { UpdateJob, UpdateJobItem, UpdateJobKind, UpdateStatus } from "../../api/types";
+import type { Tone } from "../ui";
+
+/** Accent pill for "update available" (Badge has no accent tone). */
+export function AccentPill({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-accent ${className}`}
+    >
+      <span aria-hidden="true" className="text-[0.7rem] leading-none">
+        ↑
+      </span>
+      {children}
+    </span>
+  );
+}
+
+/** How a check status looks: label, Badge tone (undefined = accent) and a glyph. */
+export const statusLook: Record<UpdateStatus, { label: string; tone?: Tone; glyph: string }> = {
+  available: { label: "Update", glyph: "↑" },
+  pulled: { label: "Update", glyph: "↑" },
+  error: { label: "Error", tone: "warn", glyph: "!" },
+  "not-checkable": { label: "Not checked", tone: "idle", glyph: "–" },
+  ignored: { label: "Ignored", tone: "idle", glyph: "⊘" },
+  current: { label: "Up to date", tone: "ok", glyph: "✓" },
+};
+
+const chipTone: Record<Tone | "accent" | "muted", string> = {
+  accent: "bg-accent/15 text-accent",
+  ok: "bg-ok-bg text-ok",
+  warn: "bg-warn-bg text-warn",
+  bad: "bg-bad-bg text-bad",
+  idle: "bg-idle-bg text-idle",
+  muted: "border border-line text-muted",
+};
+
+/** A status chip of a check (the host Updates table and the list badges). */
+export function StatusChip({ status, label }: { status: UpdateStatus; label?: string }) {
+  const look = statusLook[status];
+  const tone = status === "available" || status === "pulled" ? "accent" : status === "ignored" ? "muted" : look.tone!;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${chipTone[tone]}`}
+    >
+      <span aria-hidden="true" className="text-[0.7rem] leading-none">
+        {look.glyph}
+      </span>
+      {label ?? look.label}
+    </span>
+  );
+}
+
+/** Title of a job's dialog and of its row in a job list. */
+export function jobTitle(j: Pick<UpdateJob, "kind" | "target">): string {
+  const titles: Record<UpdateJobKind, string> = {
+    container: `Update ${j.target}`,
+    stack: `Update stack ${j.target}`,
+    "host-all": "Update all",
+    "rollback-container": `Roll back ${j.target}`,
+    "rollback-stack": `Roll back stack ${j.target}`,
+    server: "Update BoxShip",
+    agent: `Update agent ${j.target}`.trim(),
+    "agents-all": "Update all agents",
+  };
+  return titles[j.kind] ?? j.target;
+}
+
+export const jobStatusLook: Record<UpdateJobItem["status"], { label: string; tone: Tone }> = {
+  running: { label: "Running", tone: "idle" },
+  "handed-over": { label: "Finishing", tone: "idle" },
+  done: { label: "Done", tone: "ok" },
+  failed: { label: "Failed", tone: "bad" },
+  "rolled-back": { label: "Rolled back", tone: "warn" },
+  interrupted: { label: "Interrupted", tone: "warn" },
+  pending: { label: "Waiting", tone: "idle" },
+  skipped: { label: "Skipped", tone: "idle" },
+};
+
+/** Label and tone of a job or item status (unknown ones show as they are). */
+export function jobLook(status: string): { label: string; tone: Tone } {
+  return (jobStatusLook as Record<string, { label: string; tone: Tone }>)[status] ?? { label: status, tone: "idle" };
+}
+
+/** The message of a failed request; 409 explains that another update runs. */
+export function actionError(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 409 && !err.message) return "Another update is running on this host.";
+    if (err.status === 503) return `${err.message || "Updates are not available"}. Try again in a moment.`;
+    return err.message;
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** The job whose dialog is open, plus a starter that opens it on 202. */
+export function useJobDialog() {
+  const [jobId, setJobId] = useState<string | null>(null);
+  return { jobId, open: setJobId, close: () => setJobId(null) };
+}
+
+/** "Kept until …" rollback detail. */
+export function KeptUntil({ expires }: { expires: string }) {
+  const d = new Date(expires);
+  if (!expires || Number.isNaN(d.getTime()) || expires.startsWith("0001-")) return null;
+  return <>The previous image is kept until {d.toLocaleString()}.</>;
+}

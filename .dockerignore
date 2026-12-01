@@ -1,0 +1,17 @@
+.git
+.github
+.superpowers
+.env
+CLAUDE.md
+Keys
+Website
+screenshots
+docs
+data
+web/node_modules
+web/dist
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep
+boxship
+*.exe
+*.md

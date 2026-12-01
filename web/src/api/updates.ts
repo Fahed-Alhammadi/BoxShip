@@ -1,0 +1,392 @@
+// Milestone 6: image updates and BoxShip updates (API in
+// docs/plans/m6-updates.md, "API surface"). The exported hook names,
+// parameters and result shapes are used by shared pages and must stay.
+import { useEffect, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
+import { api, ApiError, getCsrfToken, send } from "./client";
+import type {
+  HostUpdates,
+  SystemUpdate,
+  UpdateJob,
+  UpdateJobStarted,
+  UpdateJobStatus,
+  UpdatesHostSummary,
+  UpdatesSummary,
+  UpdateTarget,
+} from "./types";
+
+/** The part of a query result the pages read. useQuery results fit it. */
+export interface QueryLike<T> {
+  data: T | undefined;
+  error: Error | null;
+  isPending: boolean;
+}
+
+const enc = encodeURIComponent;
+const hostBase = (hostId: string) => `/hosts/${enc(hostId)}`;
+
+// Query keys: everything under ["updates"], so one invalidation refreshes
+// every badge, banner and page after a job ends.
+export const updatesKey = ["updates"] as const;
+export const updatesSummaryKey = ["updates", "summary"] as const;
+export const hostUpdatesKey = (hostId: string) => ["updates", "host", hostId] as const;
+export const hostUpdateJobsKey = (hostId: string) => ["updates", "host", hostId, "jobs"] as const;
+export const updateJobKey = (jobId: string) => ["updates", "job", jobId] as const;
+export const systemUpdateKey = ["updates", "system"] as const;
+
+const SUMMARY_POLL_MS = 60_000;
+const RUNNING_POLL_MS = 3_000;
+
+// ---- Normalisation: never trust a shape the pages index into. ----
+
+function arr<T>(v: unknown): T[] {
+  return Array.isArray(v) ? (v as T[]) : [];
+}
+
+function obj(v: unknown): Record<string, unknown> {
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+function normalizeHostSummary(v: unknown, hostId = ""): UpdatesHostSummary {
+  const s = obj(v);
+  const n = (k: string) => (typeof s[k] === "number" ? (s[k] as number) : 0);
+  return {
+    hostId: typeof s.hostId === "string" ? s.hostId : hostId,
+    available: n("available"),
+    stacks: n("stacks"),
+    notCheckable: n("notCheckable"),
+    errors: n("errors"),
+    lastRun: typeof s.lastRun === "string" ? s.lastRun : undefined,
+    nextRun: typeof s.nextRun === "string" ? s.nextRun : undefined,
+    running: s.running === true,
+  };
+}
+
+export function normalizeSummary(v: unknown): UpdatesSummary {
+  const s = obj(v);
+  const dp = obj(s.boxShip);
+  const avail = obj(dp.available);
+  return {
+    enabled: s.enabled !== false,
+    intervalHours: typeof s.intervalHours === "number" ? s.intervalHours : 0,
+    total: typeof s.total === "number" ? s.total : 0,
+    hosts: arr<unknown>(s.hosts).map((h) => normalizeHostSummary(h)),
+    boxShip: {
+      current: typeof dp.current === "string" ? dp.current : "",
+      ...(typeof avail.version === "string" && avail.version ? { available: { version: avail.version } } : {}),
+    },
+  };
+}
+
+export function normalizeHostUpdates(v: unknown, hostId: string): HostUpdates {
+  const d = obj(v);
+  return {
+    summary: normalizeHostSummary(d.summary, hostId),
+    targets: arr<UpdateTarget>(d.targets).map((t) => ({ ...t, containers: arr(t.containers) })),
+  };
+}
+
+function normalizeJob(v: unknown): UpdateJob {
+  const j = obj(v) as unknown as UpdateJob;
+  return { ...j, steps: arr(j.steps), items: j.items ? arr(j.items) : undefined };
+}
+
+function normalizeSystem(v: unknown): SystemUpdate {
+  const s = obj(v) as unknown as SystemUpdate;
+  return {
+    ...s,
+    supported: s.supported === true,
+    current: { version: "", ...obj(s.current) } as SystemUpdate["current"],
+    agents: arr(s.agents),
+  };
+}
+
+// ---- Queries ----
+
+/** GET /api/updates/summary, polled every 60 s. */
+export function useUpdatesSummary(): QueryLike<UpdatesSummary> {
+  return useQuery({
+    queryKey: updatesSummaryKey,
+    queryFn: async () => normalizeSummary(await api.get<unknown>("/updates/summary")),
+    refetchInterval: SUMMARY_POLL_MS,
+    staleTime: 10_000,
+  });
+}
+
+/** GET /api/hosts/{h}/updates, polled every 60 s (every 3 s while a check runs) and after a job ends. */
+export function useHostUpdates(hostId: string): QueryLike<HostUpdates> {
+  return useQuery({
+    queryKey: hostUpdatesKey(hostId),
+    queryFn: async () => normalizeHostUpdates(await api.get<unknown>(`${hostBase(hostId)}/updates`), hostId),
+    enabled: hostId !== "",
+    refetchInterval: (q) => (q.state.data?.summary.running ? RUNNING_POLL_MS : SUMMARY_POLL_MS),
+    staleTime: 10_000,
+  });
+}
+
+/** The targets of a host, looked up by container ID, image ID and stack name. */
+export interface UpdateIndex {
+  byContainer: Map<string, UpdateTarget>;
+  byImage: Map<string, UpdateTarget[]>;
+  byStack: Map<string, UpdateTarget[]>;
+}
+
+function push<K>(m: Map<K, UpdateTarget[]>, k: K, t: UpdateTarget) {
+  const list = m.get(k);
+  if (!list) m.set(k, [t]);
+  else if (!list.includes(t)) list.push(t);
+}
+
+/** Builds the lookup maps (pure; exported for tests). */
+export function indexTargets(targets: UpdateTarget[]): UpdateIndex {
+  const byContainer = new Map<string, UpdateTarget>();
+  const byImage = new Map<string, UpdateTarget[]>();
+  const byStack = new Map<string, UpdateTarget[]>();
+  for (const t of targets) {
+    if (t.imageId) push(byImage, t.imageId, t);
+    for (const c of t.containers) {
+      if (c.id) byContainer.set(c.id, t);
+      if (c.stack) push(byStack, c.stack, t);
+    }
+  }
+  return { byContainer, byImage, byStack };
+}
+
+/** Derived from useHostUpdates. */
+export function useUpdateIndex(hostId: string): UpdateIndex {
+  const { data } = useHostUpdates(hostId);
+  return useMemo(() => indexTargets(data?.targets ?? []), [data]);
+}
+
+/** A target offers an update (available or pulled). */
+export function isOutdated(t: UpdateTarget | undefined): boolean {
+  return t !== undefined && (t.status === "available" || t.status === "pulled");
+}
+
+/** Job states after which nothing changes any more. handed-over is not one: the helper finishes it. */
+export function isFinalJob(status: UpdateJobStatus | undefined): boolean {
+  return status === "done" || status === "failed" || status === "rolled-back" || status === "interrupted";
+}
+
+/**
+ * GET /api/updates/jobs/{id}: every second while open is true, else every
+ * 5 s; stops at a final state, then refreshes every update view (the
+ * containers, stacks and images lists too).
+ */
+export function useUpdateJob(jobId: string | null, open = true): QueryLike<UpdateJob> {
+  const queryClient = useQueryClient();
+  const q = useQuery({
+    queryKey: updateJobKey(jobId ?? ""),
+    queryFn: async () => normalizeJob(await api.get<unknown>(`/updates/jobs/${enc(jobId ?? "")}`)),
+    enabled: !!jobId,
+    refetchInterval: (query) => (isFinalJob(query.state.data?.status) ? false : open ? 1_000 : 5_000),
+    // A job may be unreachable for a moment (the server restarts on a self-update).
+    retry: 2,
+  });
+  const final = isFinalJob(q.data?.status);
+  const hostId = q.data?.hostId;
+  useEffect(() => {
+    if (!final) return;
+    void queryClient.invalidateQueries({ queryKey: updatesKey, predicate: (k) => k.queryKey[1] !== "job" });
+    if (hostId) {
+      void queryClient.invalidateQueries({ queryKey: ["containers", hostId] });
+      void queryClient.invalidateQueries({ queryKey: ["stacks", hostId] });
+      void queryClient.invalidateQueries({ queryKey: ["images", hostId] });
+    }
+  }, [final, hostId, queryClient]);
+  return q;
+}
+
+/** GET /api/hosts/{h}/updates/jobs?limit=20: the host's recent jobs, newest first. */
+export function useHostUpdateJobs(hostId: string, limit = 20): QueryLike<UpdateJob[]> {
+  return useQuery({
+    queryKey: hostUpdateJobsKey(hostId),
+    queryFn: async () => {
+      const d = await api.get<unknown>(`${hostBase(hostId)}/updates/jobs?limit=${limit}`);
+      // An array, or {jobs:[…]}.
+      return arr<unknown>(Array.isArray(d) ? d : obj(d).jobs).map(normalizeJob);
+    },
+    enabled: hostId !== "",
+    refetchInterval: (q) => (q.state.data?.some((j) => !isFinalJob(j.status)) ? RUNNING_POLL_MS : SUMMARY_POLL_MS),
+  });
+}
+
+/** GET /api/system/update (admins); every 3 s while its last job runs, else every 60 s. */
+export function useSystemUpdate(enabled = true): QueryLike<SystemUpdate> {
+  return useQuery({
+    queryKey: systemUpdateKey,
+    queryFn: async () => normalizeSystem(await api.get<unknown>("/system/update")),
+    enabled,
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      const running = d && [d.lastJob, ...d.agents.map((a) => a.lastJob)].some((j) => j && !isFinalJob(j.status));
+      return running ? RUNNING_POLL_MS : SUMMARY_POLL_MS;
+    },
+  });
+}
+
+/** The "Only outdated" filter, kept in the URL as ?updates=1. */
+export function useOutdatedOnly(): [boolean, (on: boolean) => void] {
+  const [params, setParams] = useSearchParams();
+  const on = params.get("updates") === "1";
+  const set = (next: boolean) =>
+    setParams(
+      (p) => {
+        const q = new URLSearchParams(p);
+        if (next) q.set("updates", "1");
+        else q.delete("updates");
+        return q;
+      },
+      { replace: true },
+    );
+  return [on, set];
+}
+
+// ---- Actions ----
+
+/** 429 answer of a Check now: try again after retryAfter seconds. */
+export class RateLimitedError extends ApiError {
+  readonly retryAfter: number;
+  constructor(message: string, retryAfter: number) {
+    super(429, message);
+    this.name = "RateLimitedError";
+    this.retryAfter = retryAfter;
+  }
+}
+
+/** Seconds of a Retry-After header (seconds or an HTTP date); 60 when missing or odd. */
+export function parseRetryAfter(v: string | null, now = Date.now()): number {
+  if (!v) return 60;
+  const t = v.trim();
+  if (/^\d+$/.test(t)) return Math.min(86_400, Math.max(1, Number(t)));
+  const at = Date.parse(t);
+  if (Number.isNaN(at)) return 60;
+  return Math.min(86_400, Math.max(1, Math.ceil((at - now) / 1000)));
+}
+
+/**
+ * POST of a Check now. Like client.send, but a 429 keeps its Retry-After
+ * (RateLimitedError), which the page turns into "try again in N s".
+ */
+async function postCheck(path: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch("/api" + path, {
+      method: "POST",
+      headers: { "X-Requested-With": "boxship", "X-CSRF-Token": getCsrfToken() },
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new ApiError(0, "cannot reach the server");
+  }
+  if (res.ok) return;
+  let message = `request failed (${res.status})`;
+  try {
+    const data = (await res.json()) as { error?: unknown };
+    if (typeof data.error === "string" && data.error) message = data.error;
+  } catch {
+    // keep the generic message
+  }
+  if (res.status === 429) throw new RateLimitedError(message, parseRetryAfter(res.headers.get("Retry-After")));
+  throw new ApiError(res.status, message);
+}
+
+/** POST /api/hosts/{h}/updates/check (202; 429 with Retry-After at most once a minute). */
+export function checkHostUpdates(hostId: string): Promise<void> {
+  return postCheck(`${hostBase(hostId)}/updates/check`);
+}
+
+/** POST /api/updates/check: every online host (admins). */
+export function checkAllUpdates(): Promise<void> {
+  return postCheck("/updates/check");
+}
+
+/** A request whose answer body does not matter (202, 204 or an empty 200). */
+async function sendJSON(method: string, path: string, body?: unknown): Promise<void> {
+  await send(
+    method,
+    path,
+    body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } },
+  );
+}
+
+export interface IgnoreBody {
+  imageRef: string;
+  digest: string;
+}
+
+/** POST /api/hosts/{h}/updates/ignore: hide "update available" for this digest. */
+export async function ignoreUpdate(hostId: string, body: IgnoreBody): Promise<void> {
+  await sendJSON("POST", `${hostBase(hostId)}/updates/ignore`, body);
+}
+
+/** DELETE /api/hosts/{h}/updates/ignore: show it again. */
+export async function unignoreUpdate(hostId: string, body: IgnoreBody): Promise<void> {
+  await sendJSON("DELETE", `${hostBase(hostId)}/updates/ignore`, body);
+}
+
+const containerBase = (hostId: string, id: string) => `${hostBase(hostId)}/containers/${enc(id)}`;
+const stackBase = (hostId: string, name: string) => `${hostBase(hostId)}/stacks/${enc(name)}`;
+
+export function updateContainer(hostId: string, id: string, body: { digest: string; force?: boolean }) {
+  return api.post<UpdateJobStarted>(`${containerBase(hostId, id)}/update`, body);
+}
+
+export function rollbackContainer(hostId: string, id: string) {
+  return api.post<UpdateJobStarted>(`${containerBase(hostId, id)}/rollback`);
+}
+
+export function forgetContainerRollback(hostId: string, id: string): Promise<void> {
+  return sendJSON("DELETE", `${containerBase(hostId, id)}/rollback`);
+}
+
+/** services: {service: digest}; omitted = every service with an update. */
+export function updateStack(hostId: string, name: string, services?: Record<string, string>) {
+  return api.post<UpdateJobStarted>(`${stackBase(hostId, name)}/update`, services ? { services } : {});
+}
+
+export function rollbackStack(hostId: string, name: string) {
+  return api.post<UpdateJobStarted>(`${stackBase(hostId, name)}/rollback`);
+}
+
+export function forgetStackRollback(hostId: string, name: string): Promise<void> {
+  return sendJSON("DELETE", `${stackBase(hostId, name)}/rollback`);
+}
+
+/** POST /api/hosts/{h}/updates/all: everything outdated, one at a time, stopping at the first failure. */
+export function updateAllOnHost(hostId: string) {
+  return api.post<UpdateJobStarted>(`${hostBase(hostId)}/updates/all`);
+}
+
+/** POST /api/system/update/check (admins). */
+export function checkSystemUpdate(): Promise<void> {
+  return sendJSON("POST", "/system/update/check");
+}
+
+/** POST /api/system/update: the server restarts. */
+export function updateServer(digest: string) {
+  return api.post<UpdateJobStarted>("/system/update", { digest });
+}
+
+/** POST /api/hosts/{h}/agent/update; digest omitted = the server's own. */
+export function updateAgent(hostId: string, digest?: string) {
+  return api.post<UpdateJobStarted>(`${hostBase(hostId)}/agent/update`, digest ? { digest } : {});
+}
+
+/** POST /api/agents/update: every online agent not on the target image. */
+export function updateAllAgents() {
+  return api.post<UpdateJobStarted>("/agents/update");
+}
+
+// ---- Shared text helpers ----
+
+/** "sha256:0123456789ab…" → "0123456789ab" (12 hex), "" stays "". */
+export function shortDigest(d: string | undefined): string {
+  return d ? d.replace(/^sha256:/, "").slice(0, 12) : "";
+}
+
+/** "docker.io/library/nginx:1.27" → "nginx:1.27"; other registries stay as they are. */
+export function displayRef(ref: string): string {
+  return ref.replace(/^docker\.io\/library\//, "").replace(/^docker\.io\//, "");
+}

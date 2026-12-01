@@ -1,0 +1,87 @@
+import { useState } from "react";
+import { ApiError } from "../../api/client";
+import { createUser, generatePassword, passwordError, usernameError, type AdminUser } from "../../api/users";
+import { Button } from "../../components/ui";
+import { errorMessage, Field, FormDialog, Switch } from "./shared";
+
+/**
+ * Add user: username, a temporary password (typed or generated and shown
+ * here once) and the administrator switch. The new user must change the
+ * password at first sign-in.
+ */
+export function CreateUserDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (u: AdminUser) => void }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [shown, setShown] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [errors, setErrors] = useState<{ username?: string | null; password?: string | null; form?: string | null }>({});
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    const name = username.trim();
+    const next = { username: usernameError(name), password: passwordError(password) };
+    if (next.username || next.password) return setErrors(next);
+    setErrors({});
+    setBusy(true);
+    try {
+      const u = await createUser({ username: name, password, isAdmin });
+      onCreated(u);
+    } catch (err) {
+      setBusy(false);
+      if (err instanceof ApiError && err.field === "username") setErrors({ username: err.message });
+      else if (err instanceof ApiError && err.field === "password") setErrors({ password: err.message });
+      else if (err instanceof ApiError && err.status === 409) setErrors({ username: `The username "${name}" is already taken.` });
+      else setErrors({ form: errorMessage(err, "Could not add the user.") });
+    }
+  }
+
+  return (
+    <FormDialog title="Add user" submitLabel="Add user" busy={busy} onSubmit={() => void submit()} onClose={onClose}>
+      <Field
+        label="Username"
+        value={username}
+        onChange={(v) => {
+          setUsername(v);
+          setErrors((e) => ({ ...e, username: null }));
+        }}
+        error={errors.username}
+        autoComplete="off"
+      />
+      <Field
+        label="Temporary password"
+        type={shown ? "text" : "password"}
+        autoComplete="new-password"
+        mono={shown}
+        value={password}
+        onChange={(v) => {
+          setPassword(v);
+          setErrors((e) => ({ ...e, password: null }));
+        }}
+        error={errors.password}
+        hint="At least 12 characters. Give it to the user yourself: they must choose their own at first sign-in. It is not shown again."
+        trailing={
+          <Button
+            onClick={() => {
+              setPassword(generatePassword());
+              setShown(true);
+              setErrors((e) => ({ ...e, password: null }));
+            }}
+          >
+            Generate
+          </Button>
+        }
+      />
+      <Switch
+        label="Administrator"
+        checked={isAdmin}
+        onChange={setIsAdmin}
+        hint="Administrators can use every host and manage users, teams and server settings."
+      />
+      {errors.form && (
+        <p role="alert" className="text-sm text-bad">
+          {errors.form}
+        </p>
+      )}
+    </FormDialog>
+  );
+}
