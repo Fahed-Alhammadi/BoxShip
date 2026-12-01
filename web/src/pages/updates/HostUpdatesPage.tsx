@@ -25,7 +25,8 @@ import {
 import type { UpdateJobStarted, UpdateTarget } from "../../api/types";
 import { useAuth } from "../../auth/context";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { Badge, Button, ErrorBanner } from "../../components/ui";
+import { ArrowUpCircle, Eye, EyeOff, RefreshCw, Undo2 } from "lucide-react";
+import { Badge, Button, ErrorBanner, IconButton, PageHeader, table } from "../../components/ui";
 import { actionError, jobLook, jobTitle, KeptUntil, StatusChip } from "../../components/updates/shared";
 import { UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
 import { formatDate } from "../../format";
@@ -130,7 +131,7 @@ function UnitLine({
   const outdated = isOutdated(target);
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Link to={to} className="font-medium hover:text-accent hover:underline">
+      <Link to={to} className="font-medium text-accent hover:underline">
         {unit.kind === "stack" ? unit.name : unit.name.replace(/^\//, "")}
       </Link>
       {unit.kind === "stack" && (
@@ -145,16 +146,17 @@ function UnitLine({
         <span className="flex gap-1">
           {outdated && (
             <Button
-              variant="primary"
               disabled={!canAct}
               aria-label={`Update ${unitLabel(unit)}`}
               onClick={() => onAction({ kind: "update", unit, target })}
             >
+              <ArrowUpCircle aria-hidden="true" />
               Update
             </Button>
           )}
           {target.rollback && (
             <Button disabled={!canAct} aria-label={`Roll back ${unitLabel(unit)}`} onClick={() => onAction({ kind: "rollback", unit, target })}>
+              <Undo2 aria-hidden="true" />
               Roll back
             </Button>
           )}
@@ -277,10 +279,10 @@ export function HostUpdatesPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 className="text-base font-semibold">Updates</h2>
-          <p className="text-sm text-muted" aria-live="polite">
+      <PageHeader
+        title="Updates"
+        description={
+          <span aria-live="polite">
             {summary?.running
               ? "Checking now…"
               : summary?.lastRun
@@ -288,23 +290,26 @@ export function HostUpdatesPage() {
                 : q.data
                   ? "Not checked yet."
                   : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            onClick={() => check.mutate()}
-            disabled={offline || check.isPending || retryIn > 0 || summary?.running === true}
-          >
-            {check.isPending || summary?.running ? "Checking…" : "Check now"}
-          </Button>
-          <Button variant="primary" disabled={!canAct || planCount === 0} onClick={() => setPending({ kind: "all" })}>
-            Update all{planCount > 0 ? ` (${planCount})` : ""}
-          </Button>
-        </div>
-      </div>
+          </span>
+        }
+        actions={
+          <>
+            <Button
+              onClick={() => check.mutate()}
+              disabled={offline || check.isPending || retryIn > 0 || summary?.running === true}
+            >
+              <RefreshCw aria-hidden="true" />
+              {check.isPending || summary?.running ? "Checking…" : "Check now"}
+            </Button>
+            <Button variant="primary" disabled={!canAct || planCount === 0} onClick={() => setPending({ kind: "all" })}>
+              Update all{planCount > 0 ? ` (${planCount})` : ""}
+            </Button>
+          </>
+        }
+      />
 
       {offline && (
-        <p role="note" className="rounded-md border border-line bg-bg px-3 py-2 text-sm text-muted">
+        <p role="note" className="rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
           This host is not connected. The results below are from its last check; checks and updates need it online.
         </p>
       )}
@@ -320,51 +325,53 @@ export function HostUpdatesPage() {
       {checkError && <ErrorBanner onDismiss={() => check.reset()}>{checkError}</ErrorBanner>}
       {act.error && <ErrorBanner onDismiss={() => act.reset()}>{actionError(act.error)}</ErrorBanner>}
       {notice && (
-        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+        <p role="status" className="rounded-md border border-ok/30 bg-ok-bg px-3 py-2 text-sm text-ok">
           {notice}
         </p>
       )}
 
-      <div role="group" aria-label="Filter images" className="inline-flex flex-wrap overflow-hidden rounded-md border border-line">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(f.id)}
-            className={`cursor-pointer px-2.5 py-1 text-xs font-medium ${
-              filter === f.id ? "bg-accent text-accent-fg" : "bg-surface text-fg hover:bg-idle-bg"
-            }`}
-          >
-            {f.label}
-            {q.data && <span className="ml-1 tabular-nums opacity-75">{counts[f.id]}</span>}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="group" aria-label="Filter images" className="inline-flex h-8 items-center gap-0.5 rounded-md bg-idle-bg p-0.5">
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[5px] px-2.5 text-[13px] font-medium transition-colors ${
+                filter === f.id ? "bg-surface text-fg shadow-xs" : "text-muted hover:text-fg"
+              }`}
+            >
+              {f.label}
+              {q.data && <span className="text-xs text-muted tabular-nums">{counts[f.id]}</span>}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-        <table className="w-full min-w-[56rem] text-left text-sm">
+      <div className={table.wrap}>
+        <table className={`${table.table} min-w-[60rem]`}>
           <caption className="sr-only">Images in use on this host and their update state</caption>
-          <thead className="border-b border-line text-xs text-muted uppercase">
+          <thead className={table.head}>
             <tr>
-              <th scope="col" className="px-3 py-2 font-medium">Image</th>
-              <th scope="col" className="px-3 py-2 font-medium">Status</th>
-              <th scope="col" className="px-3 py-2 font-medium">Used by</th>
-              <th scope="col" className="px-3 py-2 font-medium">Digest</th>
-              <th scope="col" className="px-3 py-2 font-medium">Checked</th>
-              <th scope="col" className="px-3 py-2 font-medium">Actions</th>
+              <th scope="col" className={table.th}>Image</th>
+              <th scope="col" className={table.th}>Status</th>
+              <th scope="col" className={table.th}>Used by</th>
+              <th scope="col" className={table.th}>Digest</th>
+              <th scope="col" className={table.th}>Checked</th>
+              <th scope="col" className={`${table.th} text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {visible.map((t) => {
               const units = unitsOf(t);
               return (
-                <tr key={`${t.imageRef}@${t.imageId}`} className="border-b border-line align-top last:border-0 hover:bg-bg">
-                  <td className="px-3 py-2 font-mono text-xs break-all">
-                    <span title={t.imageRef}>{displayRef(t.imageRef)}</span>
+                <tr key={`${t.imageRef}@${t.imageId}`} className={`${table.row} align-top`}>
+                  <td className={`${table.td} max-w-[18rem] font-mono text-xs break-all`}>
+                    <span title={t.imageRef} className="text-fg">{displayRef(t.imageRef)}</span>
                     <div className="mt-0.5 text-muted">{shortDigest(t.imageId)}</div>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className={table.td}>
                     <StatusChip status={t.status} label={t.status === "pulled" ? "Update (downloaded)" : undefined} />
                     {t.reason && (t.status === "error" || t.status === "not-checkable") && (
                       <p className={`mt-1 max-w-[16rem] text-xs ${t.status === "error" ? "text-warn" : "text-muted"}`}>{t.reason}</p>
@@ -373,8 +380,8 @@ export function HostUpdatesPage() {
                       <p className="mt-0.5 text-xs text-muted">Last good check {formatDate(t.lastOkAt)}</p>
                     )}
                   </td>
-                  <td className="px-3 py-2">
-                    <ul className="space-y-1">
+                  <td className={table.td}>
+                    <ul className="space-y-1.5">
                       {units.map((u) => (
                         <UnitLine
                           key={u.kind === "stack" ? `s:${u.name}` : `c:${u.id}`}
@@ -392,7 +399,7 @@ export function HostUpdatesPage() {
                       </p>
                     )}
                   </td>
-                  <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">
+                  <td className={`${table.td} font-mono text-xs whitespace-nowrap tabular-nums`}>
                     {t.remoteDigest && t.remoteDigest !== t.localDigest ? (
                       <span title={`${t.localDigest ?? ""} → ${t.remoteDigest}`}>
                         {shortDigest(t.localDigest) || "—"} <span aria-label="to">→</span> {shortDigest(t.remoteDigest)}
@@ -401,36 +408,38 @@ export function HostUpdatesPage() {
                       <span title={t.localDigest}>{shortDigest(t.localDigest) || "—"}</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-xs text-muted">
+                  <td className={`${table.td} text-xs text-muted`}>
                     {formatDate(t.checkedAt)}
                     {t.source && <div>{t.source === "hub" ? "Docker Hub" : "host engine"}</div>}
                   </td>
-                  <td className="px-3 py-2">
-                    {isOutdated(t) && t.remoteDigest && (
-                      <Button
-                        disabled={act.isPending}
-                        aria-label={`Ignore this version of ${displayRef(t.imageRef)}`}
-                        onClick={() => run({ kind: "ignore", target: t })}
-                      >
-                        Ignore this version
-                      </Button>
-                    )}
-                    {t.status === "ignored" && (
-                      <Button
-                        disabled={act.isPending}
-                        aria-label={`Show updates of ${displayRef(t.imageRef)} again`}
-                        onClick={() => run({ kind: "unignore", target: t })}
-                      >
-                        Show again
-                      </Button>
-                    )}
+                  <td className={`${table.td} py-1.5`}>
+                    <div className="flex items-center justify-end gap-0.5">
+                      {isOutdated(t) && t.remoteDigest && (
+                        <IconButton
+                          disabled={act.isPending}
+                          label={`Ignore this version of ${displayRef(t.imageRef)}`}
+                          onClick={() => run({ kind: "ignore", target: t })}
+                        >
+                          <EyeOff aria-hidden="true" />
+                        </IconButton>
+                      )}
+                      {t.status === "ignored" && (
+                        <IconButton
+                          disabled={act.isPending}
+                          label={`Show updates of ${displayRef(t.imageRef)} again`}
+                          onClick={() => run({ kind: "unignore", target: t })}
+                        >
+                          <Eye aria-hidden="true" />
+                        </IconButton>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
             })}
             {q.data && visible.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                <td colSpan={6} className="px-3 py-10 text-center text-muted">
                   {targets.length === 0
                     ? "Nothing checked yet. Running containers are checked in the background, or use Check now."
                     : "Nothing to show with this filter."}
@@ -439,7 +448,7 @@ export function HostUpdatesPage() {
             )}
             {q.isPending && (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                <td colSpan={6} className="px-3 py-10 text-center text-muted">
                   Loading…
                 </td>
               </tr>
@@ -462,20 +471,22 @@ export function HostUpdatesPage() {
         </p>
       )}
 
-      <section aria-labelledby="recent-jobs" className="space-y-2">
-        <h3 id="recent-jobs" className="text-sm font-semibold">
+      <section aria-labelledby="recent-jobs" className="rounded-lg border border-line bg-surface shadow-xs">
+        <h3 id="recent-jobs" className="px-4 pt-3.5 pb-3 text-sm font-semibold">
           Recent updates
         </h3>
         {jobs.error && !(jobs.error instanceof ApiError && jobs.error.status === 501) && (
-          <ErrorBanner>{jobs.error.message}</ErrorBanner>
+          <div className="px-4 pb-4">
+            <ErrorBanner>{jobs.error.message}</ErrorBanner>
+          </div>
         )}
-        {jobs.data && jobs.data.length === 0 && <p className="text-sm text-muted">No updates on this host yet.</p>}
+        {jobs.data && jobs.data.length === 0 && <p className="px-4 pb-4 text-sm text-muted">No updates on this host yet.</p>}
         {jobs.data && jobs.data.length > 0 && (
-          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+          <ul className="divide-y divide-line border-t border-line">
             {jobs.data.map((j) => {
               const l = jobLook(j.status);
               return (
-                <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm hover:bg-surface-2">
                   <span className="min-w-0">
                     <span className="font-medium">{jobTitle(j)}</span>
                     <span className="ml-2 text-xs text-muted">{formatDate(j.startedAt)}</span>
@@ -483,7 +494,7 @@ export function HostUpdatesPage() {
                   </span>
                   <span className="flex items-center gap-2">
                     <Badge tone={l.tone}>{l.label}</Badge>
-                    <Button aria-label={`Details of ${jobTitle(j)}`} onClick={() => setJobId(j.id)}>
+                    <Button variant="ghost" aria-label={`Details of ${jobTitle(j)}`} onClick={() => setJobId(j.id)}>
                       Details
                     </Button>
                   </span>

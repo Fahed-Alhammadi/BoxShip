@@ -10,6 +10,7 @@ import { HostSummaryStrip } from "../components/metrics/HostSummaryStrip";
 import { HistoryOffNote } from "../components/metrics/common";
 import { HostUpdatesBadge } from "../components/updates/HostUpdatesBadge";
 import { UpdatesHeaderCount } from "../components/updates/UpdatesHeaderCount";
+import { Network, Plus, Server } from "lucide-react";
 import { Button, ErrorBanner } from "../components/ui";
 import { AddHostDialog } from "./hosts/AddHostDialog";
 
@@ -61,35 +62,52 @@ function HostCard({
   updates?: UpdatesHostSummary;
 }) {
   const same = sameEngineNote(host, all);
+  const Icon = host.kind === "agent" ? Network : Server;
   return (
     <Link
       to={`/hosts/${encodeURIComponent(host.id)}`}
-      className="block h-full rounded-lg border border-line bg-surface p-4 hover:border-accent"
+      className="flex h-full flex-col rounded-lg border border-line bg-surface p-4 shadow-xs transition-colors hover:border-accent/50 hover:bg-surface-2"
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate font-medium">{host.name}</span>
-        <span className="flex shrink-0 items-center gap-1.5">
-          <HostUpdatesBadge summary={updates} />
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent"
+          >
+            <Icon className="size-[18px]" />
+          </span>
+          <div className="min-w-0">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="truncate font-semibold">{host.name}</span>
+              <HostUpdatesBadge summary={updates} />
+            </span>
+            {host.status === "online" ? (
+              <p className="text-xs break-words text-muted">
+                Docker {host.engine.version} · {host.engine.os}/{host.engine.arch}
+              </p>
+            ) : (
+              <p className={`text-xs break-words ${host.status === "pending" || host.status === "offline" ? "text-muted" : "text-bad"}`}>
+                {hostStatusDetail(host)}
+              </p>
+            )}
+          </div>
+        </div>
+        <span className="shrink-0">
           <HostStatusBadge status={host.status} />
         </span>
       </div>
-      {host.status === "online" ? (
-        <p className="mt-2 text-xs text-muted">
-          Docker {host.engine.version} · {host.engine.os}/{host.engine.arch}
-        </p>
-      ) : (
-        <p className={`mt-2 break-words text-xs ${host.status === "pending" || host.status === "offline" ? "text-muted" : "text-bad"}`}>
-          {hostStatusDetail(host)}
-        </p>
-      )}
-      {host.kind === "agent" && host.agent?.hostname && (
-        <p className="mt-1 truncate text-xs text-muted">
-          Agent on {host.agent.hostname}
-          {host.agent.version ? ` · ${host.agent.version}` : ""}
-        </p>
-      )}
-      {host.agent?.warning && <p className="mt-1 text-xs text-warn">{host.agent.warning}</p>}
-      {same && <p className="mt-1 text-xs text-muted">{same}</p>}
+      {(host.kind === "agent" && host.agent?.hostname) || host.agent?.warning || same ? (
+        <div className="mt-2 space-y-0.5 pl-12">
+          {host.kind === "agent" && host.agent?.hostname && (
+            <p className="truncate text-xs text-muted">
+              Agent on {host.agent.hostname}
+              {host.agent.version ? ` · ${host.agent.version}` : ""}
+            </p>
+          )}
+          {host.agent?.warning && <p className="text-xs text-warn">{host.agent.warning}</p>}
+          {same && <p className="text-xs text-muted">{same}</p>}
+        </div>
+      ) : null}
       <HostSummaryStrip host={host} summary={summary} />
     </Link>
   );
@@ -106,26 +124,37 @@ export function HostsPage() {
   const updates = useUpdatesSummary();
 
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">Hosts</h1>
-        {isAdmin && (
-          <Button variant="primary" onClick={() => setAdding(true)}>
-            Add host
-          </Button>
-        )}
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0 space-y-0.5">
+          <h1 className="text-lg font-semibold tracking-tight">Hosts</h1>
+          {data && data.length > 0 ? (
+            <Totals hosts={data} rows={rows} />
+          ) : (
+            <p className="text-sm text-muted">Docker engines this server manages.</p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <UpdatesHeaderCount summary={updates.data} />
+          {isAdmin && (
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              Add host
+            </Button>
+          )}
+        </div>
       </div>
-      {data && data.length > 0 && <Totals hosts={data} rows={rows} />}
-      <UpdatesHeaderCount summary={updates.data} />
       {historyOff && <HistoryOffNote compact />}
       {error && <ErrorBanner>{error.message}</ErrorBanner>}
       {isPending && !error && <p className="text-muted">Loading…</p>}
       {data && data.length === 0 && (
-        <p className="text-sm text-muted">No hosts yet. An admin can give you access to one.</p>
+        <p className="rounded-lg border border-dashed border-line-strong py-10 text-center text-sm text-muted">
+          No hosts yet. An admin can give you access to one.
+        </p>
       )}
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {data?.map((h) => (
-          <li key={h.id}>
+          <li key={h.id} className="min-w-0">
             <HostCard
               host={h}
               all={data}

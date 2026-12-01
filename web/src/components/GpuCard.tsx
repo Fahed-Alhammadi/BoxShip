@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { shortGpuUuid, useGpuInfo, useRefreshGpuInfo } from "../api/gpu";
-import { Badge, Button, ErrorBanner } from "./ui";
+import { RefreshCw } from "lucide-react";
+import { Badge, Button, ErrorBanner, table } from "./ui";
 
 /** Host Overview: GPU support (available, runtime, devices) with a Refresh button. */
 export function GpuCard({ hostId }: { hostId: string }) {
@@ -10,7 +11,7 @@ export function GpuCard({ hostId }: { hostId: string }) {
   const titleId = useId();
 
   return (
-    <section aria-labelledby={titleId} aria-busy={q.isPending || refresh.isPending} className="rounded-lg border border-line bg-surface p-4">
+    <section aria-labelledby={titleId} aria-busy={q.isPending || refresh.isPending} className="rounded-lg border border-line bg-surface shadow-xs p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 id={titleId} className="flex items-center gap-2 text-sm font-semibold">
           GPU
@@ -21,6 +22,7 @@ export function GpuCard({ hostId }: { hostId: string }) {
           onClick={() => refresh.mutate()}
           disabled={refresh.isPending || q.isPending}
         >
+          <RefreshCw aria-hidden="true" />
           {refresh.isPending ? "Checking…" : "Refresh"}
         </Button>
       </div>
@@ -32,7 +34,7 @@ export function GpuCard({ hostId }: { hostId: string }) {
       {g && (
         <div className="space-y-3">
           {g.reason && <p className="text-sm text-muted">{g.reason}</p>}
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-6 gap-y-1.5 text-sm">
             <dt className="text-muted">NVIDIA runtime</dt>
             <dd>{g.runtime ? (g.defaultRuntime === "nvidia" ? "installed (default)" : "installed") : "not installed"}</dd>
             <dt className="text-muted">CDI devices</dt>
@@ -46,26 +48,26 @@ export function GpuCard({ hostId }: { hostId: string }) {
           </dl>
 
           {g.devices.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[24rem] text-left text-sm">
+            <div className="overflow-x-auto rounded-md border border-line">
+              <table className={`${table.table} min-w-[24rem]`}>
                 <caption className="sr-only">GPUs of this host</caption>
-                <thead className="text-xs text-muted uppercase">
+                <thead className={table.head}>
                   <tr>
-                    <th scope="col" className="py-1 pr-3 font-medium">#</th>
-                    <th scope="col" className="py-1 pr-3 font-medium">Model</th>
-                    <th scope="col" className="py-1 pr-3 font-medium">UUID</th>
-                    <th scope="col" className="py-1 font-medium">Bus</th>
+                    <th scope="col" className={table.th}>#</th>
+                    <th scope="col" className={table.th}>Model</th>
+                    <th scope="col" className={table.th}>UUID</th>
+                    <th scope="col" className={table.th}>Bus</th>
                   </tr>
                 </thead>
                 <tbody>
                   {g.devices.map((d) => (
-                    <tr key={d.uuid} className="border-t border-line">
-                      <td className="py-1 pr-3 tabular-nums">{d.index}</td>
-                      <td className="py-1 pr-3">{d.model || "NVIDIA GPU"}</td>
-                      <td className="py-1 pr-3 font-mono text-xs" title={d.uuid}>
+                    <tr key={d.uuid} className={table.row}>
+                      <td className={`${table.td} tabular-nums`}>{d.index}</td>
+                      <td className={table.td}>{d.model || "NVIDIA GPU"}</td>
+                      <td className={`${table.td} font-mono text-xs`} title={d.uuid}>
                         {shortGpuUuid(d.uuid)}
                       </td>
-                      <td className="py-1 font-mono text-xs">{d.busId}</td>
+                      <td className={`${table.td} font-mono text-xs`}>{d.busId}</td>
                     </tr>
                   ))}
                 </tbody>

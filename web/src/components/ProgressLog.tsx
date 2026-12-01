@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProgressLine } from "../api/types";
 import { formatBytes } from "../format";
+import { Check, Copy } from "lucide-react";
 import { Button, ErrorBanner } from "./ui";
 
 export interface LayerProgress {
@@ -115,7 +116,10 @@ export function ProgressLog({ state, doneText }: { state: ProgressState; doneTex
       {state.log && (
         <div className="space-y-1">
           <div className="flex justify-end">
-            <Button onClick={copy}>{copied ? "Copied" : "Copy output"}</Button>
+            <Button onClick={copy}>
+              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              {copied ? "Copied" : "Copy output"}
+            </Button>
           </div>
           <pre
             ref={logRef}

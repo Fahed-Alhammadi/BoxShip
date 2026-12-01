@@ -30,7 +30,7 @@ export function useRetentionHours(): number {
 export function RangePicker({ value, onChange, retentionHours }: { value: MetricsRange; onChange: (r: MetricsRange) => void; retentionHours: number }) {
   const ranges = availableRanges(retentionHours);
   return (
-    <div role="radiogroup" aria-label="Time range" className="inline-flex rounded-md border border-line bg-surface p-0.5">
+    <div role="radiogroup" aria-label="Time range" className="inline-flex h-8 items-center gap-0.5 rounded-md bg-idle-bg p-0.5">
       {ranges.map((r) => {
         const on = r.value === value;
         return (
@@ -40,7 +40,7 @@ export function RangePicker({ value, onChange, retentionHours }: { value: Metric
             role="radio"
             aria-checked={on}
             onClick={() => onChange(r.value)}
-            className={`cursor-pointer rounded px-2.5 py-0.5 text-xs font-medium tabular-nums ${on ? "bg-accent text-accent-fg" : "text-muted hover:text-fg"}`}
+            className={`h-7 cursor-pointer rounded-[5px] px-2.5 text-[13px] font-medium tabular-nums transition-colors ${on ? "bg-surface text-fg shadow-xs" : "text-muted hover:text-fg"}`}
           >
             {r.label}
           </button>
@@ -60,7 +60,7 @@ export function clampRange(r: MetricsRange, retentionHours: number): MetricsRang
 export function HistoryOffNote({ compact }: { compact?: boolean }) {
   const isAdmin = useIsAdmin();
   return (
-    <p className={`rounded-md border border-line bg-idle-bg px-3 py-2 text-idle ${compact ? "text-xs" : "text-sm"}`}>
+    <p className={`rounded-md border border-line bg-surface-2 px-3 py-2 text-muted ${compact ? "text-xs" : "text-sm"}`}>
       <span className="font-medium">History is off.</span>{" "}
       {isAdmin ? (
         <>

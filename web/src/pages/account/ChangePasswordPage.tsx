@@ -3,11 +3,12 @@
 // layout keeps the user here until then, so there is no back link.
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
+import { KeyRound } from "lucide-react";
 import { changePassword } from "../../api/account";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/context";
 import { Button, ErrorBanner } from "../../components/ui";
-import { BackLink, Card, Field } from "./Field";
+import { AccountHeader, BackLink, Card, Field } from "./Field";
 
 const MIN_LENGTH = 12;
 
@@ -46,16 +47,11 @@ export function ChangePasswordPage() {
   }
 
   return (
-    <section className="mx-auto max-w-xl space-y-6">
+    <section className="mx-auto max-w-md space-y-5">
       {!forced && <BackLink to="/settings/account">Account</BackLink>}
-      <div className="space-y-1">
-        <h1 className="text-lg font-semibold">Change password</h1>
-        {forced && (
-          <p className="text-sm text-muted">
-            An administrator set the password of this account. Choose your own password to continue.
-          </p>
-        )}
-      </div>
+      <AccountHeader icon={<KeyRound />} title="Change password">
+        {forced && <p>An administrator set the password of this account. Choose your own password to continue.</p>}
+      </AccountHeader>
       <form onSubmit={(e) => void onSubmit(e)}>
         <Card>
           {error && <ErrorBanner>{error.message}</ErrorBanner>}
@@ -90,13 +86,13 @@ export function ChangePasswordPage() {
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
           />
-          <Button type="submit" variant="primary" className="w-full py-2 text-sm" disabled={busy}>
+          <Button type="submit" variant="primary" className="h-10 w-full text-sm" disabled={busy}>
             Change password
           </Button>
         </Card>
       </form>
       {forced && (
-        <Button className="w-full py-2 text-sm" onClick={() => void logout()}>
+        <Button variant="ghost" className="h-10 w-full text-sm" onClick={() => void logout()}>
           Sign out
         </Button>
       )}

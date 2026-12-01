@@ -44,7 +44,7 @@ export function ConfirmDialog({ title, confirmLabel, danger, onConfirm, onCancel
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onCancel}>
       <div
         ref={ref}
         role="dialog"
@@ -52,15 +52,15 @@ export function ConfirmDialog({ title, confirmLabel, danger, onConfirm, onCancel
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-lg border border-line bg-surface p-4 shadow-xl"
+        className="w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-2xl"
       >
         <h2 id={titleId} className="text-base font-semibold">
           {title}
         </h2>
         <div className="mt-2 space-y-2 text-sm text-muted">{children}</div>
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-5 flex justify-end gap-2">
           <Button onClick={onCancel}>Cancel</Button>
-          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm}>
+          <Button variant={danger ? "destructive" : "primary"} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </div>

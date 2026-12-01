@@ -73,7 +73,7 @@ export function HostSummaryStrip({ host, summary }: { host: Host; summary?: Host
           {summary.running} running · {summary.stopped} stopped
         </span>
         {summary.gpus > 0 && (
-          <span className="rounded-full border border-line px-1.5 py-px font-medium text-fg">GPU ×{summary.gpus}</span>
+          <span className="rounded-md border border-line px-1.5 py-px font-medium text-fg">GPU ×{summary.gpus}</span>
         )}
         {stale && latest && <span>Last values from {timeAgo(new Date(latest.t * 1000).toISOString())}</span>}
       </div>

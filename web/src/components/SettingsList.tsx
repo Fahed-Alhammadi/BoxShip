@@ -1,9 +1,13 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { DetailHeader } from "./ui";
 
 /** A group of rows without a header label, like the iOS Settings app. */
 export function RowGroup({ children }: { children: ReactNode }) {
-  return <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">{children}</ul>;
+  return (
+    <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface shadow-xs">{children}</ul>
+  );
 }
 
 /** White symbol on a coloured rounded tile. */
@@ -11,7 +15,7 @@ export function Tile({ color, children }: { color: string; children: ReactNode }
   return (
     <span
       aria-hidden="true"
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white"
+      className="flex size-7 shrink-0 items-center justify-center rounded-md text-white shadow-xs [&_svg]:size-4"
       style={{ background: color }}
     >
       {children}
@@ -19,13 +23,19 @@ export function Tile({ color, children }: { color: string; children: ReactNode }
   );
 }
 
-const rowClass = "flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-idle-bg";
+const rowClass =
+  "flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2";
 
-const chevron = (
-  <span aria-hidden="true" className="ml-auto text-muted">
-    ›
-  </span>
-);
+const chevron = <ChevronRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted" />;
+
+function RowText({ title, detail }: { title: string; detail?: string }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className="font-medium">{title}</span>
+      {detail && <span className="text-xs text-muted">{detail}</span>}
+    </span>
+  );
+}
 
 /** Row that navigates inside the app. */
 export function NavRow({ to, icon, title, detail }: { to: string; icon: ReactNode; title: string; detail?: string }) {
@@ -33,10 +43,7 @@ export function NavRow({ to, icon, title, detail }: { to: string; icon: ReactNod
     <li>
       <Link to={to} className={rowClass}>
         {icon}
-        <span className="flex flex-col">
-          <span className="font-medium">{title}</span>
-          {detail && <span className="text-xs text-muted">{detail}</span>}
-        </span>
+        <RowText title={title} detail={detail} />
         {chevron}
       </Link>
     </li>
@@ -71,18 +78,78 @@ export function ExternalRow({ href, icon, title, detail }: { href: string; icon:
   return (
     <li>
       <a href={href} target="_blank" rel="noopener noreferrer" className={rowClass}>
-        <span aria-hidden="true" className="w-6 text-center text-lg text-accent">
+        <span aria-hidden="true" className="flex w-6 shrink-0 justify-center text-accent [&_svg]:size-[18px]">
           {icon}
         </span>
-        <span className="flex flex-col">
-          <span className="font-medium">{title}</span>
-          {detail && <span className="text-xs text-muted">{detail}</span>}
-        </span>
-        <span aria-hidden="true" className="ml-auto text-muted">
-          ↗
-        </span>
+        <RowText title={title} detail={detail} />
+        <ArrowUpRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted" />
         <span className="sr-only">(opens in a new tab)</span>
       </a>
     </li>
   );
 }
+
+/**
+ * Title row of a page under Settings: "‹ Settings" (or the given parent),
+ * the page title as the h1, an optional line under it and actions.
+ */
+export function SettingsHeader({
+  title,
+  parent = { to: "/settings", label: "Settings" },
+  description,
+  badges,
+  actions,
+}: {
+  title: ReactNode;
+  parent?: { to: string; label: string } | null;
+  description?: ReactNode;
+  badges?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <DetailHeader
+      as="h1"
+      back={parent ?? undefined}
+      title={title}
+      badges={badges}
+      subtitle={description}
+      actions={actions}
+    />
+  );
+}
+
+/**
+ * A titled part of a settings form: a card with the title and a one-line
+ * description, then its fields. `columns` puts the intro on the left and the
+ * fields on the right on wide screens. It is a fieldset named by its title.
+ */
+export function FormSection({
+  title,
+  description,
+  columns = false,
+  tone = "default",
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  columns?: boolean;
+  tone?: "default" | "danger";
+  children: ReactNode;
+}) {
+  const id = useId();
+  const border = tone === "danger" ? "border-bad/30" : "border-line";
+  return (
+    <fieldset aria-labelledby={id} className={`min-w-0 rounded-lg border bg-surface shadow-xs ${border}`}>
+      <div className={columns ? "md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]" : ""}>
+        <div className={columns ? `px-4 pt-4 md:border-r md:pb-4 ${border}` : "px-4 pt-3.5"}>
+          <h2 id={id} className={`text-sm font-semibold ${tone === "danger" ? "text-bad" : ""}`}>
+            {title}
+          </h2>
+          {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
+        </div>
+        <div className="min-w-0 space-y-4 p-4">{children}</div>
+      </div>
+    </fieldset>
+  );
+}
+

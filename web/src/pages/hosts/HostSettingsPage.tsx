@@ -17,18 +17,10 @@ import { useAuth } from "../../auth/context";
 import { AgentSnippet } from "../../components/AgentSnippet";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HostStatusBadge, timeAgo } from "../../components/HostStatusBadge";
-import { Button, ErrorBanner, inputClass } from "../../components/ui";
+import { KeyRound, Trash2 } from "lucide-react";
+import { Button, Card, ErrorBanner, Facts, inputClass, PageHeader } from "../../components/ui";
 import { formatDate } from "../../format";
 import { Modal, WaitForAgent } from "./AddHostDialog";
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
-      <h3 className="text-base font-semibold">{title}</h3>
-      {children}
-    </section>
-  );
-}
 
 function RenameForm({ host }: { host: Host }) {
   const qc = useQueryClient();
@@ -61,7 +53,7 @@ function RenameForm({ host }: { host: Host }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
       <label htmlFor={id} className="flex flex-1 flex-col gap-1 text-sm">
-        <span className="text-muted">Name</span>
+        <span className="text-xs font-medium">Name</span>
         <input
           id={id}
           className={inputClass}
@@ -74,7 +66,7 @@ function RenameForm({ host }: { host: Host }) {
           }}
         />
       </label>
-      <Button type="submit" variant="primary" disabled={busy || name.trim() === host.name} className="py-1.5">
+      <Button type="submit" variant="primary" disabled={busy || name.trim() === host.name}>
         Rename
       </Button>
       {error && (
@@ -91,34 +83,26 @@ function RenameForm({ host }: { host: Host }) {
   );
 }
 
-function Detail({ label, value, mono }: { label: string; value?: ReactNode; mono?: boolean }) {
-  return (
-    <div className="grid gap-0.5 sm:grid-cols-[12rem_1fr] sm:gap-3">
-      <dt className="text-muted">{label}</dt>
-      <dd className={`break-all ${mono ? "font-mono text-xs leading-5" : ""}`}>{value || "—"}</dd>
-    </div>
-  );
-}
+const mono = (v: string | undefined) => (v ? <span className="font-mono text-xs leading-5 break-all">{v}</span> : "");
 
 function AgentDetails({ host }: { host: Host }) {
   const a = host.agent ?? {};
   const live = host.status === "online" || host.status === "unreachable";
-  return (
-    <dl className="space-y-2 text-sm">
-      <Detail label="Status" value={<HostStatusBadge status={host.status} />} />
-      {host.status !== "online" && host.error && <Detail label="Detail" value={host.error} />}
-      <Detail label="Agent version" value={a.version} />
-      {a.warning && <Detail label="Warning" value={<span className="text-warn">{a.warning}</span>} />}
-      <Detail label="Agent hostname" value={a.hostname} />
-      <Detail label="Key fingerprint" value={a.fingerprint} mono />
-      <Detail label="First address" value={a.firstAddr} mono />
-      <Detail label={live ? "Address" : "Last address"} value={a.remoteAddr} mono />
-      {live && <Detail label="Connected since" value={a.connectedAt && formatDate(a.connectedAt)} />}
-      {!live && <Detail label="Last seen" value={a.lastSeenAt && `${formatDate(a.lastSeenAt)} (${timeAgo(a.lastSeenAt)})`} />}
-      {a.joinTokenExpiresAt && <Detail label="Join token valid until" value={formatDate(a.joinTokenExpiresAt)} />}
-      {host.engine?.version && <Detail label="Docker engine" value={`${host.engine.version} · ${host.engine.os}/${host.engine.arch}`} />}
-    </dl>
+  const rows: [string, ReactNode][] = [["Status", <HostStatusBadge status={host.status} />]];
+  if (host.status !== "online" && host.error) rows.push(["Detail", host.error]);
+  rows.push(["Agent version", a.version]);
+  if (a.warning) rows.push(["Warning", <span className="text-warn">{a.warning}</span>]);
+  rows.push(
+    ["Agent hostname", a.hostname],
+    ["Key fingerprint", mono(a.fingerprint)],
+    ["First address", mono(a.firstAddr)],
+    [live ? "Address" : "Last address", mono(a.remoteAddr)],
   );
+  if (live) rows.push(["Connected since", a.connectedAt && formatDate(a.connectedAt)]);
+  else rows.push(["Last seen", a.lastSeenAt && `${formatDate(a.lastSeenAt)} (${timeAgo(a.lastSeenAt)})`]);
+  if (a.joinTokenExpiresAt) rows.push(["Join token valid until", formatDate(a.joinTokenExpiresAt)]);
+  if (host.engine?.version) rows.push(["Docker engine", `${host.engine.version} · ${host.engine.os}/${host.engine.arch}`]);
+  return <Facts rows={rows} />;
 }
 
 function Repair({ host }: { host: Host }) {
@@ -144,7 +128,12 @@ function Repair({ host }: { host: Host }) {
         Issues a new join token and revokes the agent's current key. Use it when the agent's data folder was lost, or
         when an agent you do not expect has connected.
       </p>
-      <Button onClick={() => setConfirming(true)}>Re-pair</Button>
+      <div>
+        <Button onClick={() => setConfirming(true)}>
+          <KeyRound aria-hidden="true" />
+          Re-pair
+        </Button>
+      </div>
       {error && <ErrorBanner>{error}</ErrorBanner>}
       {confirming && (
         <ConfirmDialog title={`Re-pair ${host.name}?`} confirmLabel="Re-pair" danger onConfirm={run} onCancel={() => setConfirming(false)}>
@@ -168,7 +157,7 @@ function Repair({ host }: { host: Host }) {
   );
 }
 
-/** Removing a host deletes its stack records (Milestone 4); the containers stay. */
+/** Removing a host deletes its stack records; the containers stay. */
 function StackRecordsNote({ hostId }: { hostId: string }) {
   const n = useStacks(hostId).data?.stacks?.length;
   return (
@@ -206,10 +195,13 @@ function Remove({ host }: { host: Host }) {
 
   return (
     <div className="space-y-2 text-sm">
-      <p className="text-muted">Removes the host and everyone's access to it, and disconnects its agent.</p>
-      <Button variant="danger" onClick={() => setOpen(true)}>
-        Remove host
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted">Removes the host and everyone's access to it, and disconnects its agent.</p>
+        <Button variant="danger" onClick={() => setOpen(true)}>
+          <Trash2 aria-hidden="true" />
+          Remove host
+        </Button>
+      </div>
       {open && (
         <Modal title={`Remove ${host.name}?`} onClose={() => setOpen(false)}>
           <form onSubmit={remove} className="space-y-3 text-sm">
@@ -247,7 +239,7 @@ function WhoHasAccess({ host }: { host: Host }) {
     <div className="space-y-2 text-sm">
       <p className="text-muted">Admins can use every host. Grants are managed under Settings → Users and teams.</p>
       {host.kind === "local" && (
-        <p role="note" className="rounded-md border border-warn bg-warn-bg px-3 py-2 text-warn">
+        <p role="note" className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-warn">
           This is the host BoxShip runs on: anyone with access to it can take over BoxShip itself.
         </p>
       )}
@@ -255,22 +247,24 @@ function WhoHasAccess({ host }: { host: Host }) {
       {isPending && !error && <p className="text-muted">Loading…</p>}
       {data && users.length === 0 && teams.length === 0 && <p>No users or teams besides admins.</p>}
       {users.length > 0 && (
-        <div>
-          <h4 className="font-medium">Users</h4>
-          <ul className="list-disc pl-5">
+        <div className="space-y-1.5">
+          <h4 className="text-xs font-medium text-muted">Users</h4>
+          <ul className="flex flex-wrap gap-1.5">
             {users.map((u) => (
-              <li key={u.id}>{u.username}</li>
+              <li key={u.id} className="rounded-md border border-line bg-surface-2 px-2 py-0.5">
+                {u.username}
+              </li>
             ))}
           </ul>
         </div>
       )}
       {teams.length > 0 && (
-        <div>
-          <h4 className="font-medium">Teams</h4>
-          <ul className="list-disc pl-5">
+        <div className="space-y-1.5">
+          <h4 className="text-xs font-medium text-muted">Teams</h4>
+          <ul className="divide-y divide-line rounded-md border border-line">
             {teams.map((t) => (
-              <li key={t.id}>
-                {t.name}
+              <li key={t.id} className="px-3 py-1.5">
+                <span className="font-medium">{t.name}</span>
                 <span className="text-muted">
                   {" "}
                   ({t.members?.length ? t.members.map((m) => m.username).join(", ") : "no members"})
@@ -296,28 +290,34 @@ export function HostSettingsPage() {
 
   const agent = host.kind === "agent";
   return (
-    <div className="space-y-4">
-      <h2 className="text-base font-semibold">Host settings</h2>
-      <Section title="Name">
-        <RenameForm host={host} />
-      </Section>
+    <div className="space-y-5">
+      <PageHeader title="Host settings" description="The host's name, its agent connection and who can use it." />
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <div className="grid min-w-0 gap-5">
+          <Card title="Name">
+            <RenameForm host={host} />
+          </Card>
+          {agent && (
+            <Card title="Agent">
+              <AgentDetails host={host} />
+            </Card>
+          )}
+        </div>
+        <div className="grid min-w-0 gap-5">
+          <Card title="Who has access">
+            <WhoHasAccess host={host} />
+          </Card>
+          {agent && (
+            <Card title="Re-pair">
+              <Repair host={host} />
+            </Card>
+          )}
+        </div>
+      </div>
       {agent && (
-        <Section title="Agent">
-          <AgentDetails host={host} />
-        </Section>
-      )}
-      {agent && (
-        <Section title="Re-pair">
-          <Repair host={host} />
-        </Section>
-      )}
-      <Section title="Who has access">
-        <WhoHasAccess host={host} />
-      </Section>
-      {agent && (
-        <Section title="Remove host">
+        <Card title="Remove host">
           <Remove host={host} />
-        </Section>
+        </Card>
       )}
     </div>
   );

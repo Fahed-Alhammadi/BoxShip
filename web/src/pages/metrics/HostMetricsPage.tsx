@@ -12,16 +12,16 @@ import { column, everyText, timeWindow } from "../../components/metrics/Containe
 import { clampRange, HistoryOffNote, MetricsNotes, RangePicker, useRetentionHours } from "../../components/metrics/common";
 import { mainDisk } from "../../components/metrics/HostSummaryStrip";
 import { Sparkline } from "../../components/Sparkline";
-import { Button } from "../../components/ui";
+import { Button, PageHeader } from "../../components/ui";
 import { ContainerTable } from "./ContainerTable";
 
 function Tile({ title, value, detail, children }: { title: string; value: ReactNode; detail?: ReactNode; children?: ReactNode }) {
   return (
-    <section className="min-w-0 rounded-lg border border-line bg-surface p-3">
-      <h3 className="text-xs font-medium text-muted uppercase">{title}</h3>
-      <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
+    <section className="flex min-w-0 flex-col rounded-lg border border-line bg-surface px-4 py-3.5 shadow-xs">
+      <h3 className="text-[13px] font-medium text-muted">{title}</h3>
+      <p className="mt-1 text-2xl leading-8 font-semibold tracking-tight tabular-nums">{value}</p>
       <p className="min-h-4 text-xs text-muted tabular-nums">{detail}</p>
-      {children && <div className="mt-2">{children}</div>}
+      {children && <div className="mt-auto pt-3">{children}</div>}
     </section>
   );
 }
@@ -59,7 +59,7 @@ function LiveStatusLine({ live, online, offlineText }: { live: HostLiveState & {
         text = "";
     }
   return (
-    <p role="status" className="flex flex-wrap items-center gap-2 text-xs text-muted">
+    <p role="status" className="flex min-h-8 flex-wrap items-center justify-end gap-2 text-xs text-muted">
       {text}
       {online && (live.status === "retrying" || live.status === "error") && <Button onClick={live.retryNow}>Retry now</Button>}
     </p>
@@ -206,7 +206,7 @@ function HostMetrics({ hostId }: { hostId: string }) {
   else if (history.error && !data) historyBody = <p className="text-sm text-muted">History is not available: {history.error.message}</p>;
   else if (!data || points.length === 0)
     historyBody = enabled ? (
-      <p className="rounded-md border border-dashed border-line px-3 py-6 text-center text-sm text-muted">
+      <p className="rounded-lg border border-dashed border-line-strong px-3 py-10 text-center text-sm text-muted">
         No history yet. BoxShip samples this host {everyText(interval)}; the charts fill in from the next sample.
       </p>
     ) : null;
@@ -215,14 +215,17 @@ function HostMetrics({ hostId }: { hostId: string }) {
   return (
     <div className="space-y-5">
       <section className="space-y-3" aria-labelledby="metrics-live">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-semibold">Metrics</h2>
-          <LiveStatusLine
-            live={live}
-            online={online || !known}
-            offlineText="The host is offline: live values return when it reconnects. Stored history is below."
-          />
-        </div>
+        <PageHeader
+          title="Metrics"
+          description="Live use of this host, its history and its containers."
+          actions={
+            <LiveStatusLine
+              live={live}
+              online={online || !known}
+              offlineText="The host is offline: live values return when it reconnects. Stored history is below."
+            />
+          }
+        />
         <h3 id="metrics-live" className="sr-only">
           Live values
         </h3>
@@ -231,8 +234,8 @@ function HostMetrics({ hostId }: { hostId: string }) {
       </section>
 
       <section className="space-y-3" aria-labelledby="metrics-history">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="metrics-history" className="text-sm font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <h3 id="metrics-history" className="text-[15px] font-semibold">
             History
           </h3>
           <RangePicker value={range} onChange={setPicked} retentionHours={retention} />

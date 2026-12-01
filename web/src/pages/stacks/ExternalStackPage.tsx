@@ -1,10 +1,11 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
 import { stackApi, stacksKey, externalKey, useExternalStack, type ExternalResult } from "../../api/stacks";
 import { normalizeContainer } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { Play, Square, Trash2 } from "lucide-react";
+import { Badge, Button, ButtonLink, Card, DetailHeader, ErrorBanner, Facts, inputClass, table } from "../../components/ui";
 import { ProtectedBadge, StackStatusBadge } from "./shared";
 
 function failures(r: ExternalResult): string | null {
@@ -107,102 +108,115 @@ export function ExternalStackPage() {
   const busy = act.isPending || remove.isPending;
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to={base} className="text-sm text-muted hover:text-fg">
-          Stacks
-        </Link>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <h2 className="text-base font-semibold">{project}</h2>
-        <Badge tone="idle">External</Badge>
-        {d && <StackStatusBadge status={d.status} />}
-        {locked && <ProtectedBadge />}
-      </div>
+    <section className="space-y-5">
+      <DetailHeader
+        back={{ to: base, label: "Stacks" }}
+        title={project}
+        badges={
+          <>
+            <Badge tone="idle">External</Badge>
+            {d && <StackStatusBadge status={d.status} />}
+            {locked && <ProtectedBadge />}
+          </>
+        }
+        subtitle={d?.workingDir ? <span className="font-mono text-xs">{d.workingDir}</span> : undefined}
+        actions={
+          d && (
+            <>
+              <Button disabled={busy || locked} onClick={() => act.mutate("start")}>
+                <Play aria-hidden="true" fill="currentColor" className="!size-3.5" />
+                Start
+              </Button>
+              <Button disabled={busy || locked} onClick={() => act.mutate("stop")}>
+                <Square aria-hidden="true" fill="currentColor" className="!size-3.5" />
+                Stop
+              </Button>
+              <Button variant="danger" disabled={busy || locked} onClick={() => setRemoving(true)}>
+                <Trash2 aria-hidden="true" />
+                Remove
+              </Button>
+              {locked ? (
+                <Button variant="primary" disabled>
+                  Adopt
+                </Button>
+              ) : (
+                <ButtonLink to={`${base}/external/${encodeURIComponent(project)}/adopt`} variant="primary">
+                  Adopt
+                </ButtonLink>
+              )}
+            </>
+          )
+        }
+      />
 
       {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {locked && (
-        <p className="rounded-md border border-line bg-bg px-3 py-2 text-sm text-muted">
+        <p className="rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
           This is BoxShip's own compose project. It cannot be stopped, removed or adopted from here.
         </p>
       )}
 
       {d && (
-        <>
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={busy || locked} onClick={() => act.mutate("start")}>
-              Start
-            </Button>
-            <Button disabled={busy || locked} onClick={() => act.mutate("stop")}>
-              Stop
-            </Button>
-            <Button variant="danger" disabled={busy || locked} onClick={() => setRemoving(true)}>
-              Remove
-            </Button>
-            {locked ? (
-              <Button variant="primary" disabled>
-                Adopt
-              </Button>
-            ) : (
-              <Link
-                to={`${base}/external/${encodeURIComponent(project)}/adopt`}
-                className="inline-flex items-center rounded-md border border-transparent bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg hover:opacity-90"
-              >
-                Adopt
-              </Link>
-            )}
-          </div>
-
-          <dl className="grid gap-x-4 gap-y-1 rounded-lg border border-line bg-surface p-4 text-sm sm:grid-cols-[10rem_1fr]">
-            <dt className="text-muted">Folder</dt>
-            <dd className="font-mono text-xs break-all">{d.workingDir || "unknown"}</dd>
-            <dt className="text-muted">Compose files</dt>
-            <dd className="font-mono text-xs break-all">{(d.configFiles ?? []).join(", ") || "unknown"}</dd>
-            {d.envFile && (
-              <>
-                <dt className="text-muted">Environment file</dt>
-                <dd className="font-mono text-xs break-all">{d.envFile}</dd>
-              </>
-            )}
-            <dt className="text-muted">Services</dt>
-            <dd>{(d.services ?? []).join(", ") || "-"}</dd>
-          </dl>
-
-          <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-            <table className="w-full min-w-[36rem] text-left text-sm">
-              <caption className="sr-only">Containers</caption>
-              <thead className="border-b border-line text-xs text-muted uppercase">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Container</th>
-                  <th className="px-3 py-2 font-medium">Service</th>
-                  <th className="px-3 py-2 font-medium">State</th>
-                  <th className="px-3 py-2 font-medium">Image</th>
-                </tr>
-              </thead>
-              <tbody>
-                {containers.map((c) => (
-                  <tr key={c.id} className="border-b border-line last:border-0 hover:bg-bg">
-                    <td className="px-3 py-2">
-                      <Link
-                        to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(c.id)}`}
-                        className="font-mono text-xs hover:text-accent hover:underline"
-                      >
-                        {c.name}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2">{c.labels["com.docker.compose.service"] ?? "-"}</td>
-                    <td className="px-3 py-2">
-                      <Badge tone={c.state === "running" ? "ok" : "idle"}>{c.state}</Badge>
-                    </td>
-                    <td className="px-3 py-2 font-mono text-xs break-all">{c.image}</td>
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <Card title="Containers" flush className="min-w-0">
+            <div className="overflow-x-auto border-t border-line">
+              <table className={`${table.table} min-w-[36rem]`}>
+                <caption className="sr-only">Containers</caption>
+                <thead className={table.head}>
+                  <tr>
+                    <th className={table.th}>Container</th>
+                    <th className={table.th}>Service</th>
+                    <th className={table.th}>State</th>
+                    <th className={table.th}>Image</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+                </thead>
+                <tbody>
+                  {containers.map((c) => (
+                    <tr key={c.id} className={table.row}>
+                      <td className={table.td}>
+                        <Link
+                          to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(c.id)}`}
+                          className="font-mono text-xs text-accent hover:underline"
+                        >
+                          {c.name}
+                        </Link>
+                      </td>
+                      <td className={table.td}>{c.labels["com.docker.compose.service"] ?? "—"}</td>
+                      <td className={table.td}>
+                        <Badge tone={c.state === "running" ? "ok" : "idle"}>{c.state}</Badge>
+                      </td>
+                      <td className={`${table.td} font-mono text-xs break-all`}>{c.image}</td>
+                    </tr>
+                  ))}
+                  {containers.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-8 text-center text-muted">
+                        No containers.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          <Card title="Project">
+            <Facts
+              rows={[
+                ["Folder", <span className="font-mono text-xs break-all">{d.workingDir || "unknown"}</span>],
+                [
+                  "Compose files",
+                  <span className="font-mono text-xs break-all">{(d.configFiles ?? []).join(", ") || "unknown"}</span>,
+                ],
+                ...(d.envFile
+                  ? ([["Environment file", <span className="font-mono text-xs break-all">{d.envFile}</span>]] as [string, ReactNode][])
+                  : []),
+                ["Services", (d.services ?? []).join(", ")],
+              ]}
+            />
+          </Card>
+        </div>
       )}
 
       {removing && (

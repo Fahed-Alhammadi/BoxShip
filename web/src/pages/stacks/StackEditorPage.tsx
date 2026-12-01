@@ -18,7 +18,8 @@ import type { ComposeIssue, Stack } from "../../api/types";
 import { normalizeContainer } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ProgressLog, useProgress } from "../../components/ProgressLog";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { CloudDownload, Play, RotateCw, Square, Trash2 } from "lucide-react";
+import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts, inputClass } from "../../components/ui";
 import { StackUpdateBanner } from "../../components/updates/StackUpdateBanner";
 import { formatDate } from "../../format";
 import { RunnerBanner } from "./StacksPage";
@@ -81,15 +82,6 @@ function RemoveDialog({
         </span>
       </label>
     </ConfirmDialog>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2 rounded-lg border border-line bg-surface p-4">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {children}
-    </section>
   );
 }
 
@@ -231,8 +223,8 @@ function StackEditor() {
 
   if (!isNew && stack.error) {
     return (
-      <section className="space-y-3">
-        <h2 className="text-base font-semibold">{name}</h2>
+      <section className="space-y-4">
+        <DetailHeader back={{ to: base, label: "Stacks" }} title={name} />
         <ErrorBanner>{stack.error.message}</ErrorBanner>
         <Link to={base} className="text-sm text-accent hover:underline">
           Back to stacks
@@ -245,30 +237,60 @@ function StackEditor() {
   const disabled = busy !== null;
   const fetched = s && (s.sourceKind === "git" || s.sourceKind === "template") && !s.deployedAt && s.sourceRef;
 
+  const services = s?.services ?? [];
+  const showOutput = (busy && busy !== "save") || !!progress.log || !!progress.error || !!progress.done;
+  const side = !isNew && !!s;
+
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to={base} className="text-sm text-muted hover:text-fg">
-          Stacks
-        </Link>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <h2 className="text-base font-semibold">{isNew ? "New stack" : name}</h2>
-        {s && <StackStatusBadge status={s.status} />}
-        {s?.changed && <Badge tone="warn">Changes not deployed</Badge>}
-        {dirty && <Badge tone="idle">Unsaved changes</Badge>}
-      </div>
+    <section className="space-y-5">
+      <DetailHeader
+        back={{ to: base, label: "Stacks" }}
+        title={isNew ? "New stack" : name}
+        badges={
+          <>
+            {s && <StackStatusBadge status={s.status} />}
+            {s?.changed && <Badge tone="warn">Changes not deployed</Badge>}
+            {dirty && <Badge tone="idle">Unsaved changes</Badge>}
+          </>
+        }
+        subtitle={isNew ? "Write the compose file, then save it or deploy it straight away." : undefined}
+        actions={
+          !isNew && (
+            <>
+              <Button disabled={disabled || dirty || runnerOff} onClick={() => void runOp("deploy", { pull: true })}>
+                <CloudDownload aria-hidden="true" />
+                Pull and redeploy
+              </Button>
+              <Button disabled={disabled || runnerOff} onClick={() => void runOp("stop")}>
+                <Square aria-hidden="true" fill="currentColor" className="!size-3.5" />
+                Stop
+              </Button>
+              <Button disabled={disabled || runnerOff} onClick={() => void runOp("start")}>
+                <Play aria-hidden="true" fill="currentColor" className="!size-3.5" />
+                Start
+              </Button>
+              <Button disabled={disabled || runnerOff} onClick={() => void runOp("restart")}>
+                <RotateCw aria-hidden="true" />
+                Restart
+              </Button>
+              <Button variant="danger" disabled={disabled} onClick={() => setRemoving(true)}>
+                <Trash2 aria-hidden="true" />
+                Remove
+              </Button>
+            </>
+          )
+        }
+      />
 
       {runner && runnerOff && <RunnerBanner runner={runner} />}
       {!isNew && s && <StackUpdateBanner hostId={hostId} stack={s.name} changed={s.changed} />}
       {fetched && (
-        <p role="status" className="rounded-md border border-line bg-bg px-3 py-2 text-sm">
+        <p role="status" className="rounded-md border border-line bg-surface-2 px-3 py-2 text-sm">
           Fetched from <span className="font-mono break-all">{s.sourceRef}</span>. Review before deploying.
         </p>
       )}
       {s?.lastError && (
-        <details className="rounded-md border border-bad bg-bad-bg px-3 py-2 text-sm text-bad">
+        <details className="rounded-md border border-bad/40 bg-bad-bg px-3 py-2 text-sm text-bad">
           <summary className="cursor-pointer font-medium">The last deploy failed</summary>
           <pre className="mt-2 max-h-60 overflow-auto font-mono text-xs whitespace-pre-wrap">{s.lastError}</pre>
         </details>
@@ -280,108 +302,116 @@ function StackEditor() {
         </p>
       )}
 
-      {isNew && (
-        <div className="space-y-1">
-          <label className="block max-w-sm space-y-1">
-            <span className="text-xs font-medium">Name</span>
-            <input
-              className={`${inputClass} w-full font-mono`}
-              value={newName}
-              placeholder="my-app"
-              autoComplete="off"
-              aria-invalid={nameTouched && !!nameError}
-              aria-describedby="stack-name-help"
-              onChange={(e) => setNewName(e.target.value)}
-              onBlur={() => setNameTouched(true)}
-            />
-          </label>
-          <p id="stack-name-help" className={`text-xs ${nameTouched && nameError ? "text-bad" : "text-muted"}`}>
-            {nameTouched && nameError
-              ? nameError
-              : "The compose project name and the stack's folder on the host. It cannot be changed later."}
-          </p>
+      <div className={`grid items-start gap-5 ${side ? "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}`}>
+        <div className="grid min-w-0 gap-5">
+          <Card
+            title="Files"
+            actions={
+              <>
+                <Button variant={isNew ? "default" : "primary"} disabled={disabled || hasErrors || (!isNew && !dirty)} onClick={() => void save(false)}>
+                  {busy === "save" ? "Saving…" : "Save"}
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={disabled || hasErrors || runnerOff}
+                  onClick={() => void (dirty || isNew ? save(true) : runOp("deploy"))}
+                >
+                  {isNew || dirty ? "Save and deploy" : "Deploy"}
+                </Button>
+              </>
+            }
+          >
+            <div className="space-y-4">
+              {isNew && (
+                <div className="space-y-1">
+                  <label className="block max-w-sm space-y-1">
+                    <span className="text-xs font-medium">Name</span>
+                    <input
+                      className={`${inputClass} w-full font-mono`}
+                      value={newName}
+                      placeholder="my-app"
+                      autoComplete="off"
+                      aria-invalid={nameTouched && !!nameError}
+                      aria-describedby="stack-name-help"
+                      onChange={(e) => setNewName(e.target.value)}
+                      onBlur={() => setNameTouched(true)}
+                    />
+                  </label>
+                  <p id="stack-name-help" className={`text-xs ${nameTouched && nameError ? "text-bad" : "text-muted"}`}>
+                    {nameTouched && nameError
+                      ? nameError
+                      : "The compose project name and the stack's folder on the host. It cannot be changed later."}
+                  </p>
+                </div>
+              )}
+              {(isNew || loaded) && (
+                <StackFiles
+                  compose={compose}
+                  env={env}
+                  onCompose={setCompose}
+                  onEnv={setEnv}
+                  validation={validation}
+                  saveIssues={saveIssues}
+                />
+              )}
+              {!isNew && !loaded && <p className="text-sm text-muted">Loading…</p>}
+            </div>
+          </Card>
+
+          {showOutput && (
+            <Card title={busy && busy !== "save" ? `${opLabels[busy]}…` : "Output"}>
+              <ProgressLog state={progress} doneText="Done." />
+            </Card>
+          )}
         </div>
-      )}
 
-      {(isNew || loaded) && (
-        <StackFiles
-          compose={compose}
-          env={env}
-          onCompose={setCompose}
-          onEnv={setEnv}
-          validation={validation}
-          saveIssues={saveIssues}
-        />
-      )}
-      {!isNew && !loaded && <p className="text-sm text-muted">Loading…</p>}
-
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" disabled={disabled || hasErrors || (!isNew && !dirty)} onClick={() => void save(false)}>
-          {busy === "save" ? "Saving…" : "Save"}
-        </Button>
-        <Button variant="primary" disabled={disabled || hasErrors || runnerOff} onClick={() => void (dirty || isNew ? save(true) : runOp("deploy"))}>
-          {isNew || dirty ? "Save and deploy" : "Deploy"}
-        </Button>
-        {!isNew && (
-          <>
-            <Button disabled={disabled || dirty || runnerOff} onClick={() => void runOp("deploy", { pull: true })}>
-              Pull and redeploy
-            </Button>
-            <Button disabled={disabled || runnerOff} onClick={() => void runOp("stop")}>
-              Stop
-            </Button>
-            <Button disabled={disabled || runnerOff} onClick={() => void runOp("start")}>
-              Start
-            </Button>
-            <Button disabled={disabled || runnerOff} onClick={() => void runOp("restart")}>
-              Restart
-            </Button>
-            <Button variant="danger" disabled={disabled} onClick={() => setRemoving(true)}>
-              Remove
-            </Button>
-          </>
+        {side && s && (
+          <div className="grid min-w-0 gap-5">
+            <Card title="Details">
+              <Facts
+                rows={[
+                  ["Saved", `${formatDate(s.updatedAt)}${s.updatedBy ? ` by ${s.updatedBy}` : ""}`],
+                  ["Last deploy", s.deployedAt ? formatDate(s.deployedAt) : "Never"],
+                  ["Services", <span className="tabular-nums">{s.serviceCount}</span>],
+                  ...(s.containerCount > 0
+                    ? ([["Containers", <span className="tabular-nums">{`${s.runningCount}/${s.containerCount} running`}</span>]] as [string, ReactNode][])
+                    : []),
+                ]}
+              />
+            </Card>
+            {services.length > 0 && (
+              <Card title="Services" flush>
+                <ul className="divide-y divide-line border-t border-line text-sm">
+                  {services.map((svc) => (
+                    <li key={svc.name} className="space-y-1.5 px-4 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium">{svc.name}</span>
+                        {(svc.containers ?? []).length === 0 && <span className="text-xs text-muted">no container</span>}
+                      </div>
+                      {(svc.containers ?? []).length > 0 && (
+                        <ul className="space-y-1">
+                          {(svc.containers ?? []).map(normalizeContainer).map((c) => (
+                            <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <Link
+                                to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(c.id)}`}
+                                className="font-mono text-xs text-accent hover:underline"
+                              >
+                                {c.name}
+                              </Link>
+                              <Badge tone={c.state === "running" ? "ok" : "idle"}>{c.state}</Badge>
+                              <span className="w-full font-mono text-xs break-all text-muted">{c.image}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+          </div>
         )}
       </div>
-
-      {(busy && busy !== "save") || progress.log || progress.error || progress.done ? (
-        <Section title={busy && busy !== "save" ? `${opLabels[busy]}…` : "Output"}>
-          <ProgressLog state={progress} doneText="Done." />
-        </Section>
-      ) : null}
-
-      {s && s.services && s.services.length > 0 && (
-        <Section title="Services">
-          <ul className="space-y-2 text-sm">
-            {s.services.map((svc) => (
-              <li key={svc.name}>
-                <span className="font-medium">{svc.name}</span>
-                {(svc.containers ?? []).length === 0 ? (
-                  <span className="ml-2 text-muted">no container</span>
-                ) : (
-                  <ul className="mt-1 ml-4 space-y-1">
-                    {(svc.containers ?? []).map(normalizeContainer).map((c) => (
-                      <li key={c.id} className="flex flex-wrap items-center gap-2">
-                        <Link
-                          to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(c.id)}`}
-                          className="font-mono text-xs hover:text-accent hover:underline"
-                        >
-                          {c.name}
-                        </Link>
-                        <Badge tone={c.state === "running" ? "ok" : "idle"}>{c.state}</Badge>
-                        <span className="text-xs text-muted">{c.image}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-muted">
-            Saved {formatDate(s.updatedAt)}
-            {s.updatedBy ? ` by ${s.updatedBy}` : ""}. Last deploy: {s.deployedAt ? formatDate(s.deployedAt) : "never"}.
-          </p>
-        </Section>
-      )}
 
       {removing && name && (
         <RemoveDialog

@@ -61,7 +61,7 @@ export function RenameDialog({ hostId, container, onClose, onRenamed }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <form
         role="dialog"
         aria-modal="true"
@@ -69,13 +69,13 @@ export function RenameDialog({ hostId, container, onClose, onRenamed }: Props) {
         onSubmit={submit}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-md space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xl"
+        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-surface p-5 shadow-2xl"
       >
         <h2 id={titleId} className="text-base font-semibold">
           Rename {container.name}
         </h2>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">New name</span>
+          <span className="font-medium">New name</span>
           <input
             ref={input}
             className={`${inputClass} font-mono`}

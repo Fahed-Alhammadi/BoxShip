@@ -12,7 +12,8 @@ import {
 } from "../../api/networks";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { Plus, Trash2 } from "lucide-react";
+import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, SearchField } from "../../components/ui";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
@@ -221,25 +222,22 @@ export function NetworksPage() {
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold">Networks</h2>
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            Create network
-          </Button>
-          <Button onClick={() => setPruning(true)} disabled={prune.isPending}>
-            Prune unused
-          </Button>
-        </div>
-        <input
-          type="search"
-          aria-label="Search networks"
-          placeholder="Search name, driver, subnet…"
-          className={`${inputClass} w-64 max-w-full`}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      <PageHeader
+        title="Networks"
+        description={list.data ? `${list.data.length} networks` : undefined}
+        actions={
+          <>
+            <Button onClick={() => setPruning(true)} disabled={prune.isPending}>
+              Prune unused
+            </Button>
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
+              Create network
+            </Button>
+          </>
+        }
+      />
+      <SearchField label="Search networks" placeholder="Search name, driver, subnet…" value={search} onChange={setSearch} />
 
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
@@ -249,21 +247,21 @@ export function NetworksPage() {
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+      <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-xs">
         <table className="w-full min-w-[44rem] text-left text-sm">
-          <thead className="border-b border-line text-xs text-muted uppercase">
+          <thead className="border-b border-line bg-surface-2 text-xs text-muted">
             <tr>
               <th className="px-3 py-2 font-medium">Name</th>
               <th className="px-3 py-2 font-medium">Driver</th>
               <th className="px-3 py-2 font-medium">Scope</th>
               <th className="px-3 py-2 font-medium">Subnets</th>
               <th className="px-3 py-2 font-medium">Containers</th>
-              <th className="px-3 py-2 font-medium">Actions</th>
+              <th className="px-3 py-2 text-right font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((n) => (
-              <tr key={n.id} className="border-b border-line last:border-0 hover:bg-bg">
+              <tr key={n.id} className="border-b border-line last:border-0 hover:bg-surface-2">
                 <td className="px-3 py-2 font-medium">
                   <Link to={`${page}/${encodeURIComponent(n.id)}`} className="hover:text-accent hover:underline">
                     {n.name}
@@ -283,11 +281,11 @@ export function NetworksPage() {
                 <td className="px-3 py-2 text-muted">{n.scope}</td>
                 <td className="px-3 py-2 font-mono text-xs">{subnetsText(n)}</td>
                 <td className="px-3 py-2 tabular-nums">{n.containers}</td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-1.5 text-right">
                   {!n.predefined && (
-                    <Button variant="danger" disabled={remove.isPending} onClick={() => setRemoveTarget(n)}>
-                      Remove
-                    </Button>
+                    <IconButton tone="danger" label="Remove" disabled={remove.isPending} onClick={() => setRemoveTarget(n)}>
+                      <Trash2 aria-hidden="true" />
+                    </IconButton>
                   )}
                 </td>
               </tr>

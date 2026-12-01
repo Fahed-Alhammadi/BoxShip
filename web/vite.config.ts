@@ -8,6 +8,9 @@ export default defineConfig({
   build: {
     outDir: "../internal/webui/dist",
     emptyOutDir: true,
+    // The server's CSP has no data: for fonts (default-src 'self'): never
+    // inline the bundled font files, however small.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
     rolldownOptions: {
       output: {
         // React itself (react-dom alone is ~200 kB) in its own long-cached

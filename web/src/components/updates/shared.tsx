@@ -9,7 +9,7 @@ import type { Tone } from "../ui";
 export function AccentPill({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-accent ${className}`}
+      className={`inline-flex items-center gap-1 rounded-md bg-accent/12 px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap text-accent ${className}`}
     >
       <span aria-hidden="true" className="text-[0.7rem] leading-none">
         ↑
@@ -30,7 +30,7 @@ export const statusLook: Record<UpdateStatus, { label: string; tone?: Tone; glyp
 };
 
 const chipTone: Record<Tone | "accent" | "muted", string> = {
-  accent: "bg-accent/15 text-accent",
+  accent: "bg-accent/12 text-accent",
   ok: "bg-ok-bg text-ok",
   warn: "bg-warn-bg text-warn",
   bad: "bg-bad-bg text-bad",
@@ -44,7 +44,7 @@ export function StatusChip({ status, label }: { status: UpdateStatus; label?: st
   const tone = status === "available" || status === "pulled" ? "accent" : status === "ignored" ? "muted" : look.tone!;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${chipTone[tone]}`}
+      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap ${chipTone[tone]}`}
     >
       <span aria-hidden="true" className="text-[0.7rem] leading-none">
         {look.glyph}

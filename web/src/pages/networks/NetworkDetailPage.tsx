@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "../../api/client";
@@ -8,7 +8,8 @@ import { isSelfContainer, type RawContainer } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { JsonView } from "../../components/JsonView";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { Link2, Trash2 } from "lucide-react";
+import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts, inputClass, table } from "../../components/ui";
 import { formatDate, shortId } from "../../format";
 
 const TABS = [
@@ -17,32 +18,10 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted">{k}</dt>
-          <dd className="min-w-0 break-words">{v || "—"}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2 rounded-lg border border-line bg-surface p-4">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
 function MapList({ map }: { map: Record<string, string> | null | undefined }) {
   const entries = Object.entries(map ?? {}).sort(([a], [b]) => a.localeCompare(b));
   if (entries.length === 0) return <p className="text-sm text-muted">None.</p>;
-  return <Facts rows={entries.map(([k, v]) => [k, <span className="font-mono text-xs">{v}</span>])} />;
+  return <Facts rows={entries.map(([k, v]) => [k, <span className="font-mono text-xs break-all">{v}</span>])} />;
 }
 
 function ConnectForm({ hostId, network }: { hostId: string; network: NetworkDetail }) {
@@ -78,16 +57,16 @@ function ConnectForm({ hostId, network }: { hostId: string; network: NetworkDeta
 
   return (
     <form
-      className="space-y-2"
+      className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (container) connect.mutate();
       }}
     >
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error.message}</ErrorBanner>}
-      <div className="grid gap-2 sm:grid-cols-3">
-        <label className="space-y-1">
-          <span className="text-xs font-medium">Container</span>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="space-y-1.5">
+          <span className="block text-sm font-medium">Container</span>
           <select
             className={`${inputClass} w-full`}
             value={container}
@@ -102,8 +81,8 @@ function ConnectForm({ hostId, network }: { hostId: string; network: NetworkDeta
             ))}
           </select>
         </label>
-        <label className="space-y-1">
-          <span className="text-xs font-medium">Aliases (optional)</span>
+        <label className="space-y-1.5">
+          <span className="block text-sm font-medium">Aliases (optional)</span>
           <input
             className={`${inputClass} w-full`}
             value={aliases}
@@ -112,8 +91,8 @@ function ConnectForm({ hostId, network }: { hostId: string; network: NetworkDeta
             aria-invalid={error?.field?.startsWith("aliases")}
           />
         </label>
-        <label className="space-y-1">
-          <span className="text-xs font-medium">IPv4 address (optional)</span>
+        <label className="space-y-1.5">
+          <span className="block text-sm font-medium">IPv4 address (optional)</span>
           <input
             className={`${inputClass} w-full`}
             value={ipv4}
@@ -124,6 +103,7 @@ function ConnectForm({ hostId, network }: { hostId: string; network: NetworkDeta
         </label>
       </div>
       <Button type="submit" variant="primary" disabled={!container || connect.isPending}>
+        <Link2 aria-hidden="true" />
         Connect
       </Button>
     </form>
@@ -144,32 +124,49 @@ function Endpoints({ hostId, network }: { hostId: string; network: NetworkDetail
   const containersPage = `/hosts/${encodeURIComponent(hostId)}/containers`;
   return (
     <>
-      {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
+      {error && (
+        <div className="px-4 pb-3">
+          <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>
+        </div>
+      )}
       {network.endpoints.length === 0 ? (
-        <p className="text-sm text-muted">No containers are connected.</p>
+        <p className="px-4 pb-4 text-sm text-muted">No containers are connected.</p>
       ) : (
-        <ul className="divide-y divide-line text-sm">
-          {network.endpoints.map((ep) => (
-            <li key={ep.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span className="min-w-0">
-                <Link to={`${containersPage}/${encodeURIComponent(ep.id)}`} className="font-medium hover:text-accent">
-                  {ep.name || shortId(ep.id)}
-                </Link>
-                <span className="ml-2 font-mono text-xs text-muted">
-                  {[ep.ipv4, ep.ipv6].filter(Boolean).join(" · ") || "no address"}
-                </span>
-              </span>
-              {isSelfContainer(host, ep.id) ? (
-                // The server refuses this too: it could cut off the UI.
-                <Badge tone="idle">BoxShip</Badge>
-              ) : (
-                <Button variant="danger" onClick={() => setTarget(ep)} disabled={disconnect.isPending}>
-                  Disconnect
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto border-t border-line">
+          <table className={`${table.table} min-w-[32rem]`}>
+            <thead className={table.head}>
+              <tr>
+                <th className={`${table.th} pl-4`}>Container</th>
+                <th className={table.th}>Address</th>
+                <th className={`${table.th} pr-4 text-right`}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {network.endpoints.map((ep) => (
+                <tr key={ep.id} className={table.row}>
+                  <td className={`${table.td} pl-4 font-medium`}>
+                    <Link to={`${containersPage}/${encodeURIComponent(ep.id)}`} className="text-accent hover:underline">
+                      {ep.name || shortId(ep.id)}
+                    </Link>
+                  </td>
+                  <td className={`${table.td} font-mono text-xs text-muted`}>
+                    {[ep.ipv4, ep.ipv6].filter(Boolean).join(" · ") || "no address"}
+                  </td>
+                  <td className={`${table.td} py-1.5 pr-4 text-right`}>
+                    {isSelfContainer(host, ep.id) ? (
+                      // The server refuses this too: it could cut off the UI.
+                      <Badge tone="idle">BoxShip</Badge>
+                    ) : (
+                      <Button variant="danger" onClick={() => setTarget(ep)} disabled={disconnect.isPending}>
+                        Disconnect
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {target && (
         <ConfirmDialog
@@ -210,21 +207,29 @@ export function NetworkDetailPage() {
 
   const n = q.data;
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Link to={list} className="text-sm text-muted hover:text-accent">
-            Networks ›
-          </Link>
-          <h2 className="truncate text-base font-semibold">{n?.name ?? networkId}</h2>
-          {n?.predefined && <Badge tone="idle">Built-in</Badge>}
-        </div>
-        {n && !n.predefined && (
-          <Button variant="danger" onClick={() => setRemoving(true)} disabled={remove.isPending}>
-            Remove
-          </Button>
-        )}
-      </div>
+    <section className="space-y-4">
+      <DetailHeader
+        back={{ to: list, label: "Networks" }}
+        title={n?.name ?? networkId}
+        badges={
+          n && (
+            <>
+              <Badge tone="idle">{n.driver}</Badge>
+              {n.predefined && <Badge tone="idle">Built-in</Badge>}
+            </>
+          )
+        }
+        subtitle={n && <span className="font-mono text-xs">{shortId(n.id)}</span>}
+        actions={
+          n &&
+          !n.predefined && (
+            <Button variant="danger" onClick={() => setRemoving(true)} disabled={remove.isPending}>
+              <Trash2 aria-hidden="true" />
+              Remove
+            </Button>
+          )
+        }
+      />
       {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {n && (
@@ -232,7 +237,7 @@ export function NetworkDetailPage() {
           <Tabs tabs={TABS} active={tab} onChange={setTab} label="Network sections" />
           <TabPanel active={tab}>
             {tab === "info" ? (
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="grid items-start gap-4 xl:grid-cols-2">
                 <Card title="Network">
                   <Facts
                     rows={[
@@ -250,21 +255,21 @@ export function NetworkDetailPage() {
                   {(n.subnets ?? []).length === 0 ? (
                     <p className="text-sm text-muted">None.</p>
                   ) : (
-                    <ul className="space-y-1 font-mono text-xs">
-                      {(n.subnets ?? []).map((s) => (
-                        <li key={s.subnet}>
-                          {s.subnet}
-                          {s.gateway && ` · gateway ${s.gateway}`}
-                          {s.ipRange && ` · range ${s.ipRange}`}
-                        </li>
-                      ))}
-                    </ul>
+                    <Facts
+                      rows={(n.subnets ?? []).map((sn) => [
+                        sn.subnet,
+                        <span className="font-mono text-xs text-muted">
+                          {[sn.gateway && `gateway ${sn.gateway}`, sn.ipRange && `range ${sn.ipRange}`].filter(Boolean).join(" · ") ||
+                            "—"}
+                        </span>,
+                      ])}
+                    />
                   )}
                 </Card>
-                <Card title="Connected containers">
+                <Card title="Connected containers" flush className="xl:col-span-2">
                   <Endpoints hostId={hostId} network={n} />
                 </Card>
-                <Card title="Connect a container">
+                <Card title="Connect a container" className="xl:col-span-2">
                   {n.driver === "host" || n.driver === "null" ? (
                     <p className="text-sm text-muted">Containers join this network only when they are created.</p>
                   ) : (
@@ -279,7 +284,9 @@ export function NetworkDetailPage() {
                 </Card>
               </div>
             ) : (
-              <JsonView value={n.raw} label="Network inspect" />
+              <Card>
+                <JsonView value={n.raw} label="Network inspect" />
+              </Card>
             )}
           </TabPanel>
         </>

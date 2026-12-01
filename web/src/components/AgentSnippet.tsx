@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Copy } from "lucide-react";
 import { formatDate } from "../format";
 import { Button, inputClass } from "./ui";
 
@@ -95,13 +96,14 @@ function CopyBlock({ title, text }: { title: string; text: string }) {
             {state === "copied" ? "Copied" : state === "failed" ? "Copy failed: select the text" : ""}
           </span>
           <Button onClick={copy} aria-label={`Copy ${title}`}>
+            <Copy aria-hidden="true" />
             Copy
           </Button>
         </div>
       </div>
       <pre
         aria-labelledby={id}
-        className="max-h-72 overflow-auto rounded-md border border-line bg-bg p-2 font-mono text-xs leading-relaxed text-fg"
+        className="max-h-72 overflow-auto rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-xs leading-relaxed text-fg"
       >
         {text}
       </pre>
@@ -133,7 +135,7 @@ export function AgentSnippet({ image, joinToken, expiresAt, defaultServerUrl }: 
   return (
     <div className="space-y-3 text-sm">
       <label htmlFor={urlId} className="flex flex-col gap-1">
-        <span className="text-muted">Server address the agent connects to</span>
+        <span className="text-xs font-medium">Server address the agent connects to</span>
         <input
           id={urlId}
           className={`${inputClass} font-mono`}
@@ -150,7 +152,7 @@ export function AgentSnippet({ image, joinToken, expiresAt, defaultServerUrl }: 
         </p>
       )}
       {insecure && (
-        <p role="note" className="rounded-md border border-warn bg-warn-bg px-3 py-2 text-sm text-warn">
+        <p role="note" className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn">
           This address uses plain http://: the agent's traffic, including Docker commands, is not encrypted. Use it only
           on a network you trust.
         </p>

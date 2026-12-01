@@ -36,13 +36,14 @@ describe("UsersPage", () => {
   it("lists users with role, 2FA, teams and hosts; search filters", async () => {
     b3Render({ me: admin, users: [admin, bob], teams: [team] }, "/settings/users");
     const user = userEvent.setup();
-    const adminRow = (await screen.findByText("admin")).closest("a")!;
+    // Rows are table rows: the name links to the user, the badges sit in the same row.
+    const adminRow = (await screen.findByText("admin")).closest("tr")!;
     expect(within(adminRow).getByText("Administrator")).toBeInTheDocument();
     expect(within(adminRow).getByText("2FA")).toBeInTheDocument();
     expect(within(adminRow).getByText("(you)")).toBeInTheDocument();
     expect(within(adminRow).getByText("Every host")).toBeInTheDocument();
-    const bobRow = screen.getByText("bob").closest("a")!;
-    expect(bobRow).toHaveAttribute("href", "/settings/users/2");
+    const bobRow = screen.getByText("bob").closest("tr")!;
+    expect(within(bobRow).getByRole("link", { name: "bob" })).toHaveAttribute("href", "/settings/users/2");
     expect(await within(bobRow).findByText(/1 host directly · ops/)).toBeInTheDocument();
 
     await user.type(screen.getByRole("searchbox", { name: "Search users" }), "ops");
@@ -136,7 +137,7 @@ describe("UsersPage", () => {
       "/settings/users?tab=teams",
     );
     const user = userEvent.setup();
-    const row = (await screen.findByText("ops")).closest("a")!;
+    const row = (await screen.findByText("ops")).closest("tr")!;
     expect(within(row).getByText("1 member · 1 host")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add team" }));
     const dialog = screen.getByRole("dialog", { name: "Add team" });

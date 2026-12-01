@@ -117,7 +117,7 @@ export function StackUpdateBanner({ hostId, stack, changed }: { hostId: string; 
         </div>
       )}
       {rb && (
-        <div role="status" className={`${bannerClass} border-line bg-bg`}>
+        <div role="status" className={`${bannerClass} border-line bg-surface-2`}>
           <span>
             Updated {formatDate(rb.at)}. <KeptUntil expires={rb.expires} />
           </span>

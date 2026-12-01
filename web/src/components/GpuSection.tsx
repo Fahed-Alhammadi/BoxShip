@@ -258,7 +258,7 @@ function CountField({
         <button
           type="button"
           aria-label="One GPU less"
-          className="h-8 w-8 cursor-pointer rounded-md border border-line bg-surface hover:bg-idle-bg disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-8 w-8 cursor-pointer rounded-md border border-line-strong bg-surface shadow-xs hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
           disabled={value <= 1}
           onClick={() => set(Math.max(1, value - 1))}
         >
@@ -280,7 +280,7 @@ function CountField({
         <button
           type="button"
           aria-label="One GPU more"
-          className="h-8 w-8 cursor-pointer rounded-md border border-line bg-surface hover:bg-idle-bg disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-8 w-8 cursor-pointer rounded-md border border-line-strong bg-surface shadow-xs hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
           disabled={value >= MAX_GPU_COUNT}
           onClick={() => set(Math.min(MAX_GPU_COUNT, value + 1))}
         >

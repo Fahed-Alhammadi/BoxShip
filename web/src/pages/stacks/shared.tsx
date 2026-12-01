@@ -3,6 +3,7 @@ import { stackApi } from "../../api/stacks";
 import type { ComposeIssue, StackStatus, ValidateResult } from "../../api/types";
 import { ComposeEditor, type EditorDiagnostic } from "../../components/ComposeEditor";
 import { TabPanel, Tabs } from "../../components/Tabs";
+import { Lock } from "lucide-react";
 import { Badge, type Tone } from "../../components/ui";
 
 const statusTone: Record<StackStatus, Tone> = { running: "ok", partial: "warn", stopped: "idle", "not-deployed": "idle" };
@@ -22,11 +23,9 @@ export function ProtectedBadge() {
   return (
     <span
       title="BoxShip's own project: it cannot be stopped, removed or adopted here"
-      className="inline-flex items-center gap-1 rounded-full bg-idle-bg px-2 py-0.5 text-xs font-medium text-idle"
+      className="inline-flex items-center gap-1 rounded-md bg-idle-bg px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap text-idle"
     >
-      <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3 w-3" fill="currentColor">
-        <path d="M5 7V5a3 3 0 1 1 6 0v2h.5A1.5 1.5 0 0 1 13 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 13.5v-5A1.5 1.5 0 0 1 4.5 7H5Zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2Z" />
-      </svg>
+      <Lock aria-hidden="true" className="size-3" />
       BoxShip
     </span>
   );
@@ -92,7 +91,7 @@ const FILE_TABS = [
 function IssueList({ title, issues, tone }: { title: string; issues: ComposeIssue[]; tone: "bad" | "warn" }) {
   if (issues.length === 0) return null;
   return (
-    <div className={`rounded-md border px-3 py-2 text-sm ${tone === "bad" ? "border-bad bg-bad-bg text-bad" : "border-warn bg-warn-bg text-warn"}`}>
+    <div className={`rounded-md border px-3 py-2 text-sm ${tone === "bad" ? "border-bad/40 bg-bad-bg text-bad" : "border-warn/40 bg-warn-bg text-warn"}`}>
       <p className="font-medium">{title}</p>
       <ul className="mt-1 space-y-0.5">
         {issues.map((i, n) => (

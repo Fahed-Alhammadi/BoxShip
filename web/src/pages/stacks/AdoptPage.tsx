@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { StackSaveError, runStackOp, stackApi, stacksKey, toProgress } from "../../api/stacks";
 import type { AdoptPreview, ComposeIssue } from "../../api/types";
 import { ProgressLog, useProgress } from "../../components/ProgressLog";
-import { Badge, Button, ErrorBanner, type Tone } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, DetailHeader, ErrorBanner, type Tone } from "../../components/ui";
 import { StackFiles, useComposeValidation } from "./shared";
 
 const sourceInfo: Record<AdoptPreview["source"], { tone: Tone; label: string; text: string }> = {
@@ -77,18 +77,16 @@ export function AdoptPage() {
   const p = preview.data;
   const info = p ? sourceInfo[p.source] : null;
 
+  const projectPage = `${base}/external/${encodeURIComponent(project)}`;
+
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to={`${base}/external/${encodeURIComponent(project)}`} className="text-sm text-muted hover:text-fg">
-          {project}
-        </Link>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <h2 className="text-base font-semibold">Adopt {project}</h2>
-        {info && <Badge tone={info.tone}>{info.label}</Badge>}
-      </div>
+    <section className="space-y-5">
+      <DetailHeader
+        back={{ to: projectPage, label: project }}
+        title={`Adopt ${project}`}
+        badges={info && <Badge tone={info.tone}>{info.label}</Badge>}
+        subtitle={info?.text}
+      />
 
       {preview.isPending && <p className="text-sm text-muted">Reading the project's files on the host…</p>}
       {preview.error && <ErrorBanner>{preview.error.message}</ErrorBanner>}
@@ -96,9 +94,8 @@ export function AdoptPage() {
 
       {p && info && (
         <>
-          <p className="text-sm text-muted">{info.text}</p>
           {(p.unreadable ?? []).length > 0 && (
-            <div className="rounded-md border border-warn bg-warn-bg px-3 py-2 text-sm text-warn">
+            <div className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn">
               <p className="font-medium">Could not read</p>
               <ul className="mt-1 list-disc pl-5 font-mono text-xs break-all">
                 {(p.unreadable ?? []).map((u) => (
@@ -108,7 +105,7 @@ export function AdoptPage() {
             </div>
           )}
           {(p.warnings ?? []).length > 0 && (
-            <ul className="space-y-1 rounded-md border border-line bg-bg px-3 py-2 text-sm">
+            <ul className="space-y-1 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm">
               {(p.warnings ?? []).map((w, i) => (
                 <li key={i}>
                   {w.line > 0 && <span className="font-mono text-xs">line {w.line}: </span>}
@@ -117,41 +114,50 @@ export function AdoptPage() {
               ))}
             </ul>
           )}
-          {compose !== null && (
-            <StackFiles
-              compose={compose}
-              env={env}
-              onCompose={setCompose}
-              onEnv={setEnv}
-              validation={validation}
-              saveIssues={saveIssues}
-            />
-          )}
-          <p className="text-sm text-muted">
-            The stack keeps the name {project}, so compose matches the running containers by project name. Some may be
-            recreated if their settings differ from this file.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {created && !busy ? (
-              <Link
-                to={`${base}/${encodeURIComponent(project)}`}
-                className="inline-flex items-center rounded-md border border-transparent bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg hover:opacity-90"
-              >
-                Open the stack
-              </Link>
-            ) : (
-              <Button variant="primary" disabled={busy || hasErrors || compose === null} onClick={() => void adopt()}>
-                {busy ? "Adopting…" : "Adopt and deploy"}
-              </Button>
-            )}
-            <Link to={`${base}/external/${encodeURIComponent(project)}`} className="text-sm text-muted hover:underline">
-              Cancel
-            </Link>
-          </div>
+          <Card
+            title="Files"
+            actions={
+              <>
+                <ButtonLink to={projectPage} variant="ghost">
+                  Cancel
+                </ButtonLink>
+                {created && !busy ? (
+                  <ButtonLink to={`${base}/${encodeURIComponent(project)}`} variant="primary">
+                    Open the stack
+                  </ButtonLink>
+                ) : (
+                  <Button variant="primary" disabled={busy || hasErrors || compose === null} onClick={() => void adopt()}>
+                    {busy ? "Adopting…" : "Adopt and deploy"}
+                  </Button>
+                )}
+              </>
+            }
+          >
+            <div className="space-y-3">
+              <p className="text-sm text-muted">
+                The stack keeps the name {project}, so compose matches the running containers by project name. Some may
+                be recreated if their settings differ from this file.
+              </p>
+              {compose !== null && (
+                <StackFiles
+                  compose={compose}
+                  env={env}
+                  onCompose={setCompose}
+                  onEnv={setEnv}
+                  validation={validation}
+                  saveIssues={saveIssues}
+                />
+              )}
+            </div>
+          </Card>
         </>
       )}
 
-      {(progress.log || progress.error || progress.done) && <ProgressLog state={progress} doneText="Adopted and deployed." />}
+      {(progress.log || progress.error || progress.done) && (
+        <Card title="Output">
+          <ProgressLog state={progress} doneText="Adopted and deployed." />
+        </Card>
+      )}
     </section>
   );
 }

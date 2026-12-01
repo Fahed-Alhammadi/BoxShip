@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A new look for the web interface. Navigation moves into a sidebar in the brand navy, with a
+  host switcher at the top and each host's areas grouped as Host, Workloads, Resources and
+  Maintenance. Switching hosts keeps you in the same area. On small screens the sidebar opens as
+  a drawer.
+- Lists are denser and easier to scan: sentence-case column headers, page headers with a short
+  summary and the actions on the right, a search field and filter switch under them, and row
+  actions as icons with a "More actions" menu (container rows went from seven buttons to four
+  icons and a menu).
+- The host overview starts with one strip of counts (containers with a running, paused and
+  stopped bar, images, volumes, networks); engine facts and GPUs move to a side column.
+- Detail and form pages share one layout: a back link, the title with its status, the main
+  actions on the right, and the content in titled cards. Long forms (create container, build
+  image, server settings) keep Save and Cancel in a bar that stays in view. Destructive
+  confirmations use a solid red button.
+- Settings pages (server, branding, users and teams, registries, BoxShip updates) are split into
+  titled sections with a one-line description each; the users and registries lists are tables.
+- The containers list shows a port published on both IPv4 and IPv6 once.
+- Off a host's pages the sidebar keeps showing the last host you opened (or the first host you may
+  use), so its areas are always one click away.
+- The sign-in page sits on the brand navy. Settings rows use drawn icons instead of text symbols.
+- The interface uses IBM Plex Sans and IBM Plex Mono, served by BoxShip itself.
+- A theme switch sits next to your name at the bottom of the sidebar.
+
 ## 1.0.1 — 2026-12-01
 
 ### Fixed

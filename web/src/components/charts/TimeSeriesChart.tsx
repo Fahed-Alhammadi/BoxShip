@@ -130,10 +130,10 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
   const tableStart = Math.max(0, times.length - TABLE_ROWS);
 
   return (
-    <figure className="min-w-0 rounded-lg border border-line bg-surface p-3">
+    <figure className="min-w-0 rounded-lg border border-line bg-surface px-4 pt-3.5 pb-3 shadow-xs">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span>
-          <span className="text-xs font-medium text-muted uppercase">{title}</span>
+          <span className="text-sm font-semibold">{title}</span>
           {detail && <span className="ml-2 text-xs text-muted">{detail}</span>}
         </span>
         {series.length > 1 && (

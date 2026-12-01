@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { Container } from "../api/types";
-import { Button, inputClass } from "./ui";
+import { Download, X } from "lucide-react";
+import { Button, IconButton, SearchField, inputClass } from "./ui";
 
 export const MAX_LOG_LINES = 10000;
 const TAILS = [100, 500, 1000, 5000];
@@ -68,19 +69,21 @@ export function LogsViewer({ hostId, container, onClose }: Props) {
       onKeyDown={onKeyDown}
       className="fixed inset-y-0 right-0 z-40 flex w-full max-w-3xl flex-col border-l border-line bg-surface shadow-2xl"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
-        <h2 className="truncate font-semibold">Logs: {container.name}</h2>
-        <Button onClick={onClose} aria-label="Close logs">
-          Close
-        </Button>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+        <h2 className="truncate text-sm font-semibold">
+          Logs: <span className="font-mono">{container.name}</span>
+        </h2>
+        <IconButton label="Close logs" onClick={onClose}>
+          <X aria-hidden="true" />
+        </IconButton>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface-2 px-4 py-2 text-sm">
         <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
+          <input type="checkbox" className="accent-[var(--accent)]" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
           Follow
         </label>
         <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={timestamps} onChange={(e) => setTimestamps(e.target.checked)} />
+          <input type="checkbox" className="accent-[var(--accent)]" checked={timestamps} onChange={(e) => setTimestamps(e.target.checked)} />
           Timestamps
         </label>
         <label className="flex items-center gap-1.5">
@@ -93,16 +96,10 @@ export function LogsViewer({ hostId, container, onClose }: Props) {
             ))}
           </select>
         </label>
-        <input
-          type="search"
-          aria-label="Search logs"
-          placeholder="Search logs…"
-          className={`${inputClass} w-44`}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <SearchField label="Search logs" placeholder="Search logs…" value={search} onChange={setSearch} className="w-52" />
         {search && <span className="text-muted">{matches} matching</span>}
         <Button onClick={download} disabled={buf.lines.length === 0}>
+          <Download aria-hidden="true" />
           Download .log
         </Button>
         <span role="status" className="ml-auto flex items-center gap-2 text-xs text-muted">

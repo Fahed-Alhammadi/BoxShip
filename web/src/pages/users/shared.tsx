@@ -1,9 +1,8 @@
 // Building blocks shared by the users and teams pages.
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Link } from "react-router";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/context";
-import { Button } from "../../components/ui";
+import { Button, Card, inputClass } from "../../components/ui";
 
 /**
  * Pending edits of a list the server owns (members, hosts), kept as
@@ -48,31 +47,6 @@ export function errorMessage(err: unknown, fallback = "Something went wrong."): 
   return fallback;
 }
 
-/** Breadcrumb header: "Settings / Users and teams / <title>". */
-export function PageHeader({ title, parent }: { title: string; parent?: { to: string; label: string } }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Link to="/settings" className="text-sm text-muted hover:text-fg">
-        Settings
-      </Link>
-      <span aria-hidden="true" className="text-muted">
-        /
-      </span>
-      {parent && (
-        <>
-          <Link to={parent.to} className="text-sm text-muted hover:text-fg">
-            {parent.label}
-          </Link>
-          <span aria-hidden="true" className="text-muted">
-            /
-          </span>
-        </>
-      )}
-      <h1 className="text-lg font-semibold break-all">{title}</h1>
-    </div>
-  );
-}
-
 /** The signed-in user's id when they are an administrator, else null. */
 export function useAdminId(): number | null {
   const { state } = useAuth();
@@ -83,13 +57,32 @@ export function AdminOnlyNote() {
   return <p className="text-sm text-muted">Only administrators can manage users and teams.</p>;
 }
 
-/** A titled card on a detail page. */
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+/** A titled card on a detail page, with an optional one-line description and actions. */
+export function Section({
+  title,
+  description,
+  actions,
+  tone = "default",
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  tone?: "default" | "danger";
+  children: ReactNode;
+}) {
   return (
-    <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      {children}
-    </section>
+    <Card
+      as="h2"
+      title={<span className={tone === "danger" ? "text-bad" : undefined}>{title}</span>}
+      actions={actions}
+      className={tone === "danger" ? "border-bad/30" : ""}
+    >
+      <div className="space-y-3">
+        {description && <p className="-mt-1 text-xs text-muted">{description}</p>}
+        {children}
+      </div>
+    </Card>
   );
 }
 
@@ -144,7 +137,7 @@ export function FormDialog({ title, submitLabel, busy, danger, submitDisabled, o
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <form
         ref={ref}
         role="dialog"
@@ -154,7 +147,7 @@ export function FormDialog({ title, submitLabel, busy, danger, submitDisabled, o
         onSubmit={submit}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-md space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xl"
+        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-surface p-5 shadow-2xl"
       >
         <h2 id={titleId} className="text-base font-semibold">
           {title}
@@ -162,7 +155,7 @@ export function FormDialog({ title, submitLabel, busy, danger, submitDisabled, o
         {children}
         <div className="flex justify-end gap-2 pt-1">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant={danger ? "danger" : "primary"} disabled={busy || submitDisabled}>
+          <Button type="submit" variant={danger ? "destructive" : "primary"} disabled={busy || submitDisabled}>
             {busy ? "Working…" : submitLabel}
           </Button>
         </div>
@@ -206,7 +199,7 @@ export function Field({
           type={type}
           autoComplete={autoComplete}
           spellCheck={false}
-          className={`min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-fg placeholder:text-muted ${mono ? "font-mono" : ""}`}
+          className={`${inputClass} min-w-0 flex-1 ${error ? "border-bad" : ""} ${mono ? "font-mono" : ""}`}
           value={value}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
@@ -257,13 +250,13 @@ export function Switch({
           aria-describedby={hint ? `${id}-hint` : undefined}
           disabled={disabled}
           onClick={() => onChange(!checked)}
-          className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-            checked ? "bg-accent" : "bg-idle-bg"
+          className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+            checked ? "border-transparent bg-accent" : "border-line-strong bg-idle-bg"
           }`}
         >
           <span
             aria-hidden="true"
-            className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+            className={`absolute top-px left-px h-5 w-5 rounded-full bg-white shadow transition-transform ${
               checked ? "translate-x-5" : ""
             }`}
           />

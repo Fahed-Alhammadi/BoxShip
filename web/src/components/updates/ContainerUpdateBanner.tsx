@@ -104,7 +104,7 @@ export function ContainerUpdateBanner({
   if (isProtected) {
     if (!outdated) return null;
     return (
-      <div role="status" className={`${bannerClass} border-line bg-bg`}>
+      <div role="status" className={`${bannerClass} border-line bg-surface-2`}>
         <span>
           A newer BoxShip image is available. BoxShip updates itself from{" "}
           <Link to="/settings/updates" className="font-medium text-accent hover:underline">
@@ -139,7 +139,7 @@ export function ContainerUpdateBanner({
         </div>
       )}
       {rb && (
-        <div role="status" className={`${bannerClass} border-line bg-bg`}>
+        <div role="status" className={`${bannerClass} border-line bg-surface-2`}>
           <span>
             Updated {formatDate(rb.at)}. <KeptUntil expires={rb.expires} />
           </span>
@@ -154,7 +154,7 @@ export function ContainerUpdateBanner({
         </div>
       )}
       {needsForce && (
-        <div role="alert" className={`${bannerClass} border-warn bg-warn-bg text-warn`}>
+        <div role="alert" className={`${bannerClass} border-warn/40 bg-warn-bg text-warn`}>
           <span>{mutation.error?.message} Updating recreates it; the containers that depend on it lose their link until restarted.</span>
           <Button disabled={busy} onClick={() => mutation.mutate({ kind: "update", force: true })}>
             Update anyway

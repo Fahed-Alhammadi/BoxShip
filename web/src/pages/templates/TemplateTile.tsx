@@ -4,13 +4,12 @@ import type { Template } from "../../api/types";
 // loaded (no request to third parties): each template gets a monogram tile
 // in the brand colours instead.
 
-const gradients = [
-  "from-[#09224a] to-[#015ad0]",
-  "from-[#09224a] to-[#0040b4]",
-  "from-[#0e2d59] to-[#0366df]",
-  "from-[#0040b4] to-[#0b8afc]",
-  "from-[#09224a] to-[#0e7490]",
-  "from-[#0e2d59] to-[#4f46e5]",
+// Flat tiles in the brand navy and the accent blue (tokens only).
+const tileTones = [
+  "bg-nav-bg text-nav-fg",
+  "bg-accent text-accent-fg",
+  "bg-nav-bg-2 text-nav-rail",
+  "bg-accent/12 text-accent",
 ];
 
 function hash(s: string): number {
@@ -29,11 +28,11 @@ export function monogram(title: string): string {
 }
 
 export function MonogramTile({ title, size = "md" }: { title: string; size?: "md" | "lg" }) {
-  const dims = size === "lg" ? "h-16 w-16 text-xl rounded-2xl" : "h-11 w-11 text-sm rounded-xl";
+  const dims = size === "lg" ? "size-14 text-lg rounded-xl" : "size-10 text-sm rounded-lg";
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center bg-linear-to-br font-semibold tracking-wide text-white shadow-sm ${dims} ${gradients[hash(title) % gradients.length]}`}
+      className={`inline-flex shrink-0 items-center justify-center font-semibold tracking-wide ${dims} ${tileTones[hash(title) % tileTones.length]}`}
     >
       {monogram(title)}
     </span>
@@ -43,7 +42,7 @@ export function MonogramTile({ title, size = "md" }: { title: string; size?: "md
 /** Container or Stack: a plain label (the status pills' glyphs mean states, not kinds). */
 export function TypeBadge({ template }: { template: Template }) {
   return (
-    <span className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-xs font-medium text-muted">
+    <span className="inline-flex items-center rounded-md border border-line px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap text-muted">
       {template.type === "stack" ? "Stack" : "Container"}
     </span>
   );

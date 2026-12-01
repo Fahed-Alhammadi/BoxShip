@@ -1,4 +1,5 @@
-import { Button, inputClass } from "./ui";
+import { Plus, X } from "lucide-react";
+import { Button, IconButton, inputClass } from "./ui";
 
 export interface KeyValue {
   key: string;
@@ -70,14 +71,24 @@ export function KeyValueEditor({
               value={row.value}
               onChange={(e) => update(i, { value: e.target.value })}
             />
-            <Button aria-label={`Remove ${label} row ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}>
-              ×
-            </Button>
+            <IconButton
+              label={`Remove ${label} row ${i + 1}`}
+              tone="danger"
+              className="size-8 shrink-0"
+              onClick={() => onChange(value.filter((_, j) => j !== i))}
+            >
+              <X aria-hidden="true" />
+            </IconButton>
           </div>
           {errors?.[i] && <p className="text-xs text-bad">{errors[i]}</p>}
         </div>
       ))}
-      <Button onClick={() => onChange([...value, { key: "", value: "" }])}>{addLabel}</Button>
+      <div>
+        <Button onClick={() => onChange([...value, { key: "", value: "" }])}>
+          <Plus aria-hidden="true" />
+          {addLabel}
+        </Button>
+      </div>
     </div>
   );
 }

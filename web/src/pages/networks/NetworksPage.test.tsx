@@ -132,10 +132,10 @@ describe("NetworkDetailPage", () => {
     );
     const user = userEvent.setup();
     // BoxShip's own container: marked, no Disconnect (the server refuses it too)
-    const self = (await screen.findByRole("link", { name: "web" })).closest("li")!;
+    const self = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
     expect(await within(self).findByText("BoxShip")).toBeInTheDocument();
     expect(within(self).queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
-    const row = screen.getByRole("link", { name: "db" }).closest("li")!;
+    const row = screen.getByRole("link", { name: "db" }).closest("tr")!;
     expect(row).toHaveTextContent("10.5.0.3/24");
     await user.click(within(row).getByRole("button", { name: "Disconnect" }));
     await user.click(within(screen.getByRole("dialog", { name: "Disconnect db?" })).getByRole("button", { name: "Disconnect" }));

@@ -9,7 +9,8 @@ import {
   type EngineEvent,
   type EventType,
 } from "../api/events";
-import { Badge, Button, ErrorBanner, inputClass, type Tone } from "../components/ui";
+import { ChevronDown, Eraser, Pause, Play } from "lucide-react";
+import { Badge, Button, ErrorBanner, inputClass, PageHeader, type Tone } from "../components/ui";
 
 /** The page keeps at most this many events (newest first). */
 export const MAX_EVENTS = 1000;
@@ -49,33 +50,38 @@ function EventRow({ hostId, e }: { hostId: string; e: Row }) {
   const name = e.actorName || e.actorId.replace(/^sha256:/, "").slice(0, 12) || "—";
   const attrs = Object.entries(e.attributes ?? {}).sort(([a], [b]) => a.localeCompare(b));
   return (
-    <li className="py-2">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+    <li className="px-4 py-2 hover:bg-surface-2">
+      <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[5.5rem_6.5rem_minmax(0,2fr)_minmax(0,1fr)_auto]">
         <time dateTime={e.time} className="font-mono text-xs text-muted tabular-nums">
           {new Date(e.time).toLocaleTimeString()}
         </time>
-        <Badge tone={typeTone[e.type] ?? "idle"}>{e.type}</Badge>
+        <span>
+          <Badge tone={typeTone[e.type] ?? "idle"}>{e.type}</Badge>
+        </span>
         <span className="font-medium">{e.action}</span>
         {link ? (
-          <Link to={link} className="break-all hover:text-accent hover:underline">
+          <Link to={link} className="col-span-2 min-w-0 break-all text-accent hover:underline sm:col-span-1">
             {name}
           </Link>
         ) : (
-          <span className="break-all">{name}</span>
+          <span className="col-span-2 min-w-0 break-all sm:col-span-1">{name}</span>
         )}
-        {attrs.length > 0 && (
-          <button
-            type="button"
-            className="cursor-pointer text-xs text-muted hover:text-accent"
-            aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
-          >
-            {open ? "Hide details" : "Details"}
-          </button>
-        )}
+        <span className="justify-self-end">
+          {attrs.length > 0 && (
+            <button
+              type="button"
+              className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs text-muted hover:bg-idle-bg hover:text-fg"
+              aria-expanded={open}
+              onClick={() => setOpen((o) => !o)}
+            >
+              {open ? "Hide details" : "Details"}
+              <ChevronDown aria-hidden="true" className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+            </button>
+          )}
+        </span>
       </div>
       {open && (
-        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 pl-2 font-mono text-xs">
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-xs">
           {attrs.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-muted">{k}</dt>
@@ -88,7 +94,7 @@ function EventRow({ hostId, e }: { hostId: string; e: Row }) {
   );
 }
 
-/** Live engine event stream with filters (M2 plan Task 16). */
+/** Live engine event stream with filters. */
 export function EventsPage() {
   const { hostId = "" } = useParams();
   const [types, setTypes] = useState<EventType[]>([...EVENT_TYPES]);
@@ -176,45 +182,62 @@ export function EventsPage() {
     setContainers(list);
   }
 
-  return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-semibold">Events</h2>
-          <span role="status" className="text-xs text-muted">
-            {types.length === 0 ? "No types selected" : status === "live" ? (paused ? "Paused" : "Live") : status === "reconnecting" ? "Reconnecting…" : "Connecting…"}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
-            {paused ? "Resume" : "Pause"}
-          </Button>
-          <Button onClick={() => setEvents([])} disabled={events.length === 0}>
-            Clear
-          </Button>
-        </div>
-      </div>
+  const statusText =
+    types.length === 0
+      ? "No types selected"
+      : status === "live"
+        ? paused
+          ? "Paused"
+          : "Live"
+        : status === "reconnecting"
+          ? "Reconnecting…"
+          : "Connecting…";
+  const statusTone: Tone =
+    types.length === 0 ? "idle" : status === "live" ? (paused ? "warn" : "ok") : status === "reconnecting" ? "warn" : "idle";
 
-      <div className="flex flex-wrap items-end gap-4 rounded-lg border border-line bg-surface p-3">
-        <fieldset className="space-y-1">
-          <legend className="text-xs font-medium">Types</legend>
-          <div className="flex flex-wrap gap-3 text-sm">
+  return (
+    <section className="space-y-4">
+      <PageHeader
+        title="Events"
+        description="What the engine on this host reports, as it happens."
+        actions={
+          <>
+            <Button onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
+              {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+              {paused ? "Resume" : "Pause"}
+            </Button>
+            <Button onClick={() => setEvents([])} disabled={events.length === 0}>
+              <Eraser aria-hidden="true" />
+              Clear
+            </Button>
+          </>
+        }
+      >
+        <span role="status">
+          <Badge tone={statusTone}>{statusText}</Badge>
+        </span>
+      </PageHeader>
+
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-xs">
+        <fieldset className="space-y-1.5">
+          <legend className="text-xs font-medium text-muted">Types</legend>
+          <div className="flex h-8 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             {EVENT_TYPES.map((t) => (
               <label key={t} className="flex items-center gap-1.5">
-                <input type="checkbox" checked={types.includes(t)} onChange={() => toggleType(t)} />
+                <input type="checkbox" className="accent-[var(--accent)]" checked={types.includes(t)} onChange={() => toggleType(t)} />
                 {t}
               </label>
             ))}
           </div>
         </fieldset>
         <form
-          className="space-y-1"
+          className="space-y-1.5"
           onSubmit={(e) => {
             e.preventDefault();
             applyContainers();
           }}
         >
-          <label htmlFor="events-containers" className="block text-xs font-medium">
+          <label htmlFor="events-containers" className="block text-xs font-medium text-muted">
             Containers (names or IDs)
           </label>
           <div className="flex gap-2">
@@ -230,9 +253,10 @@ export function EventsPage() {
           </div>
           {containerError && <p className="text-xs text-bad">{containerError}</p>}
         </form>
-        <label className="flex items-center gap-1.5 text-sm">
+        <label className="flex h-8 items-center gap-1.5 text-sm">
           <input
             type="checkbox"
+            className="accent-[var(--accent)]"
             checked={since !== undefined}
             onChange={(e) => setSince(e.target.checked ? Math.floor(Date.now() / 1000) - 3600 : undefined)}
           />
@@ -242,9 +266,18 @@ export function EventsPage() {
 
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
 
-      <div className="rounded-lg border border-line bg-surface px-3">
+      <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-xs">
+        <div
+          aria-hidden="true"
+          className="hidden border-b border-line bg-surface-2 px-4 py-2 text-xs font-medium text-muted sm:grid sm:grid-cols-[5.5rem_6.5rem_minmax(0,2fr)_minmax(0,1fr)_auto] sm:gap-x-3"
+        >
+          <span>Time</span>
+          <span>Type</span>
+          <span>Action</span>
+          <span>Object</span>
+        </div>
         {events.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted">No events yet. Start, stop or create something on this host.</p>
+          <p className="py-10 text-center text-sm text-muted">No events yet. Start, stop or create something on this host.</p>
         ) : (
           <ol aria-label="Events" className="divide-y divide-line">
             {events.map((e) => (
@@ -254,7 +287,7 @@ export function EventsPage() {
         )}
       </div>
       {events.length > 0 && (
-        <p className="text-xs text-muted">
+        <p className="text-xs text-muted tabular-nums">
           {events.length} event{events.length === 1 ? "" : "s"} shown (newest first, at most {MAX_EVENTS}).
         </p>
       )}

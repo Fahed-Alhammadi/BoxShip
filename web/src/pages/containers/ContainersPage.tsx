@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../../api/client";
@@ -12,11 +12,13 @@ import {
   type RawContainer,
 } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { MenuButton, MenuDivider, MenuLink, RowMenu } from "../../components/RowMenu";
 import { LogsViewer } from "../../components/LogsViewer";
 import { RenameDialog } from "../../components/RenameDialog";
 import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { Play, Plus, RotateCw, ScrollText, Square, SquareTerminal } from "lucide-react";
+import { Badge, ButtonLink, ErrorBanner, IconButton, IconLink, PageHeader, SearchField, table } from "../../components/ui";
 import { SELF_REFUSED, STOPPED_STATES, actionsFor, formatPort, stateTone } from "./containerState";
 
 const REFRESH_MS = 5000;
@@ -96,73 +98,73 @@ export function ContainersPage() {
     mutation.mutate({ id: c.id, action });
   }
 
+  const iconFor = { stop: Square, start: Play, restart: RotateCw, unpause: Play } as const;
+
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold">Containers</h2>
-          {stateFilter && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-idle-bg px-2 py-0.5 text-xs">
-              {stateFilter} only
-              <button
-                type="button"
-                aria-label="Clear state filter"
-                className="cursor-pointer font-bold"
-                onClick={() =>
-                  setParams((p) => {
-                    const n = new URLSearchParams(p);
-                    n.delete("state");
-                    return n;
-                  })
-                }
-              >
-                ×
-              </button>
-            </span>
-          )}
-          <Link
-            to={`${page}/new`}
-            className="rounded-md border border-transparent bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg hover:opacity-90"
-          >
+    <section className="space-y-4">
+      <PageHeader
+        title="Containers"
+        description={
+          list.data
+            ? `${list.data.filter((c) => c.state === "running").length} running of ${list.data.length}`
+            : undefined
+        }
+        actions={
+          <ButtonLink to={`${page}/new`} variant="primary">
+            <Plus aria-hidden="true" />
             Create container
-          </Link>
-        </div>
-        <div className="flex items-center gap-4">
-          <OutdatedFilter count={outdatedCount} />
-          <label className="flex items-center gap-1.5 text-sm">
-            <input
-              type="checkbox"
-              checked={showStopped || stateFilter === "stopped"}
-              disabled={!!stateFilter}
-              onChange={(e) => setShowStopped(e.target.checked)}
-            />
-            Show stopped
-          </label>
+          </ButtonLink>
+        }
+      >
+        {stateFilter && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-idle-bg px-2 py-0.5 text-xs">
+            {stateFilter} only
+            <button
+              type="button"
+              aria-label="Clear state filter"
+              className="cursor-pointer font-bold"
+              onClick={() =>
+                setParams((p) => {
+                  const n = new URLSearchParams(p);
+                  n.delete("state");
+                  return n;
+                })
+              }
+            >
+              ×
+            </button>
+          </span>
+        )}
+      </PageHeader>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField label="Search containers" placeholder="Search name, image, project…" value={search} onChange={setSearch} />
+        <label className="flex items-center gap-1.5 text-sm">
           <input
-            type="search"
-            aria-label="Search containers"
-            placeholder="Search name, image, project…"
-            className={`${inputClass} w-64 max-w-full`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            type="checkbox"
+            className="accent-[var(--accent)]"
+            checked={showStopped || stateFilter === "stopped"}
+            disabled={!!stateFilter}
+            onChange={(e) => setShowStopped(e.target.checked)}
           />
-        </div>
+          Show stopped
+        </label>
+        <OutdatedFilter count={outdatedCount} />
       </div>
 
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {actionError && <ErrorBanner onDismiss={() => setActionError(null)}>{actionError}</ErrorBanner>}
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-        <table className="w-full min-w-[56rem] text-left text-sm">
-          <thead className="border-b border-line text-xs text-muted uppercase">
+      <div className={table.wrap}>
+        <table className={`${table.table} min-w-[60rem]`}>
+          <thead className={table.head}>
             <tr>
-              <th className="px-3 py-2 font-medium">Name</th>
-              <th className="px-3 py-2 font-medium">Image</th>
-              <th className="px-3 py-2 font-medium">State</th>
-              <th className="px-3 py-2 font-medium">Status</th>
-              <th className="px-3 py-2 font-medium">Ports</th>
-              <th className="px-3 py-2 font-medium">Project</th>
-              <th className="px-3 py-2 font-medium">Actions</th>
+              <th className={table.th}>Name</th>
+              <th className={table.th}>State</th>
+              <th className={table.th}>Image</th>
+              <th className={table.th}>Ports</th>
+              <th className={table.th}>Project</th>
+              <th className={`${table.th} text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -170,65 +172,111 @@ export function ContainersPage() {
               const self = isSelfContainer(host, c.id);
               const update = updateIndex.byContainer.get(c.id);
               const detail = `${page}/${encodeURIComponent(c.id)}`;
+              const actions = actionsFor(c.state).filter((a) => !(self && SELF_REFUSED.has(a.action)));
+              const inline = actions.filter((a) => a.action in iconFor);
+              const more = actions.filter((a) => !(a.action in iconFor));
               return (
-                <tr key={c.id} className="border-b border-line last:border-0 hover:bg-bg">
-                  <td className="px-3 py-2 font-medium">
-                    <Link to={detail} className="hover:text-accent hover:underline">
-                      {c.name}
-                    </Link>
-                    {self && (
-                      <span className="ml-2">
-                        <Badge tone="idle">BoxShip</Badge>
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 font-mono text-xs break-all">
-                    {c.imageId ? (
-                      <Link to={`${hostPage}/images/${encodeURIComponent(c.imageId)}`} className="hover:text-accent hover:underline">
-                        {c.image}
+                <tr key={c.id} className={table.row}>
+                  <td className={`${table.td} font-medium`}>
+                    <div className="flex items-center gap-2">
+                      <Link to={detail} className="text-accent hover:underline">
+                        {c.name}
                       </Link>
+                      {self && <Badge tone="idle">BoxShip</Badge>}
+                    </div>
+                  </td>
+                  <td className={table.td}>
+                    <div className="flex flex-col items-start gap-0.5">
+                      <Badge tone={stateTone(c.state)}>{c.state}</Badge>
+                      <span className="text-xs text-muted">{c.status}</span>
+                    </div>
+                  </td>
+                  <td className={`${table.td} max-w-[22rem]`}>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-xs break-all">
+                        {c.imageId ? (
+                          <Link
+                            to={`${hostPage}/images/${encodeURIComponent(c.imageId)}`}
+                            className="hover:text-accent hover:underline"
+                          >
+                            {c.image}
+                          </Link>
+                        ) : (
+                          c.image
+                        )}
+                      </span>
+                      <UpdateBadge hostId={hostId} targets={update ? [update] : undefined} />
+                    </div>
+                  </td>
+                  <td className={table.td}>
+                    {c.ports.length === 0 ? (
+                      <span className="text-muted">—</span>
                     ) : (
-                      c.image
+                      <div className="flex max-w-[16rem] flex-wrap gap-1">
+                        {/* Docker lists a published port once per address family (0.0.0.0 and ::): show it once. */}
+                        {[...new Map(c.ports.map((p) => [formatPort(p), p])).values()].map((p) => (
+                          <span
+                            key={formatPort(p)}
+                            className="rounded border border-line bg-surface-2 px-1.5 font-mono text-[11px] leading-5"
+                          >
+                            {formatPort(p)}
+                          </span>
+                        ))}
+                      </div>
                     )}
-                    <UpdateBadge hostId={hostId} targets={update ? [update] : undefined} />
                   </td>
-                  <td className="px-3 py-2">
-                    <Badge tone={stateTone(c.state)}>{c.state}</Badge>
-                  </td>
-                  <td className="px-3 py-2 text-muted">{c.status}</td>
-                  <td className="px-3 py-2 font-mono text-xs">
-                    {c.ports.length === 0 ? "—" : c.ports.map((p) => <div key={formatPort(p) + p.ip}>{formatPort(p)}</div>)}
-                  </td>
-                  <td className="px-3 py-2">{c.composeProject || "—"}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex gap-1">
-                      {actionsFor(c.state)
-                        .filter((a) => !(self && SELF_REFUSED.has(a.action)))
-                        .map((a) => (
-                        <Button
-                          key={a.action}
-                          variant={a.danger ? "danger" : "default"}
-                          disabled={mutation.isPending}
-                          onClick={() => (a.action === "kill" ? setKillTarget(c) : run(c, a.action))}
-                        >
-                          {a.label}
-                        </Button>
-                      ))}
-                      <Button onClick={() => setLogsFor(c)}>Logs</Button>
-                      {!self && (
-                        <Button
-                          variant="danger"
-                          disabled={mutation.isPending}
-                          onClick={() => setRemoveTarget({ container: c, volumes: false, force: false })}
-                        >
-                          Remove
-                        </Button>
-                      )}
+                  <td className={table.td}>{c.composeProject || <span className="text-muted">—</span>}</td>
+                  <td className={`${table.td} py-1.5`}>
+                    <div className="flex items-center justify-end gap-0.5">
+                      {inline.map((a) => {
+                        const I = iconFor[a.action as keyof typeof iconFor];
+                        return (
+                          <IconButton
+                            key={a.action}
+                            label={a.label}
+                            disabled={mutation.isPending}
+                            onClick={() => run(c, a.action)}
+                          >
+                            <I
+                              aria-hidden="true"
+                              // Filled stop/start glyphs: an outlined square reads as a checkbox.
+                              {...(a.action === "restart" ? {} : { fill: "currentColor", className: "!size-3.5" })}
+                            />
+                          </IconButton>
+                        );
+                      })}
+                      <IconButton label="Logs" onClick={() => setLogsFor(c)}>
+                        <ScrollText aria-hidden="true" />
+                      </IconButton>
+                      <IconLink to={`${detail}?tab=console`} label="Console">
+                        <SquareTerminal aria-hidden="true" />
+                      </IconLink>
                       <RowMenu label={`More actions for ${c.name}`}>
-                        <MenuLink to={`${detail}?tab=console`}>Console</MenuLink>
+                        {more.map((a) => (
+                          <MenuButton
+                            key={a.action}
+                            danger={a.danger}
+                            disabled={mutation.isPending}
+                            onClick={() => (a.action === "kill" ? setKillTarget(c) : run(c, a.action))}
+                          >
+                            {a.label}
+                          </MenuButton>
+                        ))}
                         {!self && <MenuLink to={`${detail}/edit`}>Edit</MenuLink>}
                         <MenuLink to={`${detail}/duplicate`}>Duplicate</MenuLink>
                         <MenuButton onClick={() => setRenameFor(c)}>Rename</MenuButton>
+                        {!self && (
+                          <>
+                            <MenuDivider />
+                            <MenuButton
+                              danger
+                              disabled={mutation.isPending}
+                              onClick={() => setRemoveTarget({ container: c, volumes: false, force: false })}
+                            >
+                              Remove
+                            </MenuButton>
+                          </>
+                        )}
                       </RowMenu>
                     </div>
                   </td>
@@ -237,23 +285,15 @@ export function ContainersPage() {
             })}
             {list.isSuccess && visible.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-muted">
+                <td colSpan={6} className="px-3 py-10 text-center text-muted">
                   {list.data.length === 0 ? (
                     <div className="space-y-3">
                       <p>No containers on this host yet.</p>
                       <div className="flex flex-wrap justify-center gap-2">
-                        <Link
-                          to={`${page}/new`}
-                          className="rounded-md border border-transparent bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg hover:opacity-90"
-                        >
+                        <ButtonLink to={`${page}/new`} variant="primary">
                           Create container
-                        </Link>
-                        <Link
-                          to={`${hostPage}/images?pull=1`}
-                          className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-fg hover:bg-idle-bg"
-                        >
-                          Pull image
-                        </Link>
+                        </ButtonLink>
+                        <ButtonLink to={`${hostPage}/images?pull=1`}>Pull image</ButtonLink>
                       </div>
                     </div>
                   ) : (
@@ -264,7 +304,7 @@ export function ContainersPage() {
             )}
             {list.isPending && (
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-muted">
+                <td colSpan={6} className="px-3 py-10 text-center text-muted">
                   Loading…
                 </td>
               </tr>
@@ -329,45 +369,5 @@ export function ContainersPage() {
         />
       )}
     </section>
-  );
-}
-
-/** Small disclosure menu of links for one row. */
-function RowMenu({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <details className="relative">
-      <summary
-        aria-label={label}
-        className="inline-flex cursor-pointer list-none items-center rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium hover:bg-idle-bg"
-      >
-        ⋯
-      </summary>
-      <div className="absolute right-0 z-10 mt-1 flex min-w-32 flex-col rounded-md border border-line bg-surface py-1 shadow-lg">
-        {children}
-      </div>
-    </details>
-  );
-}
-
-function MenuLink({ to, children }: { to: string; children: ReactNode }) {
-  return (
-    <Link to={to} className="px-3 py-1.5 text-sm hover:bg-idle-bg">
-      {children}
-    </Link>
-  );
-}
-
-function MenuButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      className="cursor-pointer px-3 py-1.5 text-left text-sm hover:bg-idle-bg"
-      onClick={(e) => {
-        e.currentTarget.closest("details")?.removeAttribute("open");
-        onClick();
-      }}
-    >
-      {children}
-    </button>
   );
 }

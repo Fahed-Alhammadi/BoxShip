@@ -20,6 +20,7 @@ import {
 import { Avatar } from "../../components/Avatar";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HostPicker } from "../../components/HostPicker";
+import { SettingsHeader } from "../../components/SettingsList";
 import { Badge, Button, ErrorBanner } from "../../components/ui";
 import {
   AdminOnlyNote,
@@ -27,7 +28,6 @@ import {
   Field,
   FormDialog,
   isStaleList,
-  PageHeader,
   Section,
   STALE_LIST_MESSAGE,
   Switch,
@@ -164,11 +164,7 @@ function HostsSection({ user, hosts, teams, action, refresh }: { user: AdminUser
         </p>
       )}
       <div className="flex justify-end">
-        <Button
-          variant="primary"
-          disabled={!draft.changed || action.busy}
-          onClick={save}
-        >
+        <Button variant="primary" disabled={!draft.changed || action.busy} onClick={save}>
           Save hosts
         </Button>
       </div>
@@ -189,9 +185,9 @@ function TeamsSection({ user, teams, action, refresh }: { user: AdminUser; teams
     void action.run(() => setTeamMember(team, user, on), on ? `Added to ${team.name}.` : `Removed from ${team.name}.`).then(refresh);
   }
   return (
-    <fieldset aria-label={`Teams of ${user.username}`} className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+    <fieldset aria-label={`Teams of ${user.username}`} className="divide-y divide-line overflow-hidden rounded-lg border border-line">
       {teams.map((t) => (
-        <label key={t.id} className="flex cursor-pointer items-center gap-3 px-4 py-3">
+        <label key={t.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
           <input
             type="checkbox"
             className="h-4 w-4"
@@ -237,18 +233,6 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
 
   return (
     <>
-      <div className="flex items-center gap-4">
-        <Avatar name={user.username} size={56} />
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-base font-semibold break-all">{user.username}</span>
-          <span className="flex flex-wrap gap-2">
-            <Badge tone={user.isAdmin ? "ok" : "idle"}>{user.isAdmin ? "Administrator" : "User"}</Badge>
-            <Badge tone={user.twoFactorEnabled ? "ok" : "idle"}>{user.twoFactorEnabled ? "2FA on" : "2FA off"}</Badge>
-            {user.mustChangePassword && <Badge tone="warn">Password change pending</Badge>}
-          </span>
-        </div>
-      </div>
-
       {action.error && <ErrorBanner onDismiss={action.clearError}>{action.error}</ErrorBanner>}
       {action.notice && (
         <p role="status" className="text-sm text-ok">
@@ -256,7 +240,7 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
         </p>
       )}
 
-      <Section title="Account">
+      <Section title="Account" description="Username and role.">
         <RenameForm key={user.username} user={user} action={action} refresh={refresh} />
         <Switch
           label="Administrator"
@@ -267,7 +251,7 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
         />
       </Section>
 
-      <Section title="Sign-in">
+      <Section title="Sign-in" description="Password and two-factor sign-in.">
         {self ? (
           <p className="text-sm text-muted">
             Change your own password and two-factor sign-in from{" "}
@@ -290,34 +274,35 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
         )}
       </Section>
 
-      <Section title="Hosts">
+      <Section title="Hosts" description="Hosts this user may use directly, with full control inside them.">
         <HostsSection user={user} hosts={hosts.data ?? []} teams={teams.data ?? []} action={action} refresh={refresh} />
       </Section>
 
-      <Section title="Teams">
+      <Section title="Teams" description="Members also get the hosts granted to their teams.">
         <TeamsSection user={user} teams={teams.data ?? []} action={action} refresh={refresh} />
       </Section>
 
-      <div className="space-y-1">
-        <Button
-          variant="danger"
-          className="w-full py-2 text-sm"
-          disabled={deleteHint !== null}
-          aria-describedby={deleteHint ? "delete-user-hint" : undefined}
-          onClick={() => {
-            setConfirmText("");
-            setDeleteError(null);
-            setDialog("delete");
-          }}
-        >
-          Delete user
-        </Button>
-        {deleteHint && (
-          <p id="delete-user-hint" className="text-center text-xs text-muted">
-            {deleteHint}
-          </p>
-        )}
-      </div>
+      <Section title="Delete user" tone="danger" description="Removes the account, its sessions and its host access.">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {deleteHint && (
+            <p id="delete-user-hint" className="mr-auto text-xs text-muted">
+              {deleteHint}
+            </p>
+          )}
+          <Button
+            variant="danger"
+            disabled={deleteHint !== null}
+            aria-describedby={deleteHint ? "delete-user-hint" : undefined}
+            onClick={() => {
+              setConfirmText("");
+              setDeleteError(null);
+              setDialog("delete");
+            }}
+          >
+            Delete user
+          </Button>
+        </div>
+      </Section>
 
       {dialog === "password" && (
         <PasswordDialog
@@ -377,8 +362,25 @@ export function UserDetailPage() {
   const user = users.data?.find((u) => String(u.id) === userId);
 
   return (
-    <section className="mx-auto max-w-2xl space-y-4">
-      <PageHeader title={user?.username ?? "User"} parent={PARENT} />
+    <section className="mx-auto max-w-3xl space-y-4">
+      <SettingsHeader
+        parent={PARENT}
+        title={
+          <span className="flex items-center gap-3">
+            {user && <Avatar name={user.username} size={32} />}
+            {user?.username ?? "User"}
+          </span>
+        }
+        badges={
+          user && (
+            <>
+              <Badge tone={user.isAdmin ? "ok" : "idle"}>{user.isAdmin ? "Administrator" : "User"}</Badge>
+              <Badge tone={user.twoFactorEnabled ? "ok" : "idle"}>{user.twoFactorEnabled ? "2FA on" : "2FA off"}</Badge>
+              {user.mustChangePassword && <Badge tone="warn">Password change pending</Badge>}
+            </>
+          )
+        }
+      />
       {selfId === null ? (
         <AdminOnlyNote />
       ) : (

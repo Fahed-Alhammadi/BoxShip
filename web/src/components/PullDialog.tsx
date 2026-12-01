@@ -42,14 +42,14 @@ export function DialogFrame({ title, onClose, children }: { title: string; onClo
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]">
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-line bg-surface p-4 shadow-xl"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl"
       >
         <h2 id={titleId} className="mb-3 text-base font-semibold">
           {title}
@@ -97,7 +97,7 @@ export function PullDialog({ hostId, onClose }: { hostId: string; onClose: () =>
     <DialogFrame title="Pull an image" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         <label className="block space-y-1 text-sm">
-          <span>Image reference</span>
+          <span className="font-medium">Image reference</span>
           <input
             className={`${inputClass} w-full font-mono`}
             placeholder="nginx:latest or ghcr.io/owner/app:1.0"

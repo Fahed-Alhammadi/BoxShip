@@ -1,6 +1,7 @@
 // Two-factor sign-in: set up with a QR code and a first code, recovery
 // codes, regenerate them, turn it off.
 import { useState, type FormEvent, type ReactNode } from "react";
+import { ShieldCheck } from "lucide-react";
 import {
   disableTwoFactor,
   enableTwoFactor,
@@ -11,7 +12,7 @@ import {
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/context";
 import { Badge, Button, ErrorBanner } from "../../components/ui";
-import { BackLink, Card, CodeField, Field } from "./Field";
+import { AccountHeader, BackLink, Card, CodeField, Field } from "./Field";
 import { RecoveryCodesPanel } from "./RecoveryCodesPanel";
 
 type View =
@@ -70,7 +71,7 @@ export function TwoFactorPage() {
   }
 
   const cancel = (
-    <Button className="py-2 text-sm" onClick={() => go({ kind: "idle" })}>
+    <Button className="h-9" onClick={() => go({ kind: "idle" })}>
       Cancel
     </Button>
   );
@@ -96,7 +97,7 @@ export function TwoFactorPage() {
           />
           <div className="flex justify-end gap-2">
             {cancel}
-            <Button type="submit" variant="primary" className="py-2 text-sm" disabled={busy}>
+            <Button type="submit" variant="primary" className="h-9" disabled={busy}>
               Continue
             </Button>
           </div>
@@ -124,7 +125,7 @@ export function TwoFactorPage() {
                 alt="QR code for your authenticator app"
                 width={200}
                 height={200}
-                className="rounded-md bg-white p-2"
+                className="rounded-lg border border-line bg-white p-2 shadow-xs"
               />
               <p className="text-muted">Can't scan it? Enter this key in the app instead:</p>
               <div className="flex flex-wrap items-center gap-2">
@@ -164,7 +165,7 @@ export function TwoFactorPage() {
           </ol>
           <div className="flex justify-end gap-2">
             {cancel}
-            <Button type="submit" variant="primary" className="py-2 text-sm" disabled={busy}>
+            <Button type="submit" variant="primary" className="h-9" disabled={busy}>
               Turn on
             </Button>
           </div>
@@ -208,7 +209,7 @@ export function TwoFactorPage() {
           <CodeField value={code} onChange={setCode} invalid={error?.field === "code"} />
           <div className="flex justify-end gap-2">
             {cancel}
-            <Button type="submit" variant={regenerate ? "primary" : "danger"} className="py-2 text-sm" disabled={busy}>
+            <Button type="submit" variant={regenerate ? "primary" : "danger"} className="h-9" disabled={busy}>
               {regenerate ? "Get new codes" : "Turn off"}
             </Button>
           </div>
@@ -229,10 +230,10 @@ export function TwoFactorPage() {
           </span>
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button className="py-2 text-sm" onClick={() => go({ kind: "regenerate" })}>
+          <Button className="h-9" onClick={() => go({ kind: "regenerate" })}>
             New recovery codes
           </Button>
-          <Button variant="danger" className="py-2 text-sm" onClick={() => go({ kind: "disable" })}>
+          <Button variant="danger" className="h-9" onClick={() => go({ kind: "disable" })}>
             Turn off
           </Button>
         </div>
@@ -249,7 +250,7 @@ export function TwoFactorPage() {
           Protect your account with a second step at sign-in: a 6-digit code from an authenticator app on your phone. You
           also get recovery codes in case you lose the phone.
         </p>
-        <Button variant="primary" className="py-2 text-sm" onClick={() => go({ kind: "password" })}>
+        <Button variant="primary" className="h-9 w-full" onClick={() => go({ kind: "password" })}>
           Set up
         </Button>
       </Card>
@@ -257,9 +258,9 @@ export function TwoFactorPage() {
   }
 
   return (
-    <section className="mx-auto max-w-xl space-y-6">
+    <section className="mx-auto max-w-md space-y-5">
       <BackLink to="/settings/account">Account</BackLink>
-      <h1 className="text-lg font-semibold">Two-factor authentication</h1>
+      <AccountHeader icon={<ShieldCheck />} title="Two-factor authentication" />
       {body}
     </section>
   );

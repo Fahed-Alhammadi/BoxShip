@@ -94,7 +94,7 @@ updates itself and its agents from the browser.
 
 - **Dashboards and metrics**: the home page shows every host with CPU, memory and disk
   meters, network traffic, a one-hour CPU sparkline and its container counts. Each host has a
-  **Metrics** tab with live tiles (refreshed every 2 seconds), history charts and a table of its
+  **Metrics** page with live tiles (refreshed every 2 seconds), history charts and a table of its
   containers; each container has a **History** under its live stats. History is kept in BoxShip's
   own database (one sample a minute for 24 hours by default) ([Metrics](#metrics)).
 - **NVIDIA GPUs**: each host shows whether its engine can run GPU containers and which GPUs
@@ -173,7 +173,7 @@ updates itself and its agents from the browser.
 |---|---|
 | ![Hosts page with CPU, memory and disk meters, network rates, a CPU sparkline, a GPU badge and update counts for each host](screenshots/web/02-hosts.png) | ![Host overview with engine details, counts, disk use, and the resources, GPU and updates cards](screenshots/web/03-host-overview.png) |
 | **Host metrics** | **Container history** |
-| ![Host Metrics tab with live tiles for CPU, memory, network, swap and disk and 24-hour history charts](screenshots/web/43-host-metrics.png) | ![Container Stats tab with 24-hour CPU, memory, network and block I/O history charts](screenshots/web/45-container-history.png) |
+| ![Host Metrics page with live tiles for CPU, memory, network, swap and disk and 24-hour history charts](screenshots/web/43-host-metrics.png) | ![Container Stats tab with 24-hour CPU, memory, network and block I/O history charts](screenshots/web/45-container-history.png) |
 | **GPU card** | **GPU in the container form** |
 | ![Host overview with resource meters, the GPU card listing the NVIDIA runtime and a GeForce RTX 3060, and the updates card](screenshots/web/46-gpu-card.png) | ![Container form at the GPU section with Specific GPUs chosen and capability checkboxes](screenshots/web/47-container-gpu.png) |
 | **Add a host** | **Host settings and agent details** |
@@ -181,7 +181,7 @@ updates itself and its agents from the browser.
 | **A remote host** | **Dark mode: hosts** |
 | ![Overview of a remote host managed through its agent](screenshots/web/33-remote-host-overview.png) | ![Hosts page in dark mode with metrics and update counts](screenshots/web/32-hosts-dark.png) |
 | **Dark mode: host metrics** | **Dark mode: live stats** |
-| ![Host Metrics tab in dark mode](screenshots/web/44-host-metrics-dark.png) | ![Container stats charts in dark mode](screenshots/web/22-container-stats-dark.png) |
+| ![Host Metrics page in dark mode](screenshots/web/44-host-metrics-dark.png) | ![Container stats charts in dark mode](screenshots/web/22-container-stats-dark.png) |
 
 ### Stacks, templates and registries
 
@@ -201,7 +201,7 @@ updates itself and its agents from the browser.
 
 | Image updates of a host | Update banner |
 |---|---|
-| ![Host Updates tab listing images with newer versions, their old and new digests, Update, Ignore this version, Check now and Update all](screenshots/web/50-host-updates.png) | ![Container page with the banner "A newer image is available" and an Update button](screenshots/web/51-container-update.png) |
+| ![Host Updates page listing images with newer versions, their old and new digests, Update, Ignore this version, Check now and Update all](screenshots/web/50-host-updates.png) | ![Container page with the banner "A newer image is available" and an Update button](screenshots/web/51-container-update.png) |
 | **Update job** | **BoxShip updates** |
 | ![Update job dialog with its steps: pin the old image, pull by digest, move the tag, recreate, health check, done](screenshots/web/52-update-job.png) | ![BoxShip updates settings page with the current version, a downloaded new version, Update server and the agents table](screenshots/web/53-boxship-updates.png) |
 | **Server settings: metrics and updates** |  |
@@ -234,7 +234,7 @@ updates itself and its agents from the browser.
 | Stacks | `docker compose` CLI on each host; server-side checks with [compose-go](https://github.com/compose-spec/compose-go) |
 | Storage | SQLite ([modernc.org/sqlite](https://modernc.org/sqlite), no cgo); TOTP secrets, registry passwords and stack `.env` files sealed with AES-256-GCM |
 | Auth | Argon2id (`golang.org/x/crypto`), database-backed sessions, TOTP (RFC 6238) with a QR code from [rsc.io/qr](https://pkg.go.dev/rsc.io/qr) |
-| Web UI | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, xterm.js (console), CodeMirror 6 (stack editor) |
+| Web UI | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, xterm.js (console), CodeMirror 6 (stack editor), Lucide icons, IBM Plex Sans and Mono (bundled, no external font requests) |
 | Image | Alpine, multi-stage build, multi-arch via Buildx |
 | CI | GitHub Actions: tests, image build, smoke test, release to ghcr.io, website to GitHub Pages |
 
@@ -271,24 +271,27 @@ docker compose pull && docker compose up -d
 ## Usage
 
 - **Hosts** (home page) shows each Docker engine and its status; administrators add hosts here
-  ([Adding a remote host](#adding-a-remote-host)). Open one for its **overview**; the tabs under the
-  host name lead to **Metrics**, **Containers**, **Stacks**, **Images**, **Updates**
- , **Networks**, **Volumes**, **Templates**, **Events** and, for administrators, the
-  host's **Settings** (rename, agent details, re-pair, remove, who has access).
+  ([Adding a remote host](#adding-a-remote-host)). The sidebar on the left holds a host switcher
+  (switching keeps you in the same area) and the host's areas: **Overview**, **Metrics** and
+  **Events**; **Containers**, **Stacks** and **Templates**; **Images**, **Networks** and
+  **Volumes**; **Updates** and, for administrators, **Host settings** (rename, agent details,
+  re-pair, remove, who has access). On small screens the sidebar opens from the menu button.
 - **Stacks**: **New stack** opens the editor; click a stack to edit, deploy or remove it, or an
   external project to start, stop, remove or **Adopt** it.
 - **Templates**: search or filter the catalogue, open an app, then **Deploy as container** or
   **Create stack**.
 - **Containers**: search by name, image or project, and use **Show stopped** to include stopped
   containers (the overview's running/paused/stopped counts open the list filtered). **Create
-  container** opens the form; each row's **⋯** menu has Console, Edit, Duplicate and Rename. Click a
+  container** opens the form; each row has start/stop, restart, logs and console icons, and its
+  **⋯** menu has the rest (pause, kill, edit, duplicate, rename, remove). Click a
   name for its page with the tabs Info, Logs, Console, Stats, Processes and Inspect.
-- **Images**: **Pull**, **Build**, **Import** and **Prune** are at the top; each row can be tagged,
-  exported or removed.
+- **Images**: **Pull**, **Build**, **Import** and **Prune** are at the top; each row's icons tag,
+  export or remove the image.
 - **Volumes**: open a volume and choose **Files** to browse it.
-- Your name in the top-right corner opens **Settings**: your **account** (change password,
-  two-factor authentication, sign out, delete account), appearance, **Registries**, **Users and
-  teams**, **Server**, **Branding** and **BoxShip updates** (administrators), and About.
+- **Settings** (in the sidebar; your name and the light/dark switch sit at its bottom): your
+  **account** (change password, two-factor authentication, sign out, delete account), appearance,
+  **Registries**, **Users and teams**, **Server**, **Branding** and **BoxShip updates**
+  (administrators), and About.
 - **Updates**: **Check now**, then **Update** a row, or **Update all**; a container or
   stack with a newer image also shows a banner with **Update** on its own page.
 
@@ -322,9 +325,9 @@ server pins it; from then on the agent proves itself with that key on every conn
 token is no longer needed (you can remove it from `.env`). Keep the agent's `./data` folder: if it
 is lost, re-pair the host. The agent runs hardened like the server (read-only root filesystem, every
 capability dropped, `PUID`/`PGID`), and reports its version, hostname and key fingerprint on the
-host's **Settings** tab, so an unexpected enrolment is easy to see.
+host's **Host settings** page, so an unexpected enrolment is easy to see.
 
-- **Re-pair** (host Settings tab) issues a new join token and revokes the agent's current key: the
+- **Re-pair** (Host settings) issues a new join token and revokes the agent's current key: the
   old agent is disconnected at once. Put the new token in that host's `.env` and restart the agent;
   it then creates a new key. Use it when the agent's data folder was lost, or when an agent you do
   not expect has connected.
@@ -367,7 +370,7 @@ Docker engine, and the engine reads it on the host, not inside BoxShip's contain
 only means the same folder when both paths are equal. To use another folder, set `BOXSHIP_STACKS_DIR` in
 `.env` and mount that path on both sides (`/srv/stacks:/srv/stacks`). On Docker Desktop, share the
 folder with the VM (Settings → Resources → File sharing) or pick a path that is already shared.
-Without the line, or with a different path on each side, the Stacks tab says what is wrong and shows
+Without the line, or with a different path on each side, the Stacks page says what is wrong and shows
 the line to add; everything else keeps working.
 
 **How a deploy works.**
@@ -1035,7 +1038,9 @@ than in a public issue.
 
 BoxShip uses [hashicorp/yamux](https://github.com/hashicorp/yamux) unmodified, which is under the
 [Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/) (a file-level copyleft that
-allows use in MIT-licensed software); its source is available from that repository. Other
-dependencies use permissive licences (MIT, BSD, ISC, Apache-2.0).
+allows use in MIT-licensed software); its source is available from that repository. The web UI
+bundles the IBM Plex Sans and IBM Plex Mono typefaces under the
+[SIL Open Font License 1.1](https://openfontlicense.org). Other dependencies use permissive
+licences (MIT, BSD, ISC, Apache-2.0).
 
 © 2026 Fahed Alhammadi. All rights reserved.

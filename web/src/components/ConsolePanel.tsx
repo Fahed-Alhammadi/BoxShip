@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useState } from "react";
 import { execPath } from "../api/containers";
 import { ListEditor } from "./ListEditor";
 import type { ConsoleState } from "./Terminal";
+import { Plug, Unplug } from "lucide-react";
 import { Button, ErrorBanner, inputClass } from "./ui";
 
 // xterm (~300 KB) is only downloaded when a console opens.
@@ -70,8 +71,8 @@ export function ConsolePanel({ hostId, containerId, running }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">Command</span>
+        <label className="flex flex-col gap-1.5 text-sm">
+          <span className="font-medium">Command</span>
           <select className={inputClass} value={shell} disabled={live} onChange={(e) => setShell(e.target.value)}>
             {SHELLS.map((s) => (
               <option key={s} value={s}>
@@ -81,8 +82,8 @@ export function ConsolePanel({ hostId, containerId, running }: Props) {
             <option value={CUSTOM}>Custom…</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">User (optional)</span>
+        <label className="flex flex-col gap-1.5 text-sm">
+          <span className="font-medium">User (optional)</span>
           <input
             className={`${inputClass} w-40`}
             placeholder="root or 1000:1000"
@@ -99,10 +100,12 @@ export function ConsolePanel({ hostId, containerId, running }: Props) {
               setState(null);
             }}
           >
+            <Unplug aria-hidden="true" />
             Disconnect
           </Button>
         ) : (
           <Button variant="primary" onClick={connect}>
+            <Plug aria-hidden="true" />
             {connected ? "Reconnect" : "Connect"}
           </Button>
         )}
@@ -117,8 +120,8 @@ export function ConsolePanel({ hostId, containerId, running }: Props) {
         )}
       </div>
       {shell === CUSTOM && !live && (
-        <div className="max-w-xl">
-          <p className="mb-1 text-xs text-muted">One argument per field. Nothing is run through a shell.</p>
+        <div className="max-w-xl space-y-1.5">
+          <p className="text-xs text-muted">One argument per field. Nothing is run through a shell.</p>
           <ListEditor label="Command argument" value={custom} onChange={setCustom} addLabel="Add argument" />
         </div>
       )}

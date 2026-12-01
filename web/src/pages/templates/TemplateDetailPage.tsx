@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import {
   createStackFromTemplate,
   envDefaults,
@@ -11,7 +11,7 @@ import {
 } from "../../api/templates";
 import type { Template, TemplateEnvField } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { BackLink, Badge, Button, Card, ErrorBanner, inputClass } from "../../components/ui";
 import { MonogramTile, TypeBadge } from "./TemplateTile";
 
 const STACK_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -80,7 +80,7 @@ function EnvInput({
 /** One fact row; warn rows are settings that give the container power over the host. */
 type Fact = [label: string, value: string, warn?: boolean];
 
-function Facts({ template }: { template: Template }) {
+function factRows(template: Template): Fact[] {
   const rows: Fact[] = [];
   if (template.containerSpec) {
     const s = template.containerSpec;
@@ -107,9 +107,12 @@ function Facts({ template }: { template: Template }) {
     rows.push(["Compose file", r.stackfile]);
   }
   if (template.platform) rows.push(["Platform", template.platform]);
-  if (rows.length === 0) return null;
+  return rows;
+}
+
+function TemplateFacts({ rows }: { rows: Fact[] }) {
   return (
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+    <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-sm">
       {rows.map(([k, v, warn]) => (
         <div key={k} className="contents">
           <dt className={warn ? "font-medium text-warn" : "text-muted"}>
@@ -162,66 +165,75 @@ function TemplateDetail({ hostId, template }: { hostId: string; template: Templa
     create.mutate();
   }
 
+  const facts = factRows(template);
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start gap-4 rounded-lg border border-line bg-surface p-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start gap-4 rounded-lg border border-line bg-surface p-5 shadow-xs">
         <MonogramTile title={template.title} size="lg" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-semibold">{template.title}</h3>
+            <h3 className="text-lg font-semibold tracking-tight">{template.title}</h3>
             <TypeBadge template={template} />
             {template.administratorOnly && <Badge tone="idle">Admins only</Badge>}
           </div>
           {template.categories && template.categories.length > 0 && (
             <p className="text-xs text-muted">{template.categories.join(" · ")}</p>
           )}
-          {template.description && <p className="text-sm whitespace-pre-line">{template.description}</p>}
+          {template.description && <p className="max-w-prose text-sm whitespace-pre-line">{template.description}</p>}
         </div>
       </div>
 
       {template.note && (
-        <div role="note" className="rounded-md border border-line bg-idle-bg px-3 py-2 text-sm whitespace-pre-line">
+        <div role="note" className="rounded-md border border-line bg-surface-2 px-3 py-2 text-sm whitespace-pre-line">
           {template.note}
         </div>
       )}
 
-      <div className="rounded-lg border border-line bg-surface p-4">
-        <Facts template={template} />
-      </div>
+      <div className={`grid items-start gap-5 ${facts.length > 0 ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
+        <Card title={fields.length > 0 ? "Settings" : "Ready to go"} className="min-w-0">
+          <form onSubmit={submitForm} className="space-y-4" noValidate>
+            {fields.length === 0 && <p className="text-sm text-muted">This template has no settings to fill in.</p>}
+            {fields.length > 0 && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {fields.map((f) => (
+                  <EnvInput
+                    key={f.name}
+                    field={f}
+                    value={values[f.name] ?? ""}
+                    onChange={(v) => setValues((old) => ({ ...old, [f.name]: v }))}
+                  />
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              {template.type === "container" ? (
+                <>
+                  <Button type="submit" variant="primary">
+                    Deploy as container
+                  </Button>
+                  <span className="text-xs text-muted">Opens the create form, filled in, to review first.</span>
+                </>
+              ) : (
+                <>
+                  <Button type="submit" variant="primary">
+                    Create stack
+                  </Button>
+                  <span className="text-xs text-muted">
+                    Fetches the compose file once and saves the stack. Nothing runs until you deploy it.
+                  </span>
+                </>
+              )}
+            </div>
+          </form>
+        </Card>
 
-      <form onSubmit={submitForm} className="space-y-3 rounded-lg border border-line bg-surface p-4" noValidate>
-        <h3 className="text-sm font-semibold">{fields.length > 0 ? "Settings" : "Ready to go"}</h3>
-        {fields.length === 0 && <p className="text-sm text-muted">This template has no settings to fill in.</p>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {fields.map((f) => (
-            <EnvInput
-              key={f.name}
-              field={f}
-              value={values[f.name] ?? ""}
-              onChange={(v) => setValues((old) => ({ ...old, [f.name]: v }))}
-            />
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          {template.type === "container" ? (
-            <>
-              <Button type="submit" variant="primary">
-                Deploy as container
-              </Button>
-              <span className="text-xs text-muted">Opens the create form, filled in, to review first.</span>
-            </>
-          ) : (
-            <>
-              <Button type="submit" variant="primary">
-                Create stack
-              </Button>
-              <span className="text-xs text-muted">
-                Fetches the compose file once and saves the stack. Nothing runs until you deploy it.
-              </span>
-            </>
-          )}
-        </div>
-      </form>
+        {facts.length > 0 && (
+          <Card title="Details" className="min-w-0">
+            <TemplateFacts rows={facts} />
+          </Card>
+        )}
+      </div>
 
       {naming && (
         <ConfirmDialog
@@ -271,15 +283,10 @@ export function TemplateDetailPage() {
   const base = `/hosts/${encodeURIComponent(hostId)}/templates`;
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to={base} className="text-sm text-muted hover:text-fg">
-          App templates
-        </Link>
-        <span aria-hidden="true" className="text-muted">
-          /
-        </span>
-        <h2 className="text-base font-semibold">App template</h2>
+    <section className="mx-auto max-w-5xl space-y-4">
+      <div className="space-y-1">
+        <BackLink to={base}>App templates</BackLink>
+        <h2 className="sr-only">App template</h2>
       </div>
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {list.isPending && <p className="text-sm text-muted">Loading…</p>}
