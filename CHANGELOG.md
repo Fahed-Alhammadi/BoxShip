@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-12-01
 
 The first public release of BoxShip: a self-hosted Docker manager with a web UI, shipped as one
 container image for `linux/amd64` and `linux/arm64`. The same image runs as an agent on other hosts.
