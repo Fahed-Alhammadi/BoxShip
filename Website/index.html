@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BoxShip: self-hosted Docker manager for all your hosts</title>
+  <meta name="description" content="BoxShip is a free, self-hosted web app for managing Docker containers and Compose stacks on all your hosts from your browser, with metrics, image update checks and one-click updates with rollback. One container, two short config files.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#09224a">
+  <link rel="canonical" href="https://fahed-alhammadi.github.io/BoxShip/">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="img/favicon-16.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BoxShip">
+  <meta property="og:title" content="BoxShip: self-hosted Docker manager for all your hosts">
+  <meta property="og:description" content="Containers, Compose stacks, metrics and one-click image updates with rollback, on every Docker host, from one browser tab. Free and open source.">
+  <meta property="og:url" content="https://fahed-alhammadi.github.io/BoxShip/">
+  <meta property="og:image" content="https://fahed-alhammadi.github.io/BoxShip/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The BoxShip logo next to its container list">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="BoxShip home">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="img/boxship-logo-white.png">
+          <img src="img/boxship-logo.png" width="720" height="193" alt="BoxShip">
+        </picture>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#stacks">Stacks</a>
+        <a href="#updates">Updates</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/Fahed-Alhammadi/BoxShip">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <p class="eyebrow">BoxShip 1.0 · free and open source</p>
+          <h1>Run Docker on all your hosts from one browser tab.</h1>
+          <p class="lede">BoxShip is a small, self-hosted web app for your servers. See every container, run Compose stacks, watch CPU and memory, and update images with one click and an automatic rollback, on every host, without SSH.</p>
+          <div class="actions">
+            <a class="btn primary" href="#install">Install it</a>
+            <a class="btn" href="https://github.com/Fahed-Alhammadi/BoxShip">View source on GitHub</a>
+          </div>
+        </div>
+        <div class="window">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+          <img src="screenshots/web/04-containers.png" width="1440" height="900"
+               alt="BoxShip container list showing running containers with ports, Compose project, update badges and Stop, Restart, Logs and Remove actions">
+        </div>
+      </div>
+    </section>
+
+    <section class="install" id="install">
+      <div class="wrap">
+        <h2>Two short files, one command</h2>
+        <p>Download the compose file and the example settings, set your admin password (12 or more characters) in <code>.env</code>, and start it. The lines you may want to change are marked. The stacks folder is mounted at the same path inside and outside the container, so a stack's relative folders point to the same place for Docker. The read-only <code>/proc</code> line is optional and adds the host's network traffic to the dashboards.</p>
+<pre class="download"><code>mkdir boxship &amp;&amp; cd boxship
+curl -fsSLO https://raw.githubusercontent.com/Fahed-Alhammadi/BoxShip/main/docker-compose.yaml
+curl -fsSL https://raw.githubusercontent.com/Fahed-Alhammadi/BoxShip/main/.env.example -o .env</code></pre>
+        <div class="files">
+          <div class="file">
+            <div class="file-name">docker-compose.yaml</div>
+<pre><code>services:
+  boxship:
+    image: ghcr.io/fahed-alhammadi/boxship:latest
+    container_name: boxship
+    restart: unless-stopped
+    ports:
+<span class="edit">      - "8080:8080"</span>
+    env_file: .env
+    volumes:
+      - ./data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+<span class="edit">      - /opt/boxship/stacks:/opt/boxship/stacks</span>
+<span class="edit">      - /proc:/host/proc:ro</span>
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]</code></pre>
+          </div>
+          <div class="file">
+            <div class="file-name">.env</div>
+<pre><code>PUID=1000
+PGID=1000
+BOXSHIP_ADMIN_USERNAME=admin
+<span class="edit">BOXSHIP_ADMIN_PASSWORD=your-own-long-password</span>
+
+<span class="c"># Optional, one line each:
+# BOXSHIP_TRUSTED_PROXIES=172.18.0.1</span></code></pre>
+          </div>
+        </div>
+        <div class="run"><code>docker compose up -d</code><span>then open http://your-server:8080 and sign in.</span></div>
+        <p class="note">To update later, use Settings → BoxShip updates, or run <code>docker compose pull &amp;&amp; docker compose up -d</code>. Full instructions, remote hosts and reverse proxy setup are in the <a href="https://github.com/Fahed-Alhammadi/BoxShip#install">README</a>. The image is published on ghcr.io with the first release; until then, <code>docker compose up</code> will not find it.</p>
+      </div>
+    </section>
+
+    <section class="block" id="features">
+      <div class="wrap">
+        <h2>What it does</h2>
+        <p class="intro">One small container that keeps its data in one folder. No editions, no node limits, no telemetry: everything below is in the free, MIT-licensed 1.0.</p>
+        <ul class="features">
+          <li><h3>Every container at a glance</h3><p>Name, image, state, uptime, ports and compose project, with search and a switch to show stopped ones.</p></li>
+          <li><h3>Start, stop, restart</h3><p>Plus pause, kill and remove, with a confirmation before anything destructive.</p></li>
+          <li><h3>Live logs</h3><p>Follow a container's output as it happens, search it, or download it as a text file.</p></li>
+          <li><h3>Secure sign-in</h3><p>Argon2id passwords, server-side sessions, CSRF protection and a rate limit on failed sign-ins.</p></li>
+          <li><h3>Runs as your user</h3><p>The app drops root at startup and runs as the PUID and PGID you choose, with every capability dropped.</p></li>
+          <li><h3>Light and dark</h3><p>Follows your system theme, or pick one in Settings.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="block" id="next" style="padding-top:0">
+      <div class="wrap">
+        <h2>Everything on a Docker host</h2>
+        <p class="intro">Containers, images, networks, volumes and events, from the browser.</p>
+        <ul class="features">
+          <li><h3>Host overview</h3><p>Engine version, CPU and memory, container, image, volume and network counts, and disk use per kind.</p></li>
+          <li><h3>Create, edit and duplicate</h3><p>A form for image, command, ports, volumes, environment, labels, network, restart policy, resources and security. Edits recreate the container safely, keeping its data and the settings the form doesn't show.</p></li>
+          <li><h3>Console, stats and processes</h3><p>A shell in any running container from the browser, live CPU, memory, network and disk charts, and the process list.</p></li>
+          <li><h3>Images</h3><p>Pull and build with live progress, tag, remove, prune, export and import, with history and full details.</p></li>
+          <li><h3>Networks and volumes</h3><p>Create, connect, disconnect and remove networks. Create, prune and remove volumes, and browse a volume's files read-only.</p></li>
+          <li><h3>Events and server settings</h3><p>The engine's event stream, live. Session length, sign-in limits, upload size and log level are set in the app and apply without a restart.</p></li>
+        </ul>
+        <div class="gallery">
+          <figure>
+            <img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Host overview with engine details, counts, disk use, and the resources, GPU and updates cards">
+            <figcaption>Host overview</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/09-container-create.png" width="1440" height="900" loading="lazy" alt="Create container form with image, name, ports, volumes and environment">
+            <figcaption>Create, edit and duplicate containers</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/07-console.png" width="1440" height="900" loading="lazy" alt="Shell session in a running container in the browser">
+            <figcaption>Console in the browser</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/22-container-stats-dark.png" width="1440" height="900" loading="lazy" alt="Live CPU, memory, network and disk I/O charts for a container, in dark mode">
+            <figcaption>Live stats</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/10-images.png" width="1440" height="900" loading="lazy" alt="Image list with in-use and dangling badges and pull, build, import and prune actions">
+            <figcaption>Images</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/12-image-build.png" width="1440" height="900" loading="lazy" alt="Image build from a Dockerfile with the build output and the finished result">
+            <figcaption>Build with live output</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/14-network-detail.png" width="1440" height="900" loading="lazy" alt="Network details with address pool, connected containers and a connect form">
+            <figcaption>Networks</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/16-volume-detail.png" width="1440" height="900" loading="lazy" alt="Volume details with driver, mount point, the container using it and labels">
+            <figcaption>Volumes</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/17-events.png" width="1440" height="900" loading="lazy" alt="Live engine event stream with type and container filters">
+            <figcaption>Events</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/19-settings-server.png" width="1440" height="900" loading="lazy" alt="Server settings for sign-in, limits, hosts and stacks">
+            <figcaption>Server settings</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="multi-host" style="padding-top:0">
+      <div class="wrap">
+        <h2>Several hosts, several people</h2>
+        <p class="intro">Remote hosts through a small agent, and users with their own access.</p>
+        <ul class="features">
+          <li><h3>Remote hosts through an agent</h3><p>Add a host, copy the short compose file it shows, and start it there. The agent connects out to your BoxShip server, so the host needs no open ports. Every container, image, network, volume, console and log feature works the same on it.</p></li>
+          <li><h3>Paired with a one-time token</h3><p>The join token works once and expires. The agent then proves itself with its own key on every connection. Re-pair or remove a host at any time.</p></li>
+          <li><h3>Users and teams</h3><p>Add people, group them into teams, and give each person or team access to chosen hosts. Administrators see every host.</p></li>
+          <li><h3>Two-factor sign-in</h3><p>Anyone can turn on codes from an authenticator app, with ten single-use recovery codes for a lost phone.</p></li>
+          <li><h3>Your account, your call</h3><p>Change your password or delete your own account from Settings. BoxShip always keeps at least one administrator.</p></li>
+          <li><h3>Locked out? Not for long</h3><p>A small command inside the container resets a password or two-factor sign-in when nobody can sign in any more.</p></li>
+        </ul>
+        <div class="gallery">
+          <figure>
+            <img src="screenshots/web/02-hosts.png" width="1440" height="900" loading="lazy" alt="Hosts page with the server's own host and a remote host online through its agent, each with metrics and update counts, and a host waiting for its agent">
+            <figcaption>Hosts, local and remote</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/23-add-host.png" width="1440" height="900" loading="lazy" alt="Add host dialog with the agent's compose file and .env, ready to copy">
+            <figcaption>Add a host with a short compose file</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/24-host-settings.png" width="1440" height="900" loading="lazy" alt="Host settings with the agent's version, hostname, key fingerprint and address, and re-pair and access sections">
+            <figcaption>Host settings and agent details</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/25-users.png" width="1440" height="900" loading="lazy" alt="Users list with roles, two-factor status and host access">
+            <figcaption>Users and teams</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/26-user-detail.png" width="1440" height="900" loading="lazy" alt="User page with role, password reset and a host picker">
+            <figcaption>Per-host access</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/29-two-factor-setup.png" width="1440" height="900" loading="lazy" alt="Two-factor setup with a QR code, the setup key and a code field">
+            <figcaption>Two-factor sign-in</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="stacks" style="padding-top:0">
+      <div class="wrap">
+        <h2>Stacks, templates and registries</h2>
+        <p class="intro">Compose stacks edited in the browser and deployed by each host, ready-made apps and saved logins.</p>
+        <ul class="features">
+          <li><h3>Compose stacks in the browser</h3><p>Write a stack's compose.yaml and .env with line numbers and checks as you type, then deploy, pull and redeploy, stop, start or remove it with the output live. Each host runs its own stacks, remote hosts included.</p></li>
+          <li><h3>Safe by design</h3><p>Stacks are stored in BoxShip's database and compose reads them from there, runs without root and gets only the logins it needs. Warnings point out privileged containers, host folders and the Docker socket.</p></li>
+          <li><h3>Adopt what you already run</h3><p>Compose projects started by hand show up as external stacks. Start, stop or remove them, or adopt one: BoxShip reads its files, keeps your data where it is and takes it over under the same name.</p></li>
+          <li><h3>App templates</h3><p>A catalogue of ready-made apps with safe defaults, plus your own list in the v2/v3 app-template JSON format. Container templates fill in the create form; stack templates are saved for you to review first.</p></li>
+          <li><h3>Registry logins</h3><p>Docker Hub, ghcr.io and private registries, stored encrypted on your server. A login only goes to the host doing the pull, build or deploy, and users only see the ones you share.</p></li>
+          <li><h3>Removing keeps your data</h3><p>Removing a stack stops it and deletes its compose files, and lists the data folders it left in place instead of deleting them.</p></li>
+        </ul>
+        <div class="gallery">
+          <figure>
+            <img src="screenshots/web/34-stacks.png" width="1440" height="900" loading="lazy" alt="Stacks of a host with status and last deploy, and external Compose projects with their folders">
+            <figcaption>Stacks, managed and external</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/35-stack-editor.png" width="1440" height="900" loading="lazy" alt="Stack editor with compose.yaml and warnings at their lines">
+            <figcaption>Editor with checks as you type</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/36-stack-deploy.png" width="1440" height="900" loading="lazy" alt="Pull and redeploy of a stack with the compose output">
+            <figcaption>Deploy with live output</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/37-adopt-preview.png" width="1440" height="900" loading="lazy" alt="Adopt preview of an external project with its compose file read from the host">
+            <figcaption>Adopt an existing project</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/38-templates.png" width="1440" height="900" loading="lazy" alt="App template catalogue with container and stack templates">
+            <figcaption>App templates</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/39-template-detail.png" width="1440" height="900" loading="lazy" alt="Stack template with its settings and Create stack">
+            <figcaption>Stack templates, reviewed before deploying</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/40-registries.png" width="1440" height="900" loading="lazy" alt="Saved registry logins for Docker Hub, GitHub Container Registry and a private registry">
+            <figcaption>Registry logins</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/41-registry-detail.png" width="1440" height="900" loading="lazy" alt="Registry page with a successful sign-in test from a host">
+            <figcaption>Test a login from any host</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/42-stack-editor-dark.png" width="1440" height="900" loading="lazy" alt="Stack editor in dark mode">
+            <figcaption>Dark mode</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="dashboards" style="padding-top:0">
+      <div class="wrap">
+        <h2>Dashboards, GPUs and your own brand</h2>
+        <p class="intro">See how every host and container is doing, run GPU containers, and put your own name on it.</p>
+        <ul class="features">
+          <li><h3>Every host at a glance</h3><p>The home page shows CPU, memory and disk meters, network traffic, a one-hour CPU line and container counts for each host.</p></li>
+          <li><h3>Live and history</h3><p>Each host has a Metrics tab with live tiles and charts for the last hours; each container keeps its own history, even across edits and updates.</p></li>
+          <li><h3>Stays on your server</h3><p>Samples are kept in BoxShip's own database for as long as you choose (24 hours by default). Nothing is sent anywhere.</p></li>
+          <li><h3>NVIDIA GPUs</h3><p>See which hosts can run GPU containers and which GPUs they have, and give a container all GPUs, a number of them or specific ones from the form.</p></li>
+          <li><h3>Your name and logo</h3><p>Set the app name, logo, tab icon, sign-in banner and accent colour. PNG or JPEG, re-encoded by the server; SVG is refused for safety.</p></li>
+          <li><h3>One small image</h3><p>One Go binary with the UI built in, for <code>linux/amd64</code> and <code>linux/arm64</code>. The same image runs the server and every agent.</p></li>
+        </ul>
+        <div class="gallery">
+          <figure>
+            <img src="screenshots/web/43-host-metrics.png" width="1440" height="900" loading="lazy" alt="Host Metrics tab with live tiles for CPU, memory, network, swap and disk and 24-hour history charts">
+            <figcaption>Host metrics, live and history</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/45-container-history.png" width="1440" height="900" loading="lazy" alt="Container Stats tab with 24-hour CPU, memory, network and block I/O history charts">
+            <figcaption>Container history</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/44-host-metrics-dark.png" width="1440" height="900" loading="lazy" alt="Host Metrics tab in dark mode">
+            <figcaption>Dark mode</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/46-gpu-card.png" width="1440" height="900" loading="lazy" alt="Host overview with resource meters and the GPU card listing the NVIDIA runtime and a GeForce RTX 3060">
+            <figcaption>GPUs a host can use</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/47-container-gpu.png" width="1440" height="900" loading="lazy" alt="Container form at the GPU section with Specific GPUs chosen and capability checkboxes">
+            <figcaption>GPUs in the container form</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/48-branding.png" width="1440" height="900" loading="lazy" alt="Branding settings with an app name, accent colour, sign-in banner, a custom logo and a light and dark preview">
+            <figcaption>Branding settings</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/49-sign-in-branded.png" width="1440" height="900" loading="lazy" alt="Sign-in page with a custom name, logo, accent colour and banner">
+            <figcaption>A branded sign-in page</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="updates" style="padding-top:0">
+      <div class="wrap">
+        <h2>Updates with a safety net</h2>
+        <p class="intro">Know when a newer image is out, update with one click, and get the old container back if the new one fails. Nothing is ever updated without a click.</p>
+        <ul class="features">
+          <li><h3>Update checks on every host</h3><p>Every 6 hours or on demand, each running container's image is compared with its registry. Badges and an "only outdated" filter show what is behind.</p></li>
+          <li><h3>Free for your Docker Hub limit</h3><p>Docker Hub is asked with requests that do not count as pulls; other registries are asked by each host's own engine with its own settings.</p></li>
+          <li><h3>One click, automatic rollback</h3><p>BoxShip installs exactly the image you saw, recreates the container with the same settings and waits until it is healthy. If it is not, the same old container comes back.</p></li>
+          <li><h3>Roll back later</h3><p>The previous image is kept for 7 days. Stacks update only the services that changed, and Update all goes one by one, stopping at the first failure.</p></li>
+          <li><h3>BoxShip updates itself</h3><p>Update the server and then each agent from Settings. The database is backed up first, and a locked-down updater restores the current version if the new one does not start.</p></li>
+          <li><h3>Your data stays put</h3><p>Volumes and folders are never touched by an update or a rollback. The command line keeps working as before.</p></li>
+        </ul>
+        <div class="gallery">
+          <figure>
+            <img src="screenshots/web/50-host-updates.png" width="1440" height="900" loading="lazy" alt="Host Updates tab listing images with newer versions, their old and new digests, Update, Ignore this version, Check now and Update all">
+            <figcaption>Image updates of a host</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/51-container-update.png" width="1440" height="900" loading="lazy" alt="Container page with the banner A newer image is available and an Update button">
+            <figcaption>Update from the container page</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/52-update-job.png" width="1440" height="900" loading="lazy" alt="Update job dialog with its steps: pin the old image, pull by digest, move the tag, recreate, health check, done">
+            <figcaption>Every step, live</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/53-boxship-updates.png" width="1440" height="900" loading="lazy" alt="BoxShip updates settings with the current version, a downloaded new version, Update server and the agents table">
+            <figcaption>BoxShip updates itself</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/54-settings-server-updates.png" width="1440" height="900" loading="lazy" alt="Server settings with the Image updates and BoxShip updates cards">
+            <figcaption>Update settings</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" style="padding-top:0">
+      <div class="wrap">
+        <h2>Screenshots</h2>
+        <p class="intro">A few more screens, with made-up homelab data.</p>
+        <div class="gallery">
+          <figure>
+            <img src="screenshots/web/06-live-logs.png" width="1440" height="900" loading="lazy" alt="Live log viewer following a container's output with search and download">
+            <figcaption>Live logs with search and download</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/21-containers-dark.png" width="1440" height="900" loading="lazy" alt="Container list in dark mode">
+            <figcaption>Dark mode</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/28-account.png" width="1440" height="900" loading="lazy" alt="Account page with change password, two-factor authentication, sign out and delete account">
+            <figcaption>Account and security</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/30-sign-in-code.png" width="1440" height="900" loading="lazy" alt="Second sign-in step asking for the code from an authenticator app">
+            <figcaption>Sign-in with a code</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/33-remote-host-overview.png" width="1440" height="900" loading="lazy" alt="Overview of a remote host managed through its agent, with engine details and disk use">
+            <figcaption>A remote host, same pages as the local one</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/20-about.png" width="1440" height="900" loading="lazy" alt="About BoxShip page with version and links">
+            <figcaption>Settings and About</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="limits" style="padding-top:0">
+      <div class="wrap">
+        <h2>Good to know</h2>
+        <p class="intro">What BoxShip 1.0 deliberately does not do, or does not do yet.</p>
+        <ul class="limits">
+          <li>Standalone Docker engines only: no Kubernetes or Swarm.</li>
+          <li>No automatic or scheduled updates and no notifications: every update is a click.</li>
+          <li>No image signature checks; GPU memory and utilisation are not shown.</li>
+          <li>A rollback restores the previous image, never data a new version already changed.</li>
+          <li>Serve it at the root of a (sub)domain; sub-path proxying is not supported.</li>
+          <li>On Docker Desktop, host metrics are those of Docker's VM.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="block" style="padding-top:0">
+      <div class="wrap">
+        <div class="warning">
+          <h3>Access to the Docker socket is root access</h3>
+          <p>Anyone who can sign in to BoxShip can control the host it manages. Use a strong password, keep the port off untrusted networks, and put it behind HTTPS if you reach it from outside your home or office.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>© 2026 Fahed Alhammadi. Open source under the MIT License.</span>
+      <nav aria-label="Footer">
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/Fahed-Alhammadi/BoxShip/issues">Contact and feedback</a>
+        <a href="https://github.com/Fahed-Alhammadi/BoxShip">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# Private notes and secrets: never committed
+CLAUDE.md
+Keys/
+.env
+
+# Private development docs (design, plans, roadmap, release checklist); docs/architecture.md is public
+/docs/plans/
+/docs/design-spec.md
+/docs/roadmap.md
+/docs/release-1.0.md
+
+# Local data and build output
+/data/
+web/node_modules/
+web/dist/
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep
+/boxship
+*.exe
+
+# Tool state and OS files
+/.superpowers/
+.DS_Store
+Thumbs.db
+
+# Agent worktrees (local only)
+/.claude/worktrees/

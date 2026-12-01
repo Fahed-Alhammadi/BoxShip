@@ -1,0 +1,11 @@
+Model: 		 NVIDIA GeForce RTX 3090
+IRQ:   		 139
+GPU UUID: 	 GPU-6c1f8e2a-3b4d-4e5f-9a0b-1c2d3e4f5a6b
+Video BIOS: 	 94.02.42.00.a9
+Bus Type: 	 PCIe
+DMA Size: 	 47 bits
+DMA Mask: 	 0x7fffffffffff
+Bus Location: 	 0000:41:00.0
+Device Minor: 	 1
+GPU Firmware: 	 N/A
+GPU Excluded:	 No

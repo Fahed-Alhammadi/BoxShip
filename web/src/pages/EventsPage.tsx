@@ -1,0 +1,263 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router";
+import {
+  EVENT_TYPES,
+  eventsPath,
+  isErrorFrame,
+  prependCapped,
+  wsUrl,
+  type EngineEvent,
+  type EventType,
+} from "../api/events";
+import { Badge, Button, ErrorBanner, inputClass, type Tone } from "../components/ui";
+
+/** The page keeps at most this many events (newest first). */
+export const MAX_EVENTS = 1000;
+const CONTAINER_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+const GONE_ACTIONS = new Set(["destroy", "delete", "remove", "prune", "untag"]);
+
+interface Row extends EngineEvent {
+  seq: number;
+}
+
+type Status = "connecting" | "live" | "reconnecting";
+
+const typeTone: Record<string, Tone> = { container: "ok", image: "idle", network: "warn", volume: "idle", daemon: "bad" };
+
+/** In-app link to the event's object, unless the event says it is gone. */
+function objectLink(hostId: string, e: EngineEvent): string | null {
+  if (!e.actorId || GONE_ACTIONS.has(e.action)) return null;
+  const base = `/hosts/${encodeURIComponent(hostId)}`;
+  const id = encodeURIComponent(e.actorId);
+  switch (e.type) {
+    case "container":
+      return `${base}/containers/${id}`;
+    case "image":
+      return /^(sha256:)?[a-f0-9]{12,64}$/.test(e.actorId) ? `${base}/images/${id}` : null;
+    case "network":
+      return `${base}/networks/${id}`;
+    case "volume":
+      return `${base}/volumes/${id}`;
+    default:
+      return null;
+  }
+}
+
+function EventRow({ hostId, e }: { hostId: string; e: Row }) {
+  const [open, setOpen] = useState(false);
+  const link = objectLink(hostId, e);
+  const name = e.actorName || e.actorId.replace(/^sha256:/, "").slice(0, 12) || "—";
+  const attrs = Object.entries(e.attributes ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  return (
+    <li className="py-2">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <time dateTime={e.time} className="font-mono text-xs text-muted tabular-nums">
+          {new Date(e.time).toLocaleTimeString()}
+        </time>
+        <Badge tone={typeTone[e.type] ?? "idle"}>{e.type}</Badge>
+        <span className="font-medium">{e.action}</span>
+        {link ? (
+          <Link to={link} className="break-all hover:text-accent hover:underline">
+            {name}
+          </Link>
+        ) : (
+          <span className="break-all">{name}</span>
+        )}
+        {attrs.length > 0 && (
+          <button
+            type="button"
+            className="cursor-pointer text-xs text-muted hover:text-accent"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? "Hide details" : "Details"}
+          </button>
+        )}
+      </div>
+      {open && (
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 pl-2 font-mono text-xs">
+          {attrs.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted">{k}</dt>
+              <dd className="min-w-0 break-all">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </li>
+  );
+}
+
+/** Live engine event stream with filters (M2 plan Task 16). */
+export function EventsPage() {
+  const { hostId = "" } = useParams();
+  const [types, setTypes] = useState<EventType[]>([...EVENT_TYPES]);
+  const [containerText, setContainerText] = useState("");
+  const [containers, setContainers] = useState<string[]>([]);
+  const [containerError, setContainerError] = useState<string | null>(null);
+  const [since, setSince] = useState<number | undefined>(undefined);
+  const [paused, setPaused] = useState(false);
+  const [events, setEvents] = useState<Row[]>([]);
+  const [status, setStatus] = useState<Status>("connecting");
+  const [error, setError] = useState<string | null>(null);
+  const pausedRef = useRef(false);
+  const seq = useRef(0);
+
+  const path = eventsPath(hostId, { types, containers, since });
+  // Reconnects do not replay history again.
+  const livePath = eventsPath(hostId, { types, containers });
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  useEffect(() => {
+    if (types.length === 0) return;
+    let ws: WebSocket | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let stopped = false;
+    const connect = (url: string) => {
+      ws = new WebSocket(wsUrl(url));
+      ws.onopen = () => {
+        attempt = 0;
+        setStatus("live");
+        setError(null);
+      };
+      ws.onmessage = (m: MessageEvent) => {
+        let data: unknown;
+        try {
+          data = JSON.parse(String(m.data));
+        } catch {
+          return;
+        }
+        if (isErrorFrame(data)) {
+          setError(data.message);
+          return;
+        }
+        if (pausedRef.current) return;
+        const row = { ...(data as EngineEvent), seq: ++seq.current };
+        setEvents((prev) => prependCapped(prev, [row], MAX_EVENTS));
+      };
+      ws.onclose = () => {
+        if (stopped) return;
+        setStatus("reconnecting");
+        const delay = Math.min(30_000, 1000 * 2 ** attempt++);
+        timer = setTimeout(() => connect(livePath), delay);
+      };
+    };
+    connect(path);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      ws?.close();
+    };
+  }, [path, livePath, types.length]);
+
+  function toggleType(t: EventType) {
+    setTypes((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : EVENT_TYPES.filter((x) => x === t || prev.includes(x))));
+  }
+
+  function applyContainers() {
+    const list = containerText
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const bad = list.find((c) => !CONTAINER_RE.test(c));
+    if (bad) {
+      setContainerError(`"${bad}" is not a container name or ID.`);
+      return;
+    }
+    if (list.length > 20) {
+      setContainerError("At most 20 containers.");
+      return;
+    }
+    setContainerError(null);
+    setContainers(list);
+  }
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-base font-semibold">Events</h2>
+          <span role="status" className="text-xs text-muted">
+            {types.length === 0 ? "No types selected" : status === "live" ? (paused ? "Paused" : "Live") : status === "reconnecting" ? "Reconnecting…" : "Connecting…"}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
+            {paused ? "Resume" : "Pause"}
+          </Button>
+          <Button onClick={() => setEvents([])} disabled={events.length === 0}>
+            Clear
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-4 rounded-lg border border-line bg-surface p-3">
+        <fieldset className="space-y-1">
+          <legend className="text-xs font-medium">Types</legend>
+          <div className="flex flex-wrap gap-3 text-sm">
+            {EVENT_TYPES.map((t) => (
+              <label key={t} className="flex items-center gap-1.5">
+                <input type="checkbox" checked={types.includes(t)} onChange={() => toggleType(t)} />
+                {t}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <form
+          className="space-y-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            applyContainers();
+          }}
+        >
+          <label htmlFor="events-containers" className="block text-xs font-medium">
+            Containers (names or IDs)
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="events-containers"
+              className={`${inputClass} w-56 max-w-full`}
+              placeholder="web, db"
+              value={containerText}
+              aria-invalid={!!containerError}
+              onChange={(e) => setContainerText(e.target.value)}
+            />
+            <Button type="submit">Apply</Button>
+          </div>
+          {containerError && <p className="text-xs text-bad">{containerError}</p>}
+        </form>
+        <label className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={since !== undefined}
+            onChange={(e) => setSince(e.target.checked ? Math.floor(Date.now() / 1000) - 3600 : undefined)}
+          />
+          Include the last hour
+        </label>
+      </div>
+
+      {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
+
+      <div className="rounded-lg border border-line bg-surface px-3">
+        {events.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted">No events yet. Start, stop or create something on this host.</p>
+        ) : (
+          <ol aria-label="Events" className="divide-y divide-line">
+            {events.map((e) => (
+              <EventRow key={e.seq} hostId={hostId} e={e} />
+            ))}
+          </ol>
+        )}
+      </div>
+      {events.length > 0 && (
+        <p className="text-xs text-muted">
+          {events.length} event{events.length === 1 ? "" : "s"} shown (newest first, at most {MAX_EVENTS}).
+        </p>
+      )}
+    </section>
+  );
+}

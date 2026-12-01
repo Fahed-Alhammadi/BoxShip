@@ -1,0 +1,11 @@
+Model: 		 Tesla T4
+IRQ:   		 128
+GPU UUID: 	 GPU-0d3a6b1e-7c2f-4a8b-b9d0-e1f2a3b4c5d6
+Video BIOS: 	 90.04.38.00.03
+Bus Type: 	 PCIe
+DMA Size: 	 47 bits
+DMA Mask: 	 0x7fffffffffff
+Bus Location: 	 0000:0a:00.0
+Device Minor: 	 0
+GPU Firmware: 	 550.120
+GPU Excluded:	 No

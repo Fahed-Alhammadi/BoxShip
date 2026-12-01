@@ -1,0 +1,135 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router";
+import type { Host } from "../../api/types";
+import { AuthContext, type AuthContextValue } from "../../auth/context";
+import { HostSettingsPage } from "./HostSettingsPage";
+import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const nas: Host = {
+  id: "aaaaaaaaaaaa",
+  name: "nas",
+  kind: "agent",
+  status: "online",
+  error: "",
+  engine: { version: "29.0", os: "linux", arch: "amd64" },
+  agent: {
+    version: "0.3.0",
+    hostname: "nas-1",
+    fingerprint: "SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG",
+    firstAddr: "198.51.100.7",
+    remoteAddr: "198.51.100.8",
+    connectedAt: "2026-11-30T10:00:00Z",
+  },
+};
+const local: Host = { id: "local", name: "server", kind: "local", status: "online", error: "", engine: nas.engine };
+
+const access = {
+  users: [{ id: 2, username: "bob" }],
+  teams: [{ id: 1, name: "ops", members: [{ id: 3, username: "amy" }] }],
+};
+
+function auth(isAdmin: boolean): AuthContextValue {
+  return {
+    state: { status: "authenticated", user: { id: 1, username: "u", isAdmin } },
+    login: async () => null,
+    loginSecondStep: async () => {},
+    logout: async () => {},
+    setUser: () => {},
+    refresh: async () => {},
+    endSession: () => {},
+  };
+}
+
+/** Answers a request the test cares about, or undefined for the defaults. */
+type Extra = (url: string, init: RequestInit) => Response | undefined;
+
+function renderAt(hostId: string, extra?: Extra, isAdmin = true) {
+  const fetch = mockFetch((url, init) => {
+    const r = extra?.(url, init);
+    if (r) return r;
+    if (url === "/api/hosts") return jsonResponse(200, [local, nas]);
+    if (url.endsWith("/access")) return jsonResponse(200, access);
+    return jsonResponse(404, { error: "not found" });
+  });
+  renderWithProviders(
+    <AuthContext.Provider value={auth(isAdmin)}>
+      <Routes>
+        <Route path="/" element={<p>hosts list</p>} />
+        <Route path="/hosts/:hostId/settings" element={<HostSettingsPage />} />
+      </Routes>
+    </AuthContext.Provider>,
+    `/hosts/${hostId}/settings`,
+  );
+  return fetch;
+}
+
+describe("HostSettingsPage", () => {
+  it("shows the agent's details and who has access", async () => {
+    renderAt("aaaaaaaaaaaa");
+    expect(await screen.findByText("SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG")).toBeInTheDocument();
+    expect(screen.getByText("nas-1")).toBeInTheDocument();
+    expect(screen.getByText("198.51.100.7")).toBeInTheDocument();
+    expect(screen.getByText("198.51.100.8")).toBeInTheDocument();
+    expect(await screen.findByText("bob")).toBeInTheDocument();
+    expect(screen.getByText(/amy/)).toBeInTheDocument();
+  });
+
+  it("renames the host", async () => {
+    const fetch = renderAt("aaaaaaaaaaaa", (_url, init) =>
+      init.method === "PATCH" ? jsonResponse(200, { ...nas, name: "storage" }) : undefined,
+    );
+    const input = await screen.findByRole("textbox", { name: "Name" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "storage");
+    await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+    const call = fetch.mock.calls.find(([, i]) => i?.method === "PATCH");
+    expect(call?.[0]).toBe("/api/hosts/aaaaaaaaaaaa");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ name: "storage" });
+  });
+
+  it("re-pairs after a confirmation and shows the new snippet", async () => {
+    const token = "bsj_" + "C".repeat(43);
+    const fetch = renderAt("aaaaaaaaaaaa", (url, init) =>
+      url.endsWith("/token") && init.method === "POST"
+        ? jsonResponse(200, { joinToken: token, expiresAt: "2026-12-01T12:00:00Z", image: "ghcr.io/fahed-alhammadi/boxship:latest" })
+        : undefined,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Re-pair" }));
+    const confirm = screen.getByRole("dialog", { name: "Re-pair nas?" });
+    expect(confirm).toHaveTextContent("disconnected until its .env has the new token");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Re-pair" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair nas again" });
+    expect(within(dialog).getByLabelText(".env").textContent).toContain(`BOXSHIP_JOIN_TOKEN=${token}`);
+    expect(fetch.mock.calls.some(([u, i]) => u === "/api/hosts/aaaaaaaaaaaa/token" && i?.method === "POST")).toBe(true);
+  });
+
+  it("removes the host only after its name is typed", async () => {
+    const fetch = renderAt("aaaaaaaaaaaa", (_url, init) => (init.method === "DELETE" ? new Response(null, { status: 204 }) : undefined));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove host" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove nas?" });
+    expect(dialog).toHaveTextContent("stop the agent container");
+    const submit = within(dialog).getByRole("button", { name: "Remove host" });
+    expect(submit).toBeDisabled();
+    await userEvent.type(within(dialog).getByRole("textbox"), "nas");
+    await userEvent.click(submit);
+    expect(await screen.findByText("hosts list")).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([u, i]) => u === "/api/hosts/aaaaaaaaaaaa" && i?.method === "DELETE")).toBe(true);
+  });
+
+  it("offers only rename and access for the local host, with a warning", async () => {
+    renderAt("local");
+    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("server");
+    expect(screen.queryByRole("button", { name: "Re-pair" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove host" })).not.toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("take over BoxShip");
+  });
+
+  it("is for admins only", async () => {
+    renderAt("aaaaaaaaaaaa", undefined, false);
+    expect(await screen.findByText("Only admins can change host settings.")).toBeInTheDocument();
+  });
+});

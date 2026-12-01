@@ -1,0 +1,87 @@
+#!/bin/sh
+# BoxShip container entrypoint.
+#
+# Started as root (the default), it prepares the app's own data folder (and
+# the stacks folder, when mounted) for PUID:PGID, then runs boxship as PUID:PGID with no capabilities left.
+# The Docker socket's group is added as a supplementary group, so the app can
+# reach the engine without being root. Started as non-root (compose `user:`),
+# it runs boxship directly.
+set -eu
+
+fail() {
+  echo "boxship entrypoint: $*" >&2
+  exit 1
+}
+
+if [ "$(id -u)" != "0" ]; then
+  exec boxship "$@"
+fi
+
+PUID="${PUID:-1000}"
+PGID="${PGID:-1000}"
+case "$PUID$PGID" in
+  *[!0-9]*) fail "PUID and PGID must be numbers, got PUID=$PUID PGID=$PGID" ;;
+esac
+
+# CAP_CHOWN (bit 0), CAP_SETGID (bit 6) and CAP_SETUID (bit 7) are needed to
+# hand the data folder over and switch user.
+cap_eff="$(awk '/^CapEff:/ {print $2}' /proc/self/status)"
+need=$(((1 << 0) | (1 << 6) | (1 << 7)))
+if [ $((0x$cap_eff & need)) -ne "$need" ]; then
+  fail "missing capabilities: add 'cap_add: [CHOWN, SETUID, SETGID]' to docker-compose.yaml (they are used only at startup)"
+fi
+
+# The app's own data folder; the user's other folders are never touched.
+data_dir="${BOXSHIP_DATA_DIR:-/data}"
+mkdir -p "$data_dir"
+if [ "$(stat -c %u:%g "$data_dir")" != "$PUID:$PGID" ]; then
+  echo "boxship entrypoint: giving $data_dir to $PUID:$PGID"
+  chown -R "$PUID:$PGID" "$data_dir" || fail "cannot chown $data_dir to $PUID:$PGID"
+fi
+
+# The stacks folder, when it is mounted (without it the app explains what to
+# add). Never recursive: only the folder itself, each stack's folder and
+# BoxShip's own two files in it change owner; the data the stacks'
+# containers keep there (often owned by other users) is left alone.
+# Symlinks are skipped and never followed. A failed chown only warns: the
+# app then reports the folder as not writable.
+own() {
+  if [ "$(stat -c %u:%g "$1")" != "$PUID:$PGID" ]; then
+    chown -h "$PUID:$PGID" "$1" || echo "boxship entrypoint: warning: cannot chown $1 to $PUID:$PGID" >&2
+  fi
+}
+stacks_dir="${BOXSHIP_STACKS_DIR:-/opt/boxship/stacks}"
+if [ -d "$stacks_dir" ] && [ ! -L "$stacks_dir" ]; then
+  own "$stacks_dir"
+  for stack in "$stacks_dir"/*; do
+    if [ -L "$stack" ] || [ ! -d "$stack" ]; then
+      continue
+    fi
+    own "$stack"
+    for f in "$stack/compose.yaml" "$stack/.env"; do
+      if [ -f "$f" ] && [ ! -L "$f" ]; then
+        own "$f"
+      fi
+    done
+  done
+fi
+
+# Supplementary group of the Docker socket, when the local engine is a socket.
+groups="$PGID"
+docker_host="${BOXSHIP_DOCKER_HOST:-unix:///var/run/docker.sock}"
+case "$docker_host" in
+  unix://*)
+    sock="${docker_host#unix://}"
+    if [ -S "$sock" ]; then
+      sock_gid="$(stat -c %g "$sock")"
+      groups="$PGID,$sock_gid"
+      # Connecting needs write permission on the socket for that group.
+      if [ "$(stat -c %u "$sock")" != "$PUID" ] && [ "$(($(stat -c '0%a' "$sock") & 020))" -eq 0 ]; then
+        echo "boxship entrypoint: warning: $sock is not group-writable (mode $(stat -c %a "$sock")); the local host will show as unreachable. Set PUID=0 in .env to run as root on this host." >&2
+      fi
+    fi
+    ;;
+esac
+
+exec setpriv --reuid="$PUID" --regid="$PGID" --groups="$groups" --inh-caps=-all \
+  boxship "$@"

@@ -1,0 +1,549 @@
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams, useSearchParams } from "react-router";
+import { ApiError } from "../../api/client";
+import { useHost } from "../../api/hosts";
+import {
+  checkHostUpdates,
+  displayRef,
+  hostUpdatesKey,
+  ignoreUpdate,
+  isFinalJob,
+  isOutdated,
+  RateLimitedError,
+  rollbackContainer,
+  rollbackStack,
+  shortDigest,
+  unignoreUpdate,
+  updateAllOnHost,
+  updateContainer,
+  updatesKey,
+  updateStack,
+  useHostUpdateJobs,
+  useHostUpdates,
+} from "../../api/updates";
+import type { UpdateJobStarted, UpdateTarget } from "../../api/types";
+import { useAuth } from "../../auth/context";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Badge, Button, ErrorBanner } from "../../components/ui";
+import { actionError, jobLook, jobTitle, KeptUntil, StatusChip } from "../../components/updates/shared";
+import { UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
+import { formatDate } from "../../format";
+
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "updates", label: "Updates" },
+  { id: "not-checkable", label: "Not checkable" },
+  { id: "errors", label: "Errors" },
+] as const;
+type Filter = (typeof FILTERS)[number]["id"];
+
+function matches(t: UpdateTarget, f: Filter): boolean {
+  switch (f) {
+    case "updates":
+      return isOutdated(t);
+    case "not-checkable":
+      return t.status === "not-checkable";
+    case "errors":
+      return t.status === "error";
+    default:
+      return true;
+  }
+}
+
+// Outdated first, then errors, then the rest; by image within a group.
+const order: Record<UpdateTarget["status"], number> = {
+  available: 0,
+  pulled: 0,
+  error: 1,
+  ignored: 2,
+  current: 3,
+  "not-checkable": 4,
+};
+
+/** What an update or rollback acts on: one container, or one BoxShip stack. */
+type Unit =
+  | { kind: "container"; id: string; name: string; isProtected: boolean; stack?: string }
+  | { kind: "stack"; name: string; services: string[] };
+
+/** The units of a target: managed stack containers grouped per stack; the others one by one. */
+export function unitsOf(t: UpdateTarget): Unit[] {
+  const stacks = new Map<string, string[]>();
+  const out: Unit[] = [];
+  for (const c of t.containers) {
+    if (c.managed && c.stack && !c.protected) {
+      const s = stacks.get(c.stack);
+      const svc = c.service || c.name;
+      if (s) {
+        if (!s.includes(svc)) s.push(svc);
+      } else {
+        stacks.set(c.stack, [svc]);
+      }
+    } else {
+      out.push({ kind: "container", id: c.id, name: c.name, isProtected: c.protected, stack: c.stack });
+    }
+  }
+  for (const [name, services] of stacks) out.push({ kind: "stack", name, services });
+  return out;
+}
+
+/** What Update all does, in its order: standalone containers by name, then stacks by name. */
+export function updateAllPlan(targets: UpdateTarget[]): { containers: string[]; stacks: string[] } {
+  const containers = new Set<string>();
+  const stacks = new Set<string>();
+  for (const t of targets) {
+    if (!isOutdated(t)) continue;
+    for (const u of unitsOf(t)) {
+      if (u.kind === "stack") stacks.add(u.name);
+      else if (!u.isProtected) containers.add(u.name);
+    }
+  }
+  const byName = (a: string, b: string) => a.localeCompare(b);
+  return { containers: [...containers].sort(byName), stacks: [...stacks].sort(byName) };
+}
+
+const unitLabel = (u: Unit) => (u.kind === "stack" ? `stack ${u.name}` : u.name);
+
+type Action =
+  | { kind: "update"; unit: Unit; target: UpdateTarget }
+  | { kind: "rollback"; unit: Unit; target: UpdateTarget }
+  | { kind: "ignore"; target: UpdateTarget }
+  | { kind: "unignore"; target: UpdateTarget }
+  | { kind: "all" };
+
+function UnitLine({
+  unit,
+  hostId,
+  target,
+  canAct,
+  onAction,
+}: {
+  unit: Unit;
+  hostId: string;
+  target: UpdateTarget;
+  canAct: boolean;
+  onAction: (a: Action) => void;
+}) {
+  const base = `/hosts/${encodeURIComponent(hostId)}`;
+  const to =
+    unit.kind === "stack" ? `${base}/stacks/${encodeURIComponent(unit.name)}` : `${base}/containers/${encodeURIComponent(unit.id)}`;
+  const outdated = isOutdated(target);
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <Link to={to} className="font-medium hover:text-accent hover:underline">
+        {unit.kind === "stack" ? unit.name : unit.name.replace(/^\//, "")}
+      </Link>
+      {unit.kind === "stack" && (
+        <span className="text-xs text-muted">
+          stack · {unit.services.join(", ")}
+        </span>
+      )}
+      {unit.kind === "container" && unit.stack && <span className="text-xs text-muted">{unit.stack}</span>}
+      {unit.kind === "container" && unit.isProtected ? (
+        <Badge tone="idle">BoxShip</Badge>
+      ) : (
+        <span className="flex gap-1">
+          {outdated && (
+            <Button
+              variant="primary"
+              disabled={!canAct}
+              aria-label={`Update ${unitLabel(unit)}`}
+              onClick={() => onAction({ kind: "update", unit, target })}
+            >
+              Update
+            </Button>
+          )}
+          {target.rollback && (
+            <Button disabled={!canAct} aria-label={`Roll back ${unitLabel(unit)}`} onClick={() => onAction({ kind: "rollback", unit, target })}>
+              Roll back
+            </Button>
+          )}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** /hosts/:hostId/updates: the host's image update targets, checks and jobs. */
+export function HostUpdatesPage() {
+  const { hostId = "" } = useParams();
+  const queryClient = useQueryClient();
+  const { host } = useHost(hostId);
+  const { state } = useAuth();
+  const isAdmin = state.status === "authenticated" && state.user.isAdmin;
+  const q = useHostUpdates(hostId);
+  const jobs = useHostUpdateJobs(hostId);
+  const [params, setParams] = useSearchParams();
+  const shown = params.get("show");
+  const filter: Filter = FILTERS.some((f) => f.id === shown) ? (shown as Filter) : "all";
+  const [pending, setPending] = useState<Action | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [retryIn, setRetryIn] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const offline = host !== undefined && host.status !== "online";
+  const targets = useMemo(() => q.data?.targets ?? [], [q.data]);
+  const summary = q.data?.summary;
+  const running = (jobs.data ?? []).find((j) => !isFinalJob(j.status));
+  const plan = useMemo(() => updateAllPlan(targets), [targets]);
+  const planCount = plan.containers.length + plan.stacks.length;
+
+  const visible = useMemo(
+    () =>
+      targets
+        .filter((t) => matches(t, filter))
+        .sort((a, b) => order[a.status] - order[b.status] || displayRef(a.imageRef).localeCompare(displayRef(b.imageRef))),
+    [targets, filter],
+  );
+  const counts = useMemo(() => {
+    const c: Record<Filter, number> = { all: targets.length, updates: 0, "not-checkable": 0, errors: 0 };
+    for (const t of targets) for (const f of FILTERS) if (f.id !== "all" && matches(t, f.id)) c[f.id]++;
+    return c;
+  }, [targets]);
+
+  // Count the rate limit down to zero.
+  useEffect(() => {
+    if (retryIn <= 0) return;
+    const t = setTimeout(() => setRetryIn((n) => Math.max(0, n - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [retryIn]);
+
+  const check = useMutation({
+    mutationFn: () => checkHostUpdates(hostId),
+    onMutate: () => setNotice(null),
+    onSuccess: () => {
+      setNotice("Checking this host now. Results appear here as they come in.");
+      void queryClient.invalidateQueries({ queryKey: hostUpdatesKey(hostId) });
+    },
+    onError: (err) => {
+      if (err instanceof RateLimitedError) setRetryIn(err.retryAfter);
+    },
+  });
+
+  const act = useMutation({
+    mutationFn: async (a: Action): Promise<UpdateJobStarted | null> => {
+      switch (a.kind) {
+        case "update":
+          if (a.unit.kind === "stack") {
+            const digest = a.target.remoteDigest ?? "";
+            return updateStack(hostId, a.unit.name, Object.fromEntries(a.unit.services.map((s) => [s, digest])));
+          }
+          return updateContainer(hostId, a.unit.id, { digest: a.target.remoteDigest ?? "" });
+        case "rollback":
+          return a.unit.kind === "stack" ? rollbackStack(hostId, a.unit.name) : rollbackContainer(hostId, a.unit.id);
+        case "ignore":
+          await ignoreUpdate(hostId, { imageRef: a.target.imageRef, digest: a.target.remoteDigest ?? "" });
+          return null;
+        case "unignore":
+          await unignoreUpdate(hostId, { imageRef: a.target.imageRef, digest: a.target.remoteDigest ?? "" });
+          return null;
+        case "all":
+          return updateAllOnHost(hostId);
+      }
+    },
+    onMutate: () => setNotice(null),
+    onSuccess: (res) => {
+      if (res?.jobId) setJobId(res.jobId);
+      void queryClient.invalidateQueries({ queryKey: updatesKey });
+    },
+  });
+
+  function run(a: Action) {
+    setPending(null);
+    act.mutate(a);
+  }
+
+  const canAct = !offline && !act.isPending && !running;
+  const checkError =
+    check.error instanceof RateLimitedError
+      ? retryIn > 0
+        ? `This host was checked less than a minute ago. Try again in ${retryIn} s.`
+        : null
+      : check.error
+        ? actionError(check.error)
+        : null;
+
+  function setFilter(f: Filter) {
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        if (f === "all") n.delete("show");
+        else n.set("show", f);
+        return n;
+      },
+      { replace: true },
+    );
+  }
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold">Updates</h2>
+          <p className="text-sm text-muted" aria-live="polite">
+            {summary?.running
+              ? "Checking now…"
+              : summary?.lastRun
+                ? `Last check ${formatDate(summary.lastRun)}${summary.nextRun ? ` · next ${formatDate(summary.nextRun)}` : ""}`
+                : q.data
+                  ? "Not checked yet."
+                  : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            onClick={() => check.mutate()}
+            disabled={offline || check.isPending || retryIn > 0 || summary?.running === true}
+          >
+            {check.isPending || summary?.running ? "Checking…" : "Check now"}
+          </Button>
+          <Button variant="primary" disabled={!canAct || planCount === 0} onClick={() => setPending({ kind: "all" })}>
+            Update all{planCount > 0 ? ` (${planCount})` : ""}
+          </Button>
+        </div>
+      </div>
+
+      {offline && (
+        <p role="note" className="rounded-md border border-line bg-bg px-3 py-2 text-sm text-muted">
+          This host is not connected. The results below are from its last check; checks and updates need it online.
+        </p>
+      )}
+      {running && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm">
+          <span>
+            <span className="font-medium">{jobTitle(running)}</span> is running on this host. Other updates wait until it ends.
+          </span>
+          <Button onClick={() => setJobId(running.id)}>View</Button>
+        </div>
+      )}
+      {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
+      {checkError && <ErrorBanner onDismiss={() => check.reset()}>{checkError}</ErrorBanner>}
+      {act.error && <ErrorBanner onDismiss={() => act.reset()}>{actionError(act.error)}</ErrorBanner>}
+      {notice && (
+        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+          {notice}
+        </p>
+      )}
+
+      <div role="group" aria-label="Filter images" className="inline-flex flex-wrap overflow-hidden rounded-md border border-line">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={filter === f.id}
+            onClick={() => setFilter(f.id)}
+            className={`cursor-pointer px-2.5 py-1 text-xs font-medium ${
+              filter === f.id ? "bg-accent text-accent-fg" : "bg-surface text-fg hover:bg-idle-bg"
+            }`}
+          >
+            {f.label}
+            {q.data && <span className="ml-1 tabular-nums opacity-75">{counts[f.id]}</span>}
+          </button>
+        ))}
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+        <table className="w-full min-w-[56rem] text-left text-sm">
+          <caption className="sr-only">Images in use on this host and their update state</caption>
+          <thead className="border-b border-line text-xs text-muted uppercase">
+            <tr>
+              <th scope="col" className="px-3 py-2 font-medium">Image</th>
+              <th scope="col" className="px-3 py-2 font-medium">Status</th>
+              <th scope="col" className="px-3 py-2 font-medium">Used by</th>
+              <th scope="col" className="px-3 py-2 font-medium">Digest</th>
+              <th scope="col" className="px-3 py-2 font-medium">Checked</th>
+              <th scope="col" className="px-3 py-2 font-medium">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((t) => {
+              const units = unitsOf(t);
+              return (
+                <tr key={`${t.imageRef}@${t.imageId}`} className="border-b border-line align-top last:border-0 hover:bg-bg">
+                  <td className="px-3 py-2 font-mono text-xs break-all">
+                    <span title={t.imageRef}>{displayRef(t.imageRef)}</span>
+                    <div className="mt-0.5 text-muted">{shortDigest(t.imageId)}</div>
+                  </td>
+                  <td className="px-3 py-2">
+                    <StatusChip status={t.status} label={t.status === "pulled" ? "Update (downloaded)" : undefined} />
+                    {t.reason && (t.status === "error" || t.status === "not-checkable") && (
+                      <p className={`mt-1 max-w-[16rem] text-xs ${t.status === "error" ? "text-warn" : "text-muted"}`}>{t.reason}</p>
+                    )}
+                    {t.status === "error" && t.lastOkAt && (
+                      <p className="mt-0.5 text-xs text-muted">Last good check {formatDate(t.lastOkAt)}</p>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <ul className="space-y-1">
+                      {units.map((u) => (
+                        <UnitLine
+                          key={u.kind === "stack" ? `s:${u.name}` : `c:${u.id}`}
+                          unit={u}
+                          hostId={hostId}
+                          target={t}
+                          canAct={canAct}
+                          onAction={setPending}
+                        />
+                      ))}
+                    </ul>
+                    {t.rollback && (
+                      <p className="mt-1 text-xs text-muted">
+                        Updated {formatDate(t.rollback.at)}. <KeptUntil expires={t.rollback.expires} />
+                      </p>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">
+                    {t.remoteDigest && t.remoteDigest !== t.localDigest ? (
+                      <span title={`${t.localDigest ?? ""} → ${t.remoteDigest}`}>
+                        {shortDigest(t.localDigest) || "—"} <span aria-label="to">→</span> {shortDigest(t.remoteDigest)}
+                      </span>
+                    ) : (
+                      <span title={t.localDigest}>{shortDigest(t.localDigest) || "—"}</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-xs text-muted">
+                    {formatDate(t.checkedAt)}
+                    {t.source && <div>{t.source === "hub" ? "Docker Hub" : "host engine"}</div>}
+                  </td>
+                  <td className="px-3 py-2">
+                    {isOutdated(t) && t.remoteDigest && (
+                      <Button
+                        disabled={act.isPending}
+                        aria-label={`Ignore this version of ${displayRef(t.imageRef)}`}
+                        onClick={() => run({ kind: "ignore", target: t })}
+                      >
+                        Ignore this version
+                      </Button>
+                    )}
+                    {t.status === "ignored" && (
+                      <Button
+                        disabled={act.isPending}
+                        aria-label={`Show updates of ${displayRef(t.imageRef)} again`}
+                        onClick={() => run({ kind: "unignore", target: t })}
+                      >
+                        Show again
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {q.data && visible.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                  {targets.length === 0
+                    ? "Nothing checked yet. Running containers are checked in the background, or use Check now."
+                    : "Nothing to show with this filter."}
+                </td>
+              </tr>
+            )}
+            {q.isPending && (
+              <tr>
+                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                  Loading…
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {targets.some((t) => t.containers.some((c) => c.protected) && isOutdated(t)) && (
+        <p className="text-xs text-muted">
+          BoxShip's own containers update from{" "}
+          {isAdmin ? (
+            <Link to="/settings/updates" className="text-accent hover:underline">
+              Settings → BoxShip updates
+            </Link>
+          ) : (
+            "Settings → BoxShip updates (administrators)"
+          )}
+          .
+        </p>
+      )}
+
+      <section aria-labelledby="recent-jobs" className="space-y-2">
+        <h3 id="recent-jobs" className="text-sm font-semibold">
+          Recent updates
+        </h3>
+        {jobs.error && !(jobs.error instanceof ApiError && jobs.error.status === 501) && (
+          <ErrorBanner>{jobs.error.message}</ErrorBanner>
+        )}
+        {jobs.data && jobs.data.length === 0 && <p className="text-sm text-muted">No updates on this host yet.</p>}
+        {jobs.data && jobs.data.length > 0 && (
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+            {jobs.data.map((j) => {
+              const l = jobLook(j.status);
+              return (
+                <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="font-medium">{jobTitle(j)}</span>
+                    <span className="ml-2 text-xs text-muted">{formatDate(j.startedAt)}</span>
+                    {j.error && <span className="block truncate text-xs text-bad">{j.error}</span>}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Badge tone={l.tone}>{l.label}</Badge>
+                    <Button aria-label={`Details of ${jobTitle(j)}`} onClick={() => setJobId(j.id)}>
+                      Details
+                    </Button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {pending?.kind === "all" && (
+        <ConfirmDialog
+          title="Update everything on this host?"
+          confirmLabel={`Update ${planCount}`}
+          onCancel={() => setPending(null)}
+          onConfirm={() => run({ kind: "all" })}
+        >
+          <p>One at a time, in this order. It stops at the first update that fails (that one is rolled back).</p>
+          <ol className="list-decimal space-y-0.5 pl-5 text-fg">
+            {plan.containers.map((n) => (
+              <li key={`c:${n}`}>{n.replace(/^\//, "")}</li>
+            ))}
+            {plan.stacks.map((n) => (
+              <li key={`s:${n}`}>stack {n}</li>
+            ))}
+          </ol>
+          <p>Data in volumes is never rolled back. BoxShip's own containers are not included.</p>
+        </ConfirmDialog>
+      )}
+      {pending?.kind === "update" && (
+        <ConfirmDialog
+          title={`Update ${unitLabel(pending.unit)}?`}
+          confirmLabel="Update"
+          onCancel={() => setPending(null)}
+          onConfirm={() => run(pending)}
+        >
+          <p>
+            Pulls <span className="font-mono">{displayRef(pending.target.imageRef)}</span> (
+            <span className="font-mono">{shortDigest(pending.target.remoteDigest)}</span>) and recreates{" "}
+            {pending.unit.kind === "stack" ? `the services ${pending.unit.services.join(", ")}` : "the container"} with the same
+            configuration.
+          </p>
+          <p>If it does not start or become healthy, it is rolled back automatically. Data in volumes is never rolled back.</p>
+        </ConfirmDialog>
+      )}
+      {pending?.kind === "rollback" && pending.target.rollback && (
+        <ConfirmDialog
+          title={`Roll back ${unitLabel(pending.unit)}?`}
+          confirmLabel="Roll back"
+          danger
+          onCancel={() => setPending(null)}
+          onConfirm={() => run(pending)}
+        >
+          <p>
+            Goes back to the previous image ({shortDigest(pending.target.rollback.oldImageId)}) with the same configuration. Data
+            in volumes is not rolled back.
+          </p>
+        </ConfirmDialog>
+      )}
+      {jobId && <UpdateJobDialog jobId={jobId} onClose={() => setJobId(null)} />}
+    </section>
+  );
+}

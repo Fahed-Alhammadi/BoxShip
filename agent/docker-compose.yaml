@@ -1,0 +1,17 @@
+services:
+  boxship-agent:
+    image: ghcr.io/fahed-alhammadi/boxship:latest
+    container_name: boxship-agent
+    restart: unless-stopped
+    command: agent
+    env_file: .env
+    volumes:
+      - ./data:/data                # the agent's key (keep it; deleting it means pairing again)
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/boxship/stacks:/opt/boxship/stacks   # stacks; must be the same path on both sides
+      - /proc:/host/proc:ro         # host CPU, memory and network for the dashboards
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]  # used only at startup to switch to PUID/PGID

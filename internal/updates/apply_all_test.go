@@ -1,0 +1,153 @@
+package updates
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/fahed-alhammadi/boxship/internal/docker"
+	"github.com/fahed-alhammadi/boxship/internal/docker/dockertest"
+	"github.com/fahed-alhammadi/boxship/internal/hosts"
+)
+
+// b2AllEnv is a stack env plus five standalone containers c1…c5 (images
+// img1:1…img5:1, all with an update), a protected container and a stopped
+// one with updates too.
+func b2NewAllEnv(t *testing.T) (*b2StackEnv, map[string]string) {
+	e := b2NewStackEnv(t, nil)
+	e.result(b2AppRef, b2O, StatusAvailable, b2AppD2)
+	news := map[string]string{}
+	for i := 1; i <= 5; i++ {
+		name := fmt.Sprintf("c%d", i)
+		ref := fmt.Sprintf("img%d:1", i)
+		oldID := "sha256:" + strings.Repeat(fmt.Sprint(i), 63) + "0"
+		newID := "sha256:" + strings.Repeat(fmt.Sprint(i), 63) + "f"
+		d1 := "sha256:" + strings.Repeat(fmt.Sprint(i), 63) + "1"
+		d2 := "sha256:" + strings.Repeat(fmt.Sprint(i), 63) + "2"
+		e.image(oldID, ref, fmt.Sprintf("img%d@%s", i, d1))
+		e.fake.Distribution[ref] = dockertest.DistributionResult{Info: docker.DistributionInfo{Digest: d2}}
+		e.fake.RegistryImages[d2] = dockertest.Image{ID: newID}
+		e.container(name, ref, oldID, "running", nil)
+		e.result("docker.io/library/"+ref, oldID, StatusAvailable, d2)
+		news[name] = newID
+	}
+	// BoxShip's own container and a stopped one: never in the plan.
+	e.image(b2N3, "dp:1", "dp@"+b2D3)
+	self := e.container("boxship", "dp:1", b2N3, "running", nil)
+	e.reg.hosts[0].SelfContainerID = self
+	e.result("docker.io/library/dp:1", b2N3, StatusAvailable, b2D2)
+	e.container("stopped", "img1:1", "sha256:"+strings.Repeat("1", 63)+"0", "exited", nil)
+	return e, news
+}
+
+func (e *b2StackEnv) all() (Job, error) {
+	j := e.start(JobHostAll, "local")
+	err := e.u.UpdateAll(e.ctx, j, AllRequest{
+		HostID:       hosts.LocalID,
+		RegistryAuth: func(context.Context, string) (string, error) { return "", nil },
+		Stack: func(_ context.Context, name string) (RedeployFunc, func(), error) {
+			if name != "blog" {
+				return nil, nil, errors.New("unknown stack")
+			}
+			return e.redeploy, func() {}, nil
+		},
+	})
+	return j.Snapshot(), err
+}
+
+func TestB2PlanAll(t *testing.T) {
+	e, _ := b2NewAllEnv(t)
+	items, err := e.u.PlanAll(e.ctx, hosts.LocalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range items {
+		got = append(got, string(it.Kind)+":"+it.Target)
+	}
+	want := "container:c1 container:c2 container:c3 container:c4 container:c5 stack:blog"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("plan %v, want %s", got, want)
+	}
+}
+
+func TestB2UpdateAllStopsAtFirstFailure(t *testing.T) {
+	e, news := b2NewAllEnv(t)
+	e.fake.Behaviors[news["c3"]] = dockertest.Behavior{ExitAfter: 1}
+	job, err := e.all()
+	if err == nil || job.Status != JobRolledBack || !strings.Contains(job.Error, "c3") {
+		t.Fatalf("%v %s %q\n%s", err, job.Status, job.Error, b2Steps(job))
+	}
+	var got []string
+	for _, it := range job.Items {
+		got = append(got, it.Target+"="+string(it.Status))
+	}
+	want := "c1=done c2=done c3=rolled-back c4=skipped c5=skipped blog=skipped"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("items %v, want %s", got, want)
+	}
+	if job.Items[2].Error == "" {
+		t.Fatal("no item error")
+	}
+	for name, want := range map[string]bool{"c1": true, "c2": true, "c3": false, "c4": false, "c5": false} {
+		if (e.mustContainer(name).ImageID == news[name]) != want {
+			t.Errorf("%s updated=%t", name, !want)
+		}
+	}
+	if e.mustContainer("boxship").ImageID != b2N3 {
+		t.Fatal("BoxShip's own container changed")
+	}
+	if len(e.runner.CallsOf("deploy")) != 0 {
+		t.Fatal("the stack was deployed after the failure")
+	}
+}
+
+func TestB2UpdateAllEverything(t *testing.T) {
+	e, news := b2NewAllEnv(t)
+	job, err := e.all()
+	if err != nil || job.Status != JobDone {
+		t.Fatalf("%v %s\n%s", err, job.Status, b2Steps(job))
+	}
+	for _, it := range job.Items {
+		if it.Status != JobDone {
+			t.Fatalf("item %+v", it)
+		}
+	}
+	for name, id := range news {
+		if e.mustContainer(name).ImageID != id {
+			t.Errorf("%s not updated", name)
+		}
+	}
+	if e.mustContainer("blog-app-1").ImageID != b2N {
+		t.Fatal("stack not updated")
+	}
+	if e.mustContainer("stopped").ImageID == news["c1"] {
+		t.Fatal("stopped standalone container updated")
+	}
+}
+
+func TestB2UpdateAllStackRefused(t *testing.T) {
+	e, _ := b2NewAllEnv(t)
+	j := e.start(JobHostAll, "local")
+	err := e.u.UpdateAll(e.ctx, j, AllRequest{HostID: hosts.LocalID,
+		Stack: func(context.Context, string) (RedeployFunc, func(), error) {
+			return nil, nil, errors.New("the stack has changes that are not deployed")
+		}})
+	job := j.Snapshot()
+	if err == nil || job.Status != JobFailed || job.Items[len(job.Items)-1].Status != JobFailed {
+		t.Fatalf("%v %+v", err, job)
+	}
+}
+
+func TestB2UpdateAllNothing(t *testing.T) {
+	e := b2NewEnv(t)
+	j := e.start(JobHostAll, "local")
+	if err := e.u.UpdateAll(e.ctx, j, AllRequest{HostID: hosts.LocalID}); err != nil {
+		t.Fatal(err)
+	}
+	if job := j.Snapshot(); job.Status != JobDone || len(job.Items) != 0 {
+		t.Fatalf("%+v", job)
+	}
+}

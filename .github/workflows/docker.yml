@@ -1,0 +1,365 @@
+# Tests, container image (amd64 + arm64) and release.
+# - Push to main / pull request: runs the Go and web tests, builds the image (not pushed) and
+#   smoke tests it (the server, then a second container as an agent, then stacks, dashboards and image updates), when something that goes
+#   into the image changes. Nothing is written to the registry.
+# - Push a tag like v1.2.3 (scripts/release.sh 1.2.3): the same tests; then the multi-arch image
+#   is built once and pushed by digest only (untagged, so nobody pulls it by accident); the smoke
+#   tests run on exactly that image, pulled by digest; only if they pass does the release job
+#   point ghcr.io/fahed-alhammadi/boxship:1.2.3 and :latest at that same digest, without
+#   rebuilding. Every release moves :latest, so `docker compose pull` with the image on :latest
+#   always gets the newest version. Pre-release tags (v1.2.3-rc.1) don't move :latest.
+#   Then github-release creates the GitHub release "BoxShip 1.2.3" for the tag, with the
+#   version's CHANGELOG.md section as its notes (marked latest; pre-release tags are marked
+#   pre-release instead), so the app's "What's new" link (/releases/tag/v1.2.3) always works.
+#   Finally verify starts the "Verify release" workflow (verify-release.yml), which pulls the
+#   published image without a login and runs scripts/verify-release.sh on it. It runs as its own
+#   workflow because it needs the package to be public: on the very first release it fails with
+#   that explanation until the owner makes the package public and re-runs it; this run stays green.
+name: BoxShip
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v[0-9]*.*.*"]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "docker-compose.yaml"
+      - "docker/**"
+      - ".env.example"
+      - "agent/**"
+      - "cmd/**"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
+      - "web/**"
+      - "scripts/**"
+      - "VERSION"
+      - ".github/workflows/docker.yml"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "docker-compose.yaml"
+      - "docker/**"
+      - ".env.example"
+      - "agent/**"
+      - "cmd/**"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
+      - "web/**"
+      - "scripts/**"
+      - "VERSION"
+      - ".github/workflows/docker.yml"
+
+permissions:
+  contents: read
+
+# Check runs on a branch replace each other; a tag run (release) is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && '-manual' || '' }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Go vet and tests
+        run: |
+          go vet ./...
+          go test -race ./...
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Web lint, typecheck and tests
+        working-directory: web
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test -- --run
+
+  # Tag runs only: build amd64 + arm64 once and push the image by digest (no tag yet).
+  image:
+    needs: test
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check versions match the tag
+        id: v
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          file="$(tr -d '[:space:]' < VERSION)"
+          web="$(node -p "require('./web/package.json').version")"
+          [ "$tag" = "$file" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match VERSION $file"; exit 1; }
+          [ "$file" = "$web" ] || { echo "::error::web/package.json version $web differs from VERSION $file"; exit 1; }
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+
+      # arm64 builds run `apk add` under emulation.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only for the OCI labels (version, revision, created); the release job sets the tags.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/fahed-alhammadi/boxship
+          flavor: latest=false
+          tags: type=raw,value=${{ steps.v.outputs.version }}
+
+      - name: Build and push by digest (amd64 + arm64, untagged)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=ghcr.io/fahed-alhammadi/boxship,push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.v.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+      - name: Show the candidate
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::the build returned no image digest"; exit 1; }
+          echo "Candidate: ghcr.io/fahed-alhammadi/boxship@$DIGEST"
+          docker buildx imagetools inspect "ghcr.io/fahed-alhammadi/boxship@$DIGEST"
+
+  # Every run: smoke tests on a real engine. Tag runs test the pushed candidate, pulled by
+  # digest; branch and pull request runs build the image here and never push.
+  docker:
+    needs: [test, image]
+    # `image` is skipped on branch, pull request and manual runs.
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      packages: read # tag runs pull the candidate (the package may still be private)
+    env:
+      CANDIDATE: ${{ needs.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Branch and pull request runs: build amd64 + arm64 (proves both build), load amd64.
+      - if: env.CANDIDATE == ''
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - if: env.CANDIDATE == ''
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build image (amd64 + arm64, not pushed)
+        if: env.CANDIDATE == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Load the amd64 image for the smoke tests
+        if: env.CANDIDATE == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: boxship:ci
+          cache-from: type=gha
+
+      # Tag runs: the exact image the release job will tag.
+      - if: env.CANDIDATE != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pull the candidate by digest (amd64)
+        if: env.CANDIDATE != ''
+        run: |
+          ref="ghcr.io/fahed-alhammadi/boxship@$CANDIDATE"
+          docker pull --platform linux/amd64 "$ref"
+          docker tag "$ref" boxship:ci
+          docker image inspect -f '{{json .RepoDigests}}' boxship:ci | grep -qF "$CANDIDATE" \
+            || { echo "::error::boxship:ci is not the candidate $CANDIDATE"; exit 1; }
+
+      - name: Check docker-compose.yaml and agent/docker-compose.yaml
+        run: |
+          cp .env.example .env
+          docker compose config -q
+          rm .env
+          if [ -f agent/.env.example ]; then
+            cp agent/.env.example agent/.env
+          else
+            printf 'PUID=1000\nPGID=1000\nBOXSHIP_SERVER_URL=https://boxship.example.com\nBOXSHIP_JOIN_TOKEN=bsj_%s\n' "$(printf '%043d' 0)" > agent/.env
+          fi
+          docker compose -f agent/docker-compose.yaml config -q
+          rm agent/.env
+      - name: Lint scripts
+        run: shellcheck scripts/*.sh docker/*.sh
+      # The smoke tests drive the console, stats, events and live metrics WebSockets with Node.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/.nvmrc
+      - name: Check the WebSocket probe
+        run: node --check scripts/ws-probe.mjs
+      - name: Smoke test (runs as PUID; sign-in, containers, console, stats, events, edit, images, networks, volumes, settings)
+        run: bash scripts/docker-smoke.sh boxship:ci
+      - name: Smoke test with an agent (enrolment, every stream through the agent, users, two-factor, users CLI)
+        run: bash scripts/docker-smoke-agent.sh boxship:ci
+      - name: Smoke test of stacks (compose as PUID, same-path folders, build, private registry, Adopt, self-protection, agents, templates)
+        run: bash scripts/docker-smoke-stacks.sh boxship:ci
+      - name: Smoke test of dashboards (metrics as PUID with and without /proc, disk helper, history, live view, agent, GPU request without a GPU, branding)
+        run: bash scripts/docker-smoke-dashboards.sh boxship:ci
+      - name: Smoke test of image updates (local registry; checker, update, automatic and manual rollback, stack without pull, Update all, restart recovery, server self-update and a broken release, agents)
+        run: bash scripts/docker-smoke-updates.sh boxship:ci
+
+  # Tag runs only, after the smoke tests passed: tag the tested digest. Nothing is rebuilt.
+  release:
+    needs: [image, docker]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+      VERSION: ${{ needs.image.outputs.version }}
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag the tested image (X.Y.Z, and latest unless a pre-release)
+        run: |
+          repo=ghcr.io/fahed-alhammadi/boxship
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no candidate digest"; exit 1; }
+          [ -n "$VERSION" ] || { echo "::error::no version"; exit 1; }
+          tags=("$repo:$VERSION")
+          case "$VERSION" in *-*) ;; *) tags+=("$repo:latest") ;; esac
+          args=()
+          for t in "${tags[@]}"; do args+=(--tag "$t"); done
+          docker buildx imagetools create "${args[@]}" "$repo@$DIGEST"
+          # Each tag must now name exactly the digest the smoke tests ran.
+          for t in "${tags[@]}"; do
+            got="$(docker buildx imagetools inspect "$t" --format '{{json .Manifest}}' | jq -r .digest)"
+            [ "$got" = "$DIGEST" ] || { echo "::error::$t is $got, want the tested $DIGEST"; exit 1; }
+            echo "$t -> $DIGEST"
+          done
+
+  # Tag runs only, after the image tags moved: the GitHub release for the tag. The only job that
+  # may write to the repository (a release needs contents: write).
+  github-release:
+    needs: [image, release]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+      VERSION: ${{ needs.image.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          [ -n "$VERSION" ] || { echo "::error::no version"; exit 1; }
+          # The "## X.Y.Z ..." section without its heading, up to the next "## " heading,
+          # leading blank lines dropped.
+          awk -v v="$VERSION" '
+            $1 == "##" { if (inside) exit; inside = ($2 == v); next }
+            inside { print }' CHANGELOG.md \
+            | sed -e '/./,$!d' > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" \
+            || { echo "::error::CHANGELOG.md has no \"## $VERSION\" section (scripts/release.sh writes one)"; exit 1; }
+          {
+            echo
+            echo "### Image"
+            echo
+            echo '```sh'
+            echo "docker pull ghcr.io/fahed-alhammadi/boxship:$VERSION"
+            echo '```'
+            echo
+            echo "For \`linux/amd64\` and \`linux/arm64\`; index digest \`$DIGEST\`."
+          } >> "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Create or update the GitHub release
+        run: |
+          tag="v$VERSION"
+          flags=(--title "BoxShip $VERSION" --notes-file "$RUNNER_TEMP/notes.md")
+          case "$VERSION" in
+            *-*) flags+=(--prerelease --latest=false) ;;
+            *) flags+=(--latest) ;;
+          esac
+          # A re-run of this job updates the release it created before.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" "${flags[@]}"
+          else
+            gh release create "$tag" --verify-tag "${flags[@]}"
+          fi
+          gh release view "$tag" --json url,isPrerelease --jq '"\(.url) (pre-release: \(.isPrerelease))"'
+
+  # Tag runs only: start the "Verify release" workflow (verify-release.yml) for this version: an
+  # anonymous pull and an install check of the published image. A separate workflow, so a package
+  # that is still private (the first release) fails there with an explanation, not here.
+  verify:
+    needs: [image, github-release]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      VERSION: ${{ needs.image.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Start "Verify release" for this version
+        run: |
+          gh workflow run verify-release.yml --ref "$GITHUB_REF_NAME" -f version="$VERSION"
+          {
+            echo "Started **Verify release** for $VERSION (Actions → Verify release)."
+            echo
+            echo "It pulls without a login, so on the first release it fails until the ghcr.io package is public. Make it public, then re-run that workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
