@@ -1,0 +1,71 @@
+# Dependency audit: govulncheck for the Go code (only vulnerabilities the code can actually reach) and npm audit
+# for the web UI. Runs when the dependencies change, and weekly (Monday) for new advisories; the weekly run opens
+# one issue when it finds something. Release checklist: this workflow must be green before tagging.
+name: Security audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - ".github/workflows/security.yml"
+  pull_request:
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - ".github/workflows/security.yml"
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The weekly run opens an issue when it finds an advisory.
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      # Fails only on vulnerabilities in code paths BoxShip calls (symbol-level analysis).
+      - name: govulncheck
+        id: go
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version-file: web/.nvmrc
+      # Fails on high or critical advisories in any web dependency (the built UI ships inside the image).
+      - name: npm audit
+        id: npm
+        if: ${{ !cancelled() }}
+        working-directory: web
+        run: npm audit --audit-level=high
+      # One open issue at a time: a later weekly failure with the issue still open adds nothing.
+      - name: Open an issue for the advisory
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Security audit: vulnerable dependency"
+          open="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')"
+          if [ "$open" != "0" ]; then echo "An audit issue is already open"; exit 0; fi
+          gh issue create --title "$title" --body "The weekly dependency audit (govulncheck / npm audit) found a vulnerability: $RUN_URL"
