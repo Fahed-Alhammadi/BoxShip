@@ -1,18 +1,57 @@
+# Dependabot: weekly (Monday) dependency updates, kept quiet on purpose: minor/patch bumps come as ONE grouped PR per
+# folder, major bumps as their own PRs, at most 5 open PRs per folder. Security updates are on in the repo settings.
+# Merging an update only runs CI; nothing is released until a release tag is pushed.
 version: 2
 updates:
+
+  # Server and agent (Go modules)
   - package-ecosystem: gomod
     directory: /
-    schedule:
-      interval: weekly
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "Go deps" }
+    groups:
+      go-minor:
+        update-types: [minor, patch]
+
+  # Web UI (React, Vite, …)
   - package-ecosystem: npm
     directory: /web
-    schedule:
-      interval: weekly
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "Web deps" }
+    ignore:
+      # typescript-eslint 8.x accepts only TypeScript < 6.1; move to TypeScript 7 together with a
+      # typescript-eslint release that supports it (Dependabot PR #5 failed npm ci with ERESOLVE).
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # @types/node follows the Node major the UI is built with (web/.nvmrc, node:24-alpine).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      web-minor:
+        update-types: [minor, patch]
+
+  # Container base images (node for the UI build, golang for the binary, alpine for the image).
+  # The Node major is a deliberate choice (24 = LTS): no major bumps.
   - package-ecosystem: docker
     directory: /
-    schedule:
-      interval: weekly
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "Image" }
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    groups:
+      image-minor:
+        update-types: [minor, patch]
+
+  # GitHub Actions (keeps the commit-SHA pins and their version comments current)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "CI" }
+    groups:
+      actions:
+        patterns: ["*"]
