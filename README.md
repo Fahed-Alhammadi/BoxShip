@@ -35,9 +35,8 @@ containers, can carry your own name and logo, tells you when a newer image is ou
 containers and stacks with one click (and rolls back by itself when the new one fails), and
 updates itself and its agents from the browser.
 
-> **Status:** BoxShip 1.0 is complete and tested. The container image
-> `ghcr.io/fahed-alhammadi/boxship` is published with the first release; until then, the install
-> commands below will not find it.
+> **Status:** BoxShip 1.0.0 is released: `ghcr.io/fahed-alhammadi/boxship` for `linux/amd64` and
+> `linux/arm64`. See the [release notes](https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.0.0).
 
 ## Features
 
