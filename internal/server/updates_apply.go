@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 
@@ -79,7 +80,11 @@ func (s *server) runUpdateJob(r *http.Request, j *updates.JobHandle, release fun
 	go func() {
 		defer j.Finish(updates.JobFailed, errors.New(jobStoppedMessage))
 		if release != nil {
-			defer release()
+			// Freed when the job ends (before it shows as done), or when this
+			// goroutine returns without ending it (a hand-over).
+			once := sync.OnceFunc(release)
+			j.OnEnd(once)
+			defer once()
 		}
 		defer func() {
 			if p := recover(); p != nil {
