@@ -8,6 +8,7 @@ import { GpuCard } from "../components/GpuCard";
 import { ResourcesCard } from "../components/metrics/ResourcesCard";
 import { HostUpdatesCard } from "../components/updates/HostUpdatesCard";
 import { HostYard } from "../components/HostYard";
+import { NeedsAttention } from "../components/NeedsAttention";
 import { Button, ErrorBanner, PageHeader } from "../components/ui";
 
 function Card({ title, children, to }: { title: string; children: ReactNode; to?: string }) {
@@ -185,6 +186,7 @@ export function HostOverviewPage() {
       )}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="grid grid-cols-1 gap-5 empty:hidden">
+          {data && <NeedsAttention hostId={hostId} />}
           <ResourcesCard hostId={hostId} />
           <HostUpdatesCard hostId={hostId} />
           <DiskUse hostId={hostId} />

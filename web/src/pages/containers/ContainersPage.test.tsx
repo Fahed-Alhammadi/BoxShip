@@ -58,7 +58,7 @@ describe("ContainersPage", () => {
     let listCalls = 0;
     const fetchFn = mockFetch((url, init) => {
       if (init.method === "POST") return jsonResponse(404, { error: "container not found" });
-      if (url.includes("/containers")) listCalls++;
+      if (url.includes("/containers") && !url.includes("/metrics/")) listCalls++;
       return jsonResponse(200, containers);
     });
     renderPage();
@@ -174,7 +174,7 @@ describe("ContainersPage", () => {
     let listCalls = 0;
     const fetchFn = mockFetch((url, init) => {
       if (init.method === "POST") return jsonResponse(204);
-      if (url.includes("/containers")) listCalls++;
+      if (url.includes("/containers") && !url.includes("/metrics/")) listCalls++;
       return jsonResponse(200, containers);
     });
     renderPage();

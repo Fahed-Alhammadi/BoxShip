@@ -51,7 +51,8 @@ function Totals({ hosts, rows }: { hosts: Host[]; rows: Map<string, HostSummary>
   );
 }
 
-function HostCard({
+/** One host as a row: who it is, its yard, then its use. Stacks into one column on a phone. */
+function HostRow({
   host,
   all,
   summary,
@@ -67,9 +68,9 @@ function HostCard({
   return (
     <Link
       to={`/hosts/${encodeURIComponent(host.id)}`}
-      className="flex h-full flex-col rounded-md border border-line bg-surface p-4 transition-colors hover:border-accent/60"
+      className="grid items-center gap-x-6 gap-y-3 px-4 py-4 transition-colors hover:bg-surface-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,6fr)]"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-3">
           <span
             aria-hidden="true"
@@ -77,9 +78,10 @@ function HostCard({
           >
             <Icon className="size-[18px]" />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span className="truncate text-lg font-bold">{host.name}</span>
+              <HostStatusBadge status={host.status} />
               <HostUpdatesBadge summary={updates} />
             </span>
             {host.status === "online" ? (
@@ -93,28 +95,23 @@ function HostCard({
             )}
           </div>
         </div>
-        <span className="shrink-0">
-          <HostStatusBadge status={host.status} />
-        </span>
+        {(host.kind === "agent" && host.agent?.hostname) || host.agent?.warning || same ? (
+          <div className="mt-1.5 space-y-0.5 pl-12">
+            {host.kind === "agent" && host.agent?.hostname && (
+              <p className="truncate text-xs text-muted">
+                Agent on {host.agent.hostname}
+                {host.agent.version ? ` · ${host.agent.version}` : ""}
+              </p>
+            )}
+            {host.agent?.warning && <p className="text-xs text-warn">{host.agent.warning}</p>}
+            {same && <p className="text-xs text-muted">{same}</p>}
+          </div>
+        ) : null}
       </div>
-      {(host.kind === "agent" && host.agent?.hostname) || host.agent?.warning || same ? (
-        <div className="mt-2 space-y-0.5 pl-12">
-          {host.kind === "agent" && host.agent?.hostname && (
-            <p className="truncate text-xs text-muted">
-              Agent on {host.agent.hostname}
-              {host.agent.version ? ` · ${host.agent.version}` : ""}
-            </p>
-          )}
-          {host.agent?.warning && <p className="text-xs text-warn">{host.agent.warning}</p>}
-          {same && <p className="text-xs text-muted">{same}</p>}
-        </div>
-      ) : null}
-      {host.status === "online" && (
-        <div className="mt-4 empty:hidden">
-          <HostYard hostId={host.id} mini />
-        </div>
-      )}
-      <HostSummaryStrip host={host} summary={summary} />
+      <div className="min-w-0 empty:hidden lg:empty:block">{host.status === "online" && <HostYard hostId={host.id} mini />}</div>
+      <div className="min-w-0 empty:hidden lg:empty:block">
+        <HostSummaryStrip host={host} summary={summary} flat />
+      </div>
     </Link>
   );
 }
@@ -158,18 +155,15 @@ export function HostsPage() {
           No hosts yet. An admin can give you access to one.
         </p>
       )}
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {data?.map((h) => (
-          <li key={h.id} className="min-w-0">
-            <HostCard
-              host={h}
-              all={data}
-              summary={rows.get(h.id)}
-              updates={updates.data?.hosts.find((u) => u.hostId === h.id)}
-            />
-          </li>
-        ))}
-      </ul>
+      {data && data.length > 0 && (
+        <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface">
+          {data.map((h) => (
+            <li key={h.id} className="min-w-0">
+              <HostRow host={h} all={data} summary={rows.get(h.id)} updates={updates.data?.hosts.find((u) => u.hostId === h.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
       {adding && <AddHostDialog onClose={() => setAdding(false)} />}
     </section>
   );

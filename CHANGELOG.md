@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **CPU and memory in the Containers list**, from the stored metrics (the columns appear once
+  history has samples).
+- **Needs attention** on the host overview: containers that are unhealthy, keep restarting, are
+  dead or stopped with an error. A container stopped on purpose is not listed.
+- **Search finds containers on every online host**, and the hosts themselves; the current host's
+  containers come first.
+
+### Changed
+
+- The Hosts page lists each host as one full-width row: name and status, its yard, then CPU,
+  memory, disk and network.
+- A host's Updates list is split into "Update ready", "Could not be checked" and "Up to date or
+  ignored".
+
 ## 1.3.0 — 2026-12-02
 
 ### Changed

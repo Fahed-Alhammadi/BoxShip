@@ -143,15 +143,22 @@ export function statsPath(hostId: string, id: string): string {
   return `${containerPath(hostId, id)}/stats`;
 }
 
+/** The query behind useContainerList, for callers that load several hosts at once. */
+export function containerListQuery(hostId: string) {
+  return {
+    queryKey: ["containers", hostId],
+    queryFn: () => api.get<RawContainer[]>(`${hostPath(hostId)}/containers?all=1`),
+    select: (rows: RawContainer[]) => rows.map(normalizeContainer),
+  };
+}
+
 /**
  * Every container of a host (stopped ones too). Shares its cache with the
  * containers page; the yard and the search use it.
  */
 export function useContainerList(hostId: string, opts: { enabled?: boolean; refetchInterval?: number } = {}) {
   return useQuery({
-    queryKey: ["containers", hostId],
-    queryFn: () => api.get<RawContainer[]>(`${hostPath(hostId)}/containers?all=1`),
-    select: (rows) => rows.map(normalizeContainer),
+    ...containerListQuery(hostId),
     enabled: (opts.enabled ?? true) && hostId !== "",
     refetchInterval: opts.refetchInterval,
     refetchIntervalInBackground: false,

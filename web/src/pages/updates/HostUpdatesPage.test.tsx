@@ -104,7 +104,11 @@ function renderPage(route = "/hosts/local/updates", admin = false) {
   );
 }
 
-const rows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
+// The image rows: without the column header and the group headers ("Update ready", …).
+const rows = () =>
+  within(screen.getByRole("table"))
+    .getAllByRole("row")
+    .filter((r) => r.querySelector("td"));
 
 describe("HostUpdatesPage", () => {
   it("lists every target, outdated first, with status, users and digests", async () => {
@@ -114,13 +118,17 @@ describe("HostUpdatesPage", () => {
     await screen.findByText("nginx:1.27");
     const r = rows();
     expect(r).toHaveLength(6);
+    // The list is split by what there is to do.
+    const table = within(screen.getByRole("table"));
+    expect(table.getByRole("columnheader", { name: /^Update ready/ })).toBeInTheDocument();
+    expect(table.getByRole("columnheader", { name: /^Up to date/ })).toBeInTheDocument();
     expect(r[0]).toHaveTextContent("boxship");
     expect(r[1]).toHaveTextContent("nginx:1.27");
     expect(r[1]).toHaveTextContent("111111111111 → 222222222222");
     expect(r[2]).toHaveTextContent("postgres:17");
     expect(r[2]).toHaveTextContent("stack · db");
     expect(r[3]).toHaveTextContent("sign-in needed");
-    expect(r[5]).toHaveTextContent("pinned by digest");
+    expect(r[4]).toHaveTextContent("pinned by digest");
     expect(screen.getByText(/^Last check/)).toBeInTheDocument();
     // BoxShip's own container has no Update button here.
     expect(within(r[0]).queryByRole("button", { name: /^Update/ })).not.toBeInTheDocument();
