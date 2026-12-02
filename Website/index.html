@@ -46,7 +46,7 @@
     <section class="hero">
       <div class="wrap">
         <div>
-          <p class="eyebrow">BoxShip 1.1 · free and open source</p>
+          <p class="eyebrow">BoxShip 1.2 · free and open source</p>
           <h1>Run Docker on all your hosts from one browser tab.</h1>
           <p class="lede">BoxShip is a small, self-hosted web app for your servers. See every container, run Compose stacks, watch CPU and memory, and update images with one click and an automatic rollback, on every host, without SSH.</p>
           <div class="actions">
@@ -109,6 +109,19 @@ BOXSHIP_ADMIN_USERNAME=admin
 
     <section class="block" id="new">
       <div class="wrap">
+        <h2>New in 1.2: automatic updates</h2>
+        <p class="intro">Choose the containers and stacks that should stay up to date by themselves. Everything else still waits for your click.</p>
+        <ul class="features">
+          <li><h3>Automatic, where you choose</h3><p>Switch on Automatic for a container or a stack on a host's Updates page. When a check finds a newer image, BoxShip pulls it, deploys it and waits until it runs well.</p></li>
+          <li><h3>Still safe</h3><p>If the new version fails, the old one comes back by itself, and that version is not tried again. Off by default for everything.</p></li>
+          <li><h3>Keep or delete the previous version</h3><p>One switch in Settings decides whether the old image is kept for a rollback, and for how many days, or deleted as soon as an update has succeeded.</p></li>
+        </ul>
+        <p><a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.2.0">Read the 1.2.0 release notes</a></p>
+      </div>
+    </section>
+
+    <section class="block" id="new-1-1" style="padding-top:0">
+      <div class="wrap">
         <h2>New in 1.1: a new look</h2>
         <p class="intro">The whole interface was redesigned to make busy hosts easier to work with. Nothing about your setup changes: update from Settings and keep your data, compose file and agents as they are.</p>
         <ul class="features">
@@ -125,7 +138,7 @@ BOXSHIP_ADMIN_USERNAME=admin
     <section class="block" id="features" style="padding-top:0">
       <div class="wrap">
         <h2>What it does</h2>
-        <p class="intro">One small container that keeps its data in one folder. No editions, no node limits, no telemetry: everything below is in the free, MIT-licensed 1.1.</p>
+        <p class="intro">One small container that keeps its data in one folder. No editions, no node limits, no telemetry: everything below is in the free, MIT-licensed 1.2.</p>
         <ul class="features">
           <li><h3>Every container at a glance</h3><p>Name, image, state, uptime, ports and compose project, with search and a switch to show stopped ones.</p></li>
           <li><h3>Start, stop, restart</h3><p>Plus pause, kill and remove, with a confirmation before anything destructive.</p></li>
