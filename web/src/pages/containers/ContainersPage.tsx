@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { useHost } from "../../api/hosts";
+import { useContainerRows } from "../../api/metrics";
 import { isOutdated, useOutdatedOnly, useUpdateIndex } from "../../api/updates";
 import {
   isSelfContainer,
@@ -31,6 +32,8 @@ import {
 } from "../../components/ui";
 import { yardBoxes } from "../../components/HostYard";
 import { Yard } from "../../components/Yard";
+import { formatPercent } from "../../components/charts/scale";
+import { formatBytes } from "../../format";
 import { SELF_REFUSED, STOPPED_STATES, actionsFor, formatPort, stateTone } from "./containerState";
 import { PortChip } from "./PortChip";
 
@@ -125,6 +128,15 @@ export function ContainersPage() {
     });
   }, [list.data, search, showStopped, stateFilter, outdatedOnly, updateIndex]);
 
+  // Latest stored CPU and memory by container name; the columns show only when history has any.
+  const metricRows = useContainerRows(hostId).data;
+  const usage = useMemo(
+    () => new Map((Array.isArray(metricRows) ? metricRows : []).flatMap((r) => (r?.latest ? [[r.name, r.latest] as const] : []))),
+    [metricRows],
+  );
+  const showUsage = usage.size > 0;
+  const columns = 4 + (showUsage ? 2 : 0) + (grouped ? 0 : 1);
+
   const boxes = useMemo(() => yardBoxes(list.data ?? [], updateIndex, host), [list.data, updateIndex, host]);
   // Rows in the order shown: piled by project like the yard, or as the engine lists them.
   const groups: [string, Container[]][] = useMemo(() => {
@@ -213,11 +225,13 @@ export function ContainersPage() {
       {actionError && <ErrorBanner onDismiss={() => setActionError(null)}>{actionError}</ErrorBanner>}
 
       <div className={table.wrap}>
-        <table className={`${table.table} min-w-[46rem]`}>
+        <table className={`${table.table} ${showUsage ? "min-w-[56rem]" : "min-w-[46rem]"}`}>
           <thead className={table.head}>
             <tr>
               <th className={table.th}>Container</th>
               <th className={table.th}>State</th>
+              {showUsage && <th className={`${table.th} text-right`}>CPU</th>}
+              {showUsage && <th className={`${table.th} text-right`}>Memory</th>}
               <th className={table.th}>Ports</th>
               {!grouped && <th className={table.th}>Project</th>}
               <th className={`${table.th} text-right`}>Actions</th>
@@ -228,7 +242,7 @@ export function ContainersPage() {
               <Fragment key={group || "all"}>
                 {grouped && (
                   <tr className="border-b border-line bg-surface-2">
-                    <th scope="colgroup" colSpan={4} className="px-4 py-2 text-left text-sm font-semibold">
+                    <th scope="colgroup" colSpan={columns} className="px-4 py-2 text-left text-sm font-semibold">
                       {group || "No project"}
                       <span className="ml-2 font-normal text-muted">
                         {rows.length} {rows.length === 1 ? "container" : "containers"}
@@ -272,6 +286,20 @@ export function ContainersPage() {
                           <span className="text-xs text-muted">{c.status}</span>
                         </div>
                       </td>
+                      {showUsage && (
+                        <td className={`${table.td} text-right whitespace-nowrap tabular-nums`}>
+                          {c.state === "running" ? formatPercent(usage.get(c.name)?.cpu) : <span className="text-muted">—</span>}
+                        </td>
+                      )}
+                      {showUsage && (
+                        <td className={`${table.td} text-right whitespace-nowrap tabular-nums`}>
+                          {c.state === "running" && usage.get(c.name)?.memUsed != null ? (
+                            formatBytes(usage.get(c.name)!.memUsed!)
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
+                      )}
                       <td className={table.td}>
                         {c.ports.length === 0 ? (
                           <span className="text-muted">—</span>
@@ -359,7 +387,7 @@ export function ContainersPage() {
             ))}
             {list.isSuccess && visible.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-10 text-center text-muted">
+                <td colSpan={columns} className="px-3 py-10 text-center text-muted">
                   {list.data.length === 0 ? (
                     <div className="space-y-3">
                       <p>No containers on this host yet.</p>
@@ -378,7 +406,7 @@ export function ContainersPage() {
             )}
             {list.isPending && (
               <tr>
-                <td colSpan={5} className="px-3 py-10 text-center text-muted">
+                <td colSpan={columns} className="px-3 py-10 text-center text-muted">
                   Loading…
                 </td>
               </tr>

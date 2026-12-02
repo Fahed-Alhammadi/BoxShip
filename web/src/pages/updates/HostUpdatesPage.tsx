@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../../api/client";
@@ -62,6 +62,14 @@ const order: Record<UpdateTarget["status"], number> = {
   current: 3,
   "not-checkable": 4,
 };
+
+/** The parts of the list, in the order shown. */
+const GROUPS = ["Update ready", "Could not be checked", "Up to date or ignored"] as const;
+
+function groupOf(t: UpdateTarget): number {
+  if (isOutdated(t)) return 0;
+  return t.status === "error" || t.status === "not-checkable" ? 1 : 2;
+}
 
 /** What an update or rollback acts on: one container, or one BoxShip stack. */
 type Unit =
@@ -234,7 +242,7 @@ export function HostUpdatesPage() {
     () =>
       targets
         .filter((t) => matches(t, filter))
-        .sort((a, b) => order[a.status] - order[b.status] || displayRef(a.imageRef).localeCompare(displayRef(b.imageRef))),
+        .sort((a, b) => groupOf(a) - groupOf(b) || order[a.status] - order[b.status] || displayRef(a.imageRef).localeCompare(displayRef(b.imageRef))),
     [targets, filter],
   );
   const counts = useMemo(() => {
@@ -410,10 +418,23 @@ export function HostUpdatesPage() {
             </tr>
           </thead>
           <tbody>
-            {visible.map((t) => {
+            {visible.map((t, i) => {
               const units = unitsOf(t);
+              const group = groupOf(t);
+              const opens = i === 0 || groupOf(visible[i - 1]) !== group;
               return (
-                <tr key={`${t.imageRef}@${t.imageId}`} className={`${table.row} align-top`}>
+                <Fragment key={`${t.imageRef}@${t.imageId}`}>
+                {opens && (
+                  <tr className="border-b border-line bg-surface-2">
+                    <th scope="colgroup" colSpan={6} className="px-4 py-2 text-left text-sm font-semibold">
+                      {GROUPS[group]}
+                      <span className="ml-2 font-normal text-muted tabular-nums">
+                        {visible.filter((v) => groupOf(v) === group).length}
+                      </span>
+                    </th>
+                  </tr>
+                )}
+                <tr className={`${table.row} align-top`}>
                   <td className={`${table.td} max-w-[18rem] font-mono text-code break-all`}>
                     <span title={t.imageRef} className="text-fg">{displayRef(t.imageRef)}</span>
                     <div className="mt-0.5 text-muted">{shortDigest(t.imageId)}</div>
@@ -489,6 +510,7 @@ export function HostUpdatesPage() {
                     </div>
                   </td>
                 </tr>
+                </Fragment>
               );
             })}
             {q.data && visible.length === 0 && (

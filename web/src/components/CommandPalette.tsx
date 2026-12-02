@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { Box, CornerDownLeft, Search, type LucideProps } from "lucide-react";
+import { useQueries } from "@tanstack/react-query";
+import { Box, CornerDownLeft, Search, Server, type LucideProps } from "lucide-react";
 import type { ComponentType } from "react";
-import { useContainerList } from "../api/containers";
+import { containerListQuery } from "../api/containers";
+import { useHosts } from "../api/hosts";
 import { useAuth } from "../auth/context";
 import { hostGroups } from "./Sidebar";
 
@@ -15,10 +17,13 @@ interface Entry {
 }
 
 const MAX_RESULTS = 12;
+/** Hosts whose containers one search loads at most. */
+const MAX_HOSTS = 24;
 
 /**
- * The search in the top bar (also Ctrl+K / ⌘K): jump to a container of the
- * current host by name, image or project, or to one of the host's pages.
+ * The search in the top bar (also Ctrl+K / ⌘K): jump to a container on any
+ * online host by name, image or project, to a host, or to one of the
+ * current host's pages. The current host's containers come first.
  */
 export function CommandPalette({ hostId }: { hostId: string | null }) {
   const [open, setOpen] = useState(false);
@@ -39,7 +44,6 @@ export function CommandPalette({ hostId }: { hostId: string | null }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        disabled={!hostId}
         className="hidden h-10 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md bg-white/10 px-3 text-left text-sm text-nav-muted hover:bg-white/15 disabled:cursor-default md:flex md:max-w-md"
       >
         <Search aria-hidden="true" className="size-4 shrink-0" />
@@ -48,46 +52,66 @@ export function CommandPalette({ hostId }: { hostId: string | null }) {
           Ctrl K
         </kbd>
       </button>
-      {open && hostId && <PaletteDialog hostId={hostId} onClose={() => setOpen(false)} />}
+      {open && <PaletteDialog hostId={hostId} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 /** The open search: mounted fresh each time, so it always starts empty. */
-function PaletteDialog({ hostId, onClose }: { hostId: string; onClose: () => void }) {
+function PaletteDialog({ hostId, onClose }: { hostId: string | null; onClose: () => void }) {
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
   const navigate = useNavigate();
   const { state } = useAuth();
   const isAdmin = state.status === "authenticated" && state.user.isAdmin;
-  const containers = useContainerList(hostId);
+  const hosts = useHosts().data;
+  // The current host first, then the other online ones.
+  const searched = useMemo(() => {
+    const online = (Array.isArray(hosts) ? hosts : []).filter((h) => h.status === "online" || h.id === hostId);
+    return [...online.filter((h) => h.id === hostId), ...online.filter((h) => h.id !== hostId)].slice(0, MAX_HOSTS);
+  }, [hosts, hostId]);
+  const lists = useQueries({ queries: searched.map((h) => containerListQuery(h.id)) });
+  const loading = lists.some((l) => l.isPending);
+  // A stable value for the memo below: the lists themselves are new objects on every render.
+  const loaded = lists.map((l) => l.dataUpdatedAt).join(",");
 
   const results = useMemo(() => {
-    const base = `/hosts/${encodeURIComponent(hostId)}`;
-    const pages: Entry[] = hostGroups.flatMap((g) =>
-      g.items
-        .filter((i) => isAdmin || !i.adminOnly)
-        .map((i) => ({
-          key: `p:${i.to}`,
-          label: i.label,
-          detail: g.label,
-          to: i.to ? `${base}/${i.to}` : base,
-          icon: i.icon,
-        })),
+    const base = hostId ? `/hosts/${encodeURIComponent(hostId)}` : "";
+    const pages: Entry[] = hostId
+      ? hostGroups.flatMap((g) =>
+          g.items
+            .filter((i) => isAdmin || !i.adminOnly)
+            .map((i) => ({
+              key: `p:${i.to}`,
+              label: i.label,
+              detail: g.label,
+              to: i.to ? `${base}/${i.to}` : base,
+              icon: i.icon,
+            })),
+        )
+      : [];
+    const boxes: Entry[] = searched.flatMap((h, n) =>
+      (lists[n]?.data ?? []).map((c) => {
+        const what = c.composeProject ? `${c.image}, project ${c.composeProject}` : c.image;
+        return {
+          key: `c:${h.id}:${c.id}`,
+          label: c.name,
+          detail: h.id === hostId ? what : `${what}, on ${h.name}`,
+          to: `/hosts/${encodeURIComponent(h.id)}/containers/${encodeURIComponent(c.id)}`,
+          icon: Box,
+        };
+      }),
     );
-    const boxes: Entry[] = (containers.data ?? []).map((c) => ({
-      key: `c:${c.id}`,
-      label: c.name,
-      detail: c.composeProject ? `${c.image}, project ${c.composeProject}` : c.image,
-      to: `${base}/containers/${encodeURIComponent(c.id)}`,
-      icon: Box,
-    }));
+    const others: Entry[] = (Array.isArray(hosts) ? hosts : [])
+      .filter((h) => h.id !== hostId)
+      .map((h) => ({ key: `h:${h.id}`, label: h.name, detail: "Host", to: `/hosts/${encodeURIComponent(h.id)}`, icon: Server }));
     const needle = text.trim().toLowerCase();
-    const all = [...boxes, ...pages];
+    const all = [...boxes, ...pages, ...others];
     return (
-      needle ? all.filter((e) => `${e.label} ${e.detail}`.toLowerCase().includes(needle)) : [...pages, ...boxes]
+      needle ? all.filter((e) => `${e.label} ${e.detail}`.toLowerCase().includes(needle)) : [...pages, ...others, ...boxes]
     ).slice(0, MAX_RESULTS);
-  }, [hostId, isAdmin, containers.data, text]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lists is covered by loaded
+  }, [hostId, isAdmin, hosts, searched, loaded, text]);
 
   const go = (e: Entry | undefined) => {
     if (!e) return;
@@ -105,7 +129,7 @@ function PaletteDialog({ hostId, onClose }: { hostId: string; onClose: () => voi
                 autoFocus
                 type="search"
                 aria-label="Search containers and pages"
-                placeholder="Container name, image, project or page"
+                placeholder="Container name, image, project, host or page"
                 className="h-13 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
                 value={text}
                 onChange={(e) => {
@@ -144,7 +168,7 @@ function PaletteDialog({ hostId, onClose }: { hostId: string; onClose: () => voi
               ))}
               {results.length === 0 && (
                 <li className="px-4 py-6 text-center text-sm text-muted">
-                  {containers.isPending ? "Loading…" : "Nothing on this host matches."}
+                  {loading ? "Loading…" : "Nothing matches."}
                 </li>
               )}
             </ul>

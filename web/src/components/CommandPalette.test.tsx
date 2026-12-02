@@ -22,13 +22,26 @@ const containers = [
   { id: "a1", name: "grafana", image: "grafana/grafana:11", imageId: "", state: "running", status: "Up", created: 0, composeProject: "monitoring", ports: null, labels: null },
 ];
 
+const onNas = [{ ...containers[0], id: "b1", name: "plex", image: "plexinc/pms:1", composeProject: "media" }];
+const hosts = [
+  { id: "local", name: "atlas", kind: "local", status: "online" },
+  { id: "nas", name: "nas", kind: "agent", status: "online" },
+  { id: "old", name: "attic", kind: "agent", status: "offline" },
+];
+
 function renderPalette() {
-  mockFetch((url) => (url.includes("/containers") ? jsonResponse(200, containers) : jsonResponse(404, { error: "no" })));
+  mockFetch((url) => {
+    if (url.includes("/hosts/local/containers")) return jsonResponse(200, containers);
+    if (url.includes("/hosts/nas/containers")) return jsonResponse(200, onNas);
+    if (url.endsWith("/api/hosts")) return jsonResponse(200, hosts);
+    return jsonResponse(404, { error: "no" });
+  });
   renderWithProviders(
     <AuthContext.Provider value={auth}>
       <Routes>
         <Route path="/" element={<CommandPalette hostId="local" />} />
         <Route path="/hosts/local/containers/a1" element={<p>grafana page</p>} />
+        <Route path="/hosts/nas/containers/b1" element={<p>plex page</p>} />
       </Routes>
     </AuthContext.Provider>,
     "/",
@@ -48,6 +61,20 @@ describe("CommandPalette", () => {
     expect(await screen.findByRole("option", { name: /grafana/ })).toBeInTheDocument();
     await user.keyboard("{Enter}");
     expect(await screen.findByText("grafana page")).toBeInTheDocument();
+  });
+
+  it("finds containers on the other online hosts, and the hosts themselves", async () => {
+    renderPalette();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Search containers and pages/ }));
+    const input = screen.getByRole("searchbox", { name: "Search containers and pages" });
+    await user.type(input, "attic");
+    expect(await screen.findByRole("option", { name: /attic.*Host/ })).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "plex");
+    expect(await screen.findByRole("option", { name: /plex.*on nas/ })).toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("plex page")).toBeInTheDocument();
   });
 
   it("opens with Ctrl+K and closes with Escape", async () => {

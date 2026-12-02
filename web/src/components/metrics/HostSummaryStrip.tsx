@@ -25,9 +25,10 @@ export function diskOf(latest: HostPoint | null, disks: Disk[] | null | undefine
  * The metrics part of a host card on the home page: CPU, memory and disk
  * meters, network traffic, a one-hour CPU sparkline, running/stopped counts
  * and a GPU badge. summary is undefined while loading or when the host has
- * no row; an offline host shows its last values greyed.
+ * no row; an offline host shows its last values greyed. flat drops the
+ * rule above it (the hosts list puts it in a column of the host's row).
  */
-export function HostSummaryStrip({ host, summary }: { host: Host; summary?: HostSummary }) {
+export function HostSummaryStrip({ host, summary, flat }: { host: Host; summary?: HostSummary; flat?: boolean }) {
   if (!summary) return null;
   const latest = summary.latest;
   const stale = host.status !== "online";
@@ -36,7 +37,10 @@ export function HostSummaryStrip({ host, summary }: { host: Host; summary?: Host
   const net = latest && (latest.netRx !== null || latest.netTx !== null);
 
   return (
-    <div className={`mt-3 space-y-2 border-t border-line pt-3 ${stale ? "opacity-70" : ""}`} data-testid="host-summary">
+    <div
+      className={`space-y-2 ${flat ? "" : "mt-3 border-t border-line pt-3"} ${stale ? "opacity-70" : ""}`}
+      data-testid="host-summary"
+    >
       {latest ? (
         <>
           <div className="grid grid-cols-3 gap-3">
