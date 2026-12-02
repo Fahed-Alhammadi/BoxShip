@@ -53,12 +53,23 @@ func dialRaw(t *testing.T, e *env, key ed25519.PrivateKey, token, engineSock str
 	defer cancel()
 	u := *e.url
 	u.Scheme, u.Path = "ws", tunnel.Path
-	ws, _, err := websocket.Dial(ctx, u.String(), &websocket.DialOptions{
-		Subprotocols: []string{tunnel.Subprotocol},
-		HTTPHeader:   http.Header{"User-Agent": []string{"boxship-agent/" + version.Version}},
-	})
-	if err != nil {
-		return nil, err
+	// Every test's agents come from 127.0.0.1 and share the server's limit on
+	// handshakes in progress per address, so a busy run can answer 429 for a
+	// moment. A real agent tries again; so does this one.
+	var ws *websocket.Conn
+	for {
+		c, resp, err := websocket.Dial(ctx, u.String(), &websocket.DialOptions{
+			Subprotocols: []string{tunnel.Subprotocol},
+			HTTPHeader:   http.Header{"User-Agent": []string{"boxship-agent/" + version.Version}},
+		})
+		if err == nil {
+			ws = c
+			break
+		}
+		if resp == nil || resp.StatusCode != http.StatusTooManyRequests || ctx.Err() != nil {
+			return nil, err
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	readMsg := func(v any) error {
 		_, b, err := ws.Read(ctx)
