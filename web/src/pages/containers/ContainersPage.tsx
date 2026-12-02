@@ -16,11 +16,13 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { MenuButton, MenuDivider, MenuLink, RowMenu } from "../../components/RowMenu";
 import { LogsViewer } from "../../components/LogsViewer";
 import { RenameDialog } from "../../components/RenameDialog";
+import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Play, Plus, RotateCw, ScrollText, Square, SquareTerminal } from "lucide-react";
+import { Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
 import {
   Badge,
+  Button,
   ButtonLink,
   ErrorBanner,
   IconButton,
@@ -39,6 +41,7 @@ import { PortChip } from "./PortChip";
 
 const REFRESH_MS = 5000;
 const GROUPED_KEY = "boxship-containers-grouped";
+const NOUN = ["container", "containers"] as const;
 
 function readGrouped(): boolean {
   try {
@@ -80,6 +83,8 @@ export function ContainersPage() {
     }
   };
   const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [bulkRemove, setBulkRemove] = useState<{ volumes: boolean; force: boolean } | null>(null);
   const [killTarget, setKillTarget] = useState<Container | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
   const [logsFor, setLogsFor] = useState<Container | null>(null);
@@ -135,7 +140,7 @@ export function ContainersPage() {
     [metricRows],
   );
   const showUsage = usage.size > 0;
-  const columns = 4 + (showUsage ? 2 : 0) + (grouped ? 0 : 1);
+  const columns = 5 + (showUsage ? 2 : 0) + (grouped ? 0 : 1);
 
   const boxes = useMemo(() => yardBoxes(list.data ?? [], updateIndex, host), [list.data, updateIndex, host]);
   // Rows in the order shown: piled by project like the yard, or as the engine lists them.
@@ -148,6 +153,28 @@ export function ContainersPage() {
     piles.delete("");
     return [...piles.entries(), ...(alone ? ([["", alone]] as [string, Container[]][]) : [])];
   }, [grouped, visible]);
+
+  // Ticked rows, in the order shown, and what each bulk action applies to.
+  const shown = useMemo(() => groups.flatMap(([, rows]) => rows), [groups]);
+  const selection = useSelection(useMemo(() => shown.map((c) => c.id), [shown]));
+  const bulk = useBulk(
+    selection,
+    NOUN,
+    (o) => {
+      setNotice(o.notice);
+      setActionError(o.error);
+    },
+    () => queryClient.invalidateQueries({ queryKey: listKey }),
+  );
+  const chosen = shown.filter((c) => selection.has(c.id));
+  const notSelf = (c: Container) => !isSelfContainer(host, c.id);
+  const canStart = chosen.filter((c) => STOPPED_STATES.has(c.state));
+  const canStop = chosen.filter((c) => (c.state === "running" || c.state === "restarting") && notSelf(c));
+  const canRestart = chosen.filter((c) => c.state === "running");
+  const canRemove = chosen.filter(notSelf);
+  const act = (label: string, done: string, items: Container[], action: ContainerAction) =>
+    bulk.run(label, done, items, (c) => c.name, (c) => api.post<void>(`${base}/${encodeURIComponent(c.id)}/${action}`));
+  const busy = mutation.isPending || bulk.busy;
 
   function run(c: Container, action: ContainerAction) {
     mutation.mutate({ id: c.id, action });
@@ -223,11 +250,36 @@ export function ContainersPage() {
 
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {actionError && <ErrorBanner onDismiss={() => setActionError(null)}>{actionError}</ErrorBanner>}
+      {notice && (
+        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+          {notice}
+        </p>
+      )}
+
+      <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
+        <Button disabled={canStart.length === 0} onClick={() => act("Starting", "Started", canStart, "start")}>
+          <Play aria-hidden="true" />
+          Start
+        </Button>
+        <Button disabled={canStop.length === 0} onClick={() => act("Stopping", "Stopped", canStop, "stop")}>
+          <Square aria-hidden="true" />
+          Stop
+        </Button>
+        <Button disabled={canRestart.length === 0} onClick={() => act("Restarting", "Restarted", canRestart, "restart")}>
+          <RotateCw aria-hidden="true" />
+          Restart
+        </Button>
+        <Button variant="danger" disabled={canRemove.length === 0} onClick={() => setBulkRemove({ volumes: false, force: false })}>
+          <Trash2 aria-hidden="true" />
+          Remove
+        </Button>
+      </BulkBar>
 
       <div className={table.wrap}>
         <table className={`${table.table} ${showUsage ? "min-w-[56rem]" : "min-w-[46rem]"}`}>
           <thead className={table.head}>
             <tr>
+              <SelectAllCell selection={selection} noun="containers" disabled={bulk.busy} />
               <th className={table.th}>Container</th>
               <th className={table.th}>State</th>
               {showUsage && <th className={`${table.th} text-right`}>CPU</th>}
@@ -258,7 +310,8 @@ export function ContainersPage() {
                   const inline = actions.filter((a) => a.action in iconFor);
                   const more = actions.filter((a) => !(a.action in iconFor));
                   return (
-                    <tr key={c.id} className={table.row}>
+                    <tr key={c.id} className={`${table.row} ${selection.has(c.id) ? "bg-accent-soft/50" : ""}`}>
+                      <SelectCell selection={selection} id={c.id} name={c.name} />
                       <td className={`${table.td} max-w-[30rem]`}>
                         <div className="flex flex-wrap items-center gap-2">
                           <Link to={detail} className="text-base font-semibold text-fg hover:text-accent hover:underline">
@@ -323,7 +376,7 @@ export function ContainersPage() {
                               <IconButton
                                 key={a.action}
                                 label={a.label}
-                                disabled={mutation.isPending}
+                                disabled={busy}
                                 onClick={() => run(c, a.action)}
                               >
                                 <I
@@ -350,7 +403,7 @@ export function ContainersPage() {
                               <MenuButton
                                 key={a.action}
                                 danger={a.danger}
-                                disabled={mutation.isPending}
+                                disabled={busy}
                                 onClick={() => (a.action === "kill" ? setKillTarget(c) : run(c, a.action))}
                               >
                                 {a.label}
@@ -364,7 +417,7 @@ export function ContainersPage() {
                                 <MenuDivider />
                                 <MenuButton
                                   danger
-                                  disabled={mutation.isPending}
+                                  disabled={busy}
                                   onClick={() =>
                                     setRemoveTarget({
                                       container: c,
@@ -458,6 +511,43 @@ export function ContainersPage() {
               type="checkbox"
               checked={removeTarget.force}
               onChange={(e) => setRemoveTarget({ ...removeTarget, force: e.target.checked })}
+            />
+            Force (kill first if running)
+          </label>
+        </ConfirmDialog>
+      )}
+
+      {bulkRemove && (
+        <ConfirmDialog
+          title={`Remove ${canRemove.length} ${canRemove.length === 1 ? "container" : "containers"}?`}
+          confirmLabel="Remove"
+          danger
+          onCancel={() => setBulkRemove(null)}
+          onConfirm={() => {
+            const q = new URLSearchParams();
+            if (bulkRemove.force) q.set("force", "1");
+            if (bulkRemove.volumes) q.set("volumes", "1");
+            const qs = q.size ? `?${q}` : "";
+            setBulkRemove(null);
+            void bulk.run("Removing", "Removed", canRemove, (c) => c.name, (c) => api.del(`${base}/${encodeURIComponent(c.id)}${qs}`));
+          }}
+        >
+          <p>These containers are deleted and cannot be recovered:</p>
+          <p className="font-mono text-code break-all text-fg">{canRemove.map((c) => c.name).join(", ")}</p>
+          {canRemove.length < chosen.length && <p>BoxShip's own container is left out.</p>}
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={bulkRemove.volumes}
+              onChange={(e) => setBulkRemove({ ...bulkRemove, volumes: e.target.checked })}
+            />
+            Also remove anonymous volumes
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={bulkRemove.force}
+              onChange={(e) => setBulkRemove({ ...bulkRemove, force: e.target.checked })}
             />
             Force (kill first if running)
           </label>

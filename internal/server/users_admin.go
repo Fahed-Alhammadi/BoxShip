@@ -2,8 +2,8 @@ package server
 
 // Users API (admin). Lock-out rules: the store never lets the last admin
 // go (store.ErrLastAdmin → 409), and an admin cannot demote, delete or
-// reset the password or two-factor sign-in of their own account here; the
-// Account page does that with the current password.
+// reset the password, two-factor sign-in or passkeys of their own account
+// here; the Account page does that with the current password.
 //
 // Stale clients: whole-list replacements carry the version of the list
 // they replace (409 when it changed), and user-scoped changes may carry
@@ -14,6 +14,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -37,7 +38,57 @@ const (
 	msgStale           = "changed by someone else; reload"
 	msgUserChanged     = "this user was renamed or replaced by someone else; reload"
 	msgVersionRequired = "version is required: send the version of the list you changed"
+	msgBadPersonName   = "at most 64 characters, without line breaks or other control characters"
+	msgBadEmail        = "enter an email address like name@example.com"
 )
+
+// profileInput is the optional first name, last name and email of a
+// request; nil means the field was not sent.
+type profileInput struct {
+	FirstName *string `json:"firstName"`
+	LastName  *string `json:"lastName"`
+	Email     *string `json:"email"`
+}
+
+// check trims the fields and validates them; on failure it writes a 400
+// field error and returns false.
+func (p *profileInput) check(w http.ResponseWriter) bool {
+	for _, f := range []struct {
+		field string
+		v     *string
+		ok    func(string) bool
+		msg   string
+	}{
+		{"firstName", p.FirstName, validate.PersonName, msgBadPersonName},
+		{"lastName", p.LastName, validate.PersonName, msgBadPersonName},
+		{"email", p.Email, validate.Email, msgBadEmail},
+	} {
+		if f.v == nil {
+			continue
+		}
+		*f.v = strings.TrimSpace(*f.v)
+		if !f.ok(*f.v) {
+			writeFieldError(w, f.field, f.msg)
+			return false
+		}
+	}
+	return true
+}
+
+// any reports whether the request carried one of the fields.
+func (p profileInput) any() bool { return p.FirstName != nil || p.LastName != nil || p.Email != nil }
+
+func (p profileInput) store() store.Profile {
+	return store.Profile{FirstName: p.FirstName, LastName: p.LastName, Email: p.Email}
+}
+
+// value is *v, or "" for a field that was not sent.
+func value(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
 
 // adminUserJSON is a user as admins see it (never the password hash).
 type adminUserJSON struct {
@@ -46,6 +97,10 @@ type adminUserJSON struct {
 	IsAdmin            bool      `json:"isAdmin"`
 	MustChangePassword bool      `json:"mustChangePassword"`
 	TwoFactorEnabled   bool      `json:"twoFactorEnabled"`
+	Passkeys           int       `json:"passkeys"`  // how many passkeys the user can sign in with
+	FirstName          string    `json:"firstName"` // "" when not set, as lastName and email
+	LastName           string    `json:"lastName"`
+	Email              string    `json:"email"`
 	CreatedAt          time.Time `json:"createdAt"`
 	TeamIDs            []int64   `json:"teamIds"`
 	HostIDs            []string  `json:"hostIds"` // direct grants
@@ -57,6 +112,7 @@ func newAdminUserJSON(u store.UserListing) adminUserJSON {
 	return adminUserJSON{
 		ID: u.ID, Username: u.Username, IsAdmin: u.IsAdmin, MustChangePassword: u.MustChangePassword,
 		TwoFactorEnabled: u.TwoFactorEnabled, CreatedAt: u.CreatedAt, TeamIDs: u.TeamIDs, HostIDs: u.HostIDs,
+		FirstName: u.FirstName, LastName: u.LastName, Email: u.Email, Passkeys: u.Passkeys,
 		HostsVersion: store.ListVersion(u.HostIDs),
 	}
 }
@@ -202,6 +258,7 @@ func (s *server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 		IsAdmin  bool   `json:"isAdmin"`
+		profileInput
 	}
 	if !decodeJSON(w, r, maxUsersBody, &req) {
 		return
@@ -214,17 +271,22 @@ func (s *server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "password", err.Error())
 		return
 	}
+	if !req.profileInput.check(w) {
+		return
+	}
 	hash, err := auth.HashPassword(req.Password)
 	if err != nil {
 		s.writeUserStoreError(w, err, "user")
 		return
 	}
-	u, err := s.Store.CreateUserMustChange(r.Context(), req.Username, hash, req.IsAdmin)
+	u, err := s.Store.CreateUserWithProfile(r.Context(), req.Username, hash, req.IsAdmin,
+		value(req.FirstName), value(req.LastName), value(req.Email))
 	if err != nil {
 		s.writeUserStoreError(w, err, "user")
 		return
 	}
 	s.Logger.Info("user created", "userId", u.ID, "user", u.Username, "admin", u.IsAdmin, "by", adminName(r))
+	s.mailWelcome(u)
 	s.writeUser(w, r, http.StatusCreated, u.ID)
 }
 
@@ -236,12 +298,16 @@ func (s *server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username *string `json:"username"`
 		IsAdmin  *bool   `json:"isAdmin"`
+		profileInput
 	}
 	if !decodeJSON(w, r, maxUsersBody, &req) {
 		return
 	}
 	if req.Username != nil && !validate.Username(*req.Username) {
 		writeFieldError(w, "username", msgBadUsername)
+		return
+	}
+	if !req.profileInput.check(w) {
 		return
 	}
 	if req.IsAdmin != nil && !*req.IsAdmin && isCurrentUser(r, id) {
@@ -264,6 +330,16 @@ func (s *server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.IsAdmin != nil && *req.IsAdmin != before.IsAdmin {
 		s.Logger.Info("user role changed", "userId", id, "user", before.Username, "admin", *req.IsAdmin, "by", adminName(r))
+	}
+	if req.profileInput.any() {
+		if err := s.Store.SetUserProfile(r.Context(), id, req.profileInput.store()); err != nil {
+			s.writeUserStoreError(w, err, "user")
+			return
+		}
+		if req.Email != nil && *req.Email != before.Email {
+			// The email is where a password reset link goes: worth a line.
+			s.Logger.Info("user email changed by an administrator", "userId", id, "user", before.Username, "by", adminName(r))
+		}
 	}
 	s.writeUser(w, r, http.StatusOK, id)
 }
@@ -339,7 +415,7 @@ func (s *server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// Sessions, grants, memberships and recovery codes go with the row.
+	// Sessions, grants, memberships, recovery codes and passkeys go with the row.
 	if err := s.Store.DeleteUser(r.Context(), id); err != nil {
 		s.writeUserStoreError(w, err, "user")
 		return

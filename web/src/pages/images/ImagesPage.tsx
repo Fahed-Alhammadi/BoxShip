@@ -6,6 +6,7 @@ import { useUpdateIndex } from "../../api/updates";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ImportDialog } from "../../components/ImportDialog";
 import { PullDialog } from "../../components/PullDialog";
+import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { RollbackImageChip } from "../../components/updates/RollbackImageChip";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { Download, FileDown, Hammer, Tag, Trash2, Upload } from "lucide-react";
@@ -19,6 +20,7 @@ const FILTERS = [
   { id: "dangling", label: "Dangling" },
 ] as const;
 type Filter = (typeof FILTERS)[number]["id"];
+const NOUN = ["image", "images"] as const;
 
 function matches(img: ImageSummary, f: Filter): boolean {
   switch (f) {
@@ -105,6 +107,20 @@ export function ImagesPage() {
     );
   }, [list.data, filter, search]);
 
+  const selection = useSelection(useMemo(() => visible.map((i) => i.id), [visible]));
+  const bulk = useBulk(
+    selection,
+    NOUN,
+    (o) => {
+      setNotice(o.notice);
+      setError(o.error);
+    },
+    refresh,
+  );
+  const chosen = visible.filter((i) => selection.has(i.id));
+  const [bulkRemove, setBulkRemove] = useState<{ force: boolean } | null>(null);
+  const busy = mutation.isPending || bulk.busy;
+
   function confirm(d: Dialog) {
     setDialog(null);
     mutation.mutate(d);
@@ -146,10 +162,18 @@ export function ImagesPage() {
         </p>
       )}
 
+      <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
+        <Button variant="danger" onClick={() => setBulkRemove({ force: false })}>
+          <Trash2 aria-hidden="true" />
+          Remove
+        </Button>
+      </BulkBar>
+
       <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-xs">
         <table className="w-full min-w-[48rem] text-left text-sm">
           <thead className="border-b border-line bg-surface-2 text-xs text-muted">
             <tr>
+              <SelectAllCell selection={selection} noun="images" disabled={bulk.busy} />
               <th className="px-3 py-2 font-medium">Tags</th>
               <th className="px-3 py-2 font-medium">ID</th>
               <th className="px-3 py-2 font-medium">Size</th>
@@ -163,7 +187,11 @@ export function ImagesPage() {
               const detail = `${page}/${encodeURIComponent(img.id)}`;
               const name = imageName(img);
               return (
-                <tr key={img.id} className="border-b border-line last:border-0 hover:bg-surface-2">
+                <tr
+                  key={img.id}
+                  className={`border-b border-line last:border-0 hover:bg-surface-2 ${selection.has(img.id) ? "bg-accent-soft/50" : ""}`}
+                >
+                  <SelectCell selection={selection} id={img.id} name={name === "<none>" ? shortId(img.id) : name} />
                   <td className="px-3 py-2 font-mono text-code break-all">
                     <Link to={detail} className="hover:text-accent hover:underline">
                       {name}
@@ -199,7 +227,7 @@ export function ImagesPage() {
                       <IconButton
                         tone="danger"
                         label={`Remove ${name}`}
-                        disabled={mutation.isPending}
+                        disabled={busy}
                         onClick={() => setDialog({ kind: "remove", image: img, force: false })}
                       >
                         <Trash2 aria-hidden="true" />
@@ -211,14 +239,14 @@ export function ImagesPage() {
             })}
             {list.isSuccess && visible.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                <td colSpan={7} className="px-3 py-6 text-center text-muted">
                   No images to show.
                 </td>
               </tr>
             )}
             {list.isPending && (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                <td colSpan={7} className="px-3 py-6 text-center text-muted">
                   Loading…
                 </td>
               </tr>
@@ -226,6 +254,32 @@ export function ImagesPage() {
           </tbody>
         </table>
       </div>
+
+      {bulkRemove && (
+        <ConfirmDialog
+          title={`Remove ${chosen.length} ${chosen.length === 1 ? "image" : "images"}?`}
+          confirmLabel="Remove"
+          danger
+          onCancel={() => setBulkRemove(null)}
+          onConfirm={() => {
+            const force = bulkRemove.force;
+            setBulkRemove(null);
+            void bulk.run("Removing", "Removed", chosen, imageName, (i) => removeImage(hostId, i.id, { force }));
+          }}
+        >
+          <p>These images and their tags will be deleted:</p>
+          <p className="font-mono text-code break-all text-fg">
+            {chosen.map((i) => (i.repoTags[0] ? i.repoTags[0] : shortId(i.id))).join(", ")}
+          </p>
+          {chosen.some((i) => i.inUse) && (
+            <p>Some are used by containers. A running container always blocks removal; stopped ones need force.</p>
+          )}
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={bulkRemove.force} onChange={(e) => setBulkRemove({ force: e.target.checked })} />
+            Force
+          </label>
+        </ConfirmDialog>
+      )}
 
       {dialog?.kind === "pull" && (
         <PullDialog

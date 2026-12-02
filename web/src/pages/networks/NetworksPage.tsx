@@ -11,6 +11,7 @@ import {
   type NetworkSummary,
 } from "../../api/networks";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { Plus, Trash2 } from "lucide-react";
 import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, SearchField } from "../../components/ui";
@@ -184,6 +185,8 @@ function subnetsText(n: NetworkSummary): string {
   return s.length ? s.join(", ") : "—";
 }
 
+const NOUN = ["network", "networks"] as const;
+
 /** Network list, create and prune (M2 plan Task 13). */
 export function NetworksPage() {
   const { hostId = "" } = useParams();
@@ -219,6 +222,20 @@ export function NetworksPage() {
     (n) => !needle || [n.name, n.driver, n.id, subnetsText(n)].some((f) => f.toLowerCase().includes(needle)),
   );
   const page = `/hosts/${encodeURIComponent(hostId)}/networks`;
+  // Built-in networks cannot be removed, so they cannot be ticked.
+  const selection = useSelection(rows.filter((n) => !n.predefined).map((n) => n.id));
+  const bulk = useBulk(
+    selection,
+    NOUN,
+    (o) => {
+      setNotice(o.notice);
+      setError(o.error);
+    },
+    refresh,
+  );
+  const chosen = rows.filter((n) => selection.has(n.id));
+  const [bulkRemove, setBulkRemove] = useState(false);
+  const busy = remove.isPending || bulk.busy;
 
   return (
     <section className="space-y-3">
@@ -247,10 +264,18 @@ export function NetworksPage() {
         </p>
       )}
 
+      <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
+        <Button variant="danger" onClick={() => setBulkRemove(true)}>
+          <Trash2 aria-hidden="true" />
+          Remove
+        </Button>
+      </BulkBar>
+
       <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-xs">
         <table className="w-full min-w-[44rem] text-left text-sm">
           <thead className="border-b border-line bg-surface-2 text-xs text-muted">
             <tr>
+              <SelectAllCell selection={selection} noun="networks" disabled={bulk.busy} />
               <th className="px-3 py-2 font-medium">Name</th>
               <th className="px-3 py-2 font-medium">Driver</th>
               <th className="px-3 py-2 font-medium">Scope</th>
@@ -261,7 +286,11 @@ export function NetworksPage() {
           </thead>
           <tbody>
             {rows.map((n) => (
-              <tr key={n.id} className="border-b border-line last:border-0 hover:bg-surface-2">
+              <tr
+                key={n.id}
+                className={`border-b border-line last:border-0 hover:bg-surface-2 ${selection.has(n.id) ? "bg-accent-soft/50" : ""}`}
+              >
+                <SelectCell selection={selection} id={n.predefined ? undefined : n.id} name={n.name} />
                 <td className="px-3 py-2 font-medium">
                   <Link to={`${page}/${encodeURIComponent(n.id)}`} className="hover:text-accent hover:underline">
                     {n.name}
@@ -283,7 +312,7 @@ export function NetworksPage() {
                 <td className="px-3 py-2 tabular-nums">{n.containers}</td>
                 <td className="px-3 py-1.5 text-right">
                   {!n.predefined && (
-                    <IconButton tone="danger" label="Remove" disabled={remove.isPending} onClick={() => setRemoveTarget(n)}>
+                    <IconButton tone="danger" label="Remove" disabled={busy} onClick={() => setRemoveTarget(n)}>
                       <Trash2 aria-hidden="true" />
                     </IconButton>
                   )}
@@ -292,7 +321,7 @@ export function NetworksPage() {
             ))}
             {list.isSuccess && rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted">
+                <td colSpan={7} className="px-3 py-6 text-center text-muted">
                   No networks to show.
                 </td>
               </tr>
@@ -320,6 +349,24 @@ export function NetworksPage() {
             </p>
           ) : (
             <p>The network is removed from this host.</p>
+          )}
+        </ConfirmDialog>
+      )}
+      {bulkRemove && (
+        <ConfirmDialog
+          title={`Remove ${chosen.length} ${chosen.length === 1 ? "network" : "networks"}?`}
+          confirmLabel="Remove"
+          danger
+          onCancel={() => setBulkRemove(false)}
+          onConfirm={() => {
+            setBulkRemove(false);
+            void bulk.run("Removing", "Removed", chosen, (n) => n.name, (n) => networkApi.remove(hostId, n.id));
+          }}
+        >
+          <p>These networks are removed from this host:</p>
+          <p className="font-mono text-code break-all text-fg">{chosen.map((n) => n.name).join(", ")}</p>
+          {chosen.some((n) => n.containers > 0) && (
+            <p>Some still have containers connected. The engine refuses those until the containers are disconnected.</p>
           )}
         </ConfirmDialog>
       )}

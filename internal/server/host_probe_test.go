@@ -169,11 +169,12 @@ func TestMilestone5StubRoutes(t *testing.T) {
 	}
 }
 
-// TestBrandingPathsArePublic: exactly three /api paths answer GET without a
-// session (the login page's branding); changing them needs an admin; every
-// other /api path still needs a session.
+// TestBrandingPathsArePublic: exactly four /api paths answer GET without a
+// session (the login page's branding, and whether it offers "Forgot
+// password?"); changing them needs an admin; every other /api path still
+// needs a session.
 func TestBrandingPathsArePublic(t *testing.T) {
-	want := []string{"/api/branding", "/api/branding/favicon", "/api/branding/logo"}
+	want := []string{"/api/auth/options", "/api/branding", "/api/branding/favicon", "/api/branding/logo"}
 	got := slices.Clone(publicReadPaths)
 	slices.Sort(got)
 	if !slices.Equal(got, want) {

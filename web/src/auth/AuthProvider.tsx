@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useQueryClient } from "@tanstack/react-query";
 import { isTwoFactorChallenge, loginSecondStep as postSecondStep, type LoginResponse, type SecondFactor } from "../api/account";
 import { api, onUnauthorized, setCsrfToken } from "../api/client";
+import { signInWithPasskey } from "../api/passkeys";
 import type { Session, User } from "../api/types";
 import { AuthContext, type AuthState } from "./context";
 
@@ -54,6 +55,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [signedIn],
   );
 
+  const loginWithPasskey = useCallback(async () => {
+    signedIn(await signInWithPasskey());
+  }, [signedIn]);
+
   const logout = useCallback(async () => {
     try {
       await api.post("/auth/logout");
@@ -69,8 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [signedIn]);
 
   const value = useMemo(
-    () => ({ state, login, loginSecondStep, logout, setUser, refresh, endSession }),
-    [state, login, loginSecondStep, logout, setUser, refresh, endSession],
+    () => ({ state, login, loginSecondStep, loginWithPasskey, logout, setUser, refresh, endSession }),
+    [state, login, loginSecondStep, loginWithPasskey, logout, setUser, refresh, endSession],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

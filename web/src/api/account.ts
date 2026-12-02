@@ -1,7 +1,7 @@
 // Own-account API: the second sign-in step, password change, two-factor
 // setup, recovery codes and deleting the account.
 import { api, send } from "./client";
-import type { Session } from "./types";
+import type { Session, User } from "./types";
 
 /** Answer of POST /auth/login when two-factor sign-in is on: no session yet. */
 export interface TwoFactorChallenge {
@@ -54,3 +54,32 @@ export async function deleteAccount(password: string, code?: string): Promise<vo
   const body = code ? { password, code } : { password };
   await send("DELETE", "/account", { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 }
+
+export interface ProfileChange {
+  firstName: string;
+  lastName: string;
+  email: string;
+  /** The current password: needed only when the email address changes. */
+  password?: string;
+}
+
+/** Saves the signed-in user's own names and email address; resolves with the updated user. */
+export async function updateProfile(change: ProfileChange): Promise<User> {
+  const r = await api.patch<User | Session>("/account/profile", change);
+  return "user" in r ? r.user : r;
+}
+
+/** What the sign-in page may offer (public, no session). */
+export interface AuthOptions {
+  forgotPassword: boolean;
+  /** Passkey sign-in can be used at this address. */
+  passkeys?: boolean;
+}
+
+export const authOptions = () => api.get<AuthOptions>("/auth/options");
+
+/** Asks for a reset link by email. The answer never says whether the account exists. */
+export const forgotPassword = (username: string) => api.post<void>("/auth/forgot", { username });
+
+/** Sets a new password with the token from the emailed link. */
+export const resetPassword = (token: string, password: string) => api.post<void>("/auth/reset", { token, password });

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fahed-alhammadi/boxship/internal/auth"
 	"github.com/fahed-alhammadi/boxship/internal/store"
@@ -162,6 +163,30 @@ func TestUsersReset2FAAndMakeAdmin(t *testing.T) {
 	}
 	if u, _ := st.UserByID(context.Background(), bobID); !u.IsAdmin {
 		t.Fatal("not admin")
+	}
+}
+
+func TestUsersRemovePasskeys(t *testing.T) {
+	dir, st, bobID, token := b4UsersDB(t)
+	ctx := context.Background()
+	for i := range 2 {
+		if _, err := st.AddPasskey(ctx, store.Passkey{UserID: bobID, CredentialID: []byte{byte(i)}, PublicKey: []byte{1},
+			AAGUID: make([]byte, 16), Name: "key", CreatedAt: time.Now()}, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out, errb := b4RunUsers(dir, "", "remove-passkeys", "bob")
+	if code != 0 || !strings.Contains(out, "Removed 2 passkey(s) of bob") {
+		t.Fatalf("%d %s %s", code, out, errb)
+	}
+	if n, _ := st.CountPasskeys(ctx, bobID); n != 0 {
+		t.Fatalf("%d passkeys left", n)
+	}
+	if b4SessionAlive(st, token) {
+		t.Fatal("session kept")
+	}
+	if code, _, _ := b4RunUsers(dir, "", "remove-passkeys"); code != 2 {
+		t.Fatalf("missing name: exit %d", code)
 	}
 }
 

@@ -1,7 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Navigate, useNavigate } from "react-router";
-import { ShieldCheck } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, Navigate, useNavigate } from "react-router";
+import { KeyRound, ShieldCheck } from "lucide-react";
+import { authOptions } from "../api/account";
 import { ApiError } from "../api/client";
+import { isPasskeyCancelled, passkeyErrorMessage, passkeysSupported } from "../api/passkeys";
 import type { Branding } from "../api/types";
 import { useAuth } from "../auth/context";
 import { useBranding } from "../branding/useBranding";
@@ -12,8 +14,34 @@ import { Button, ErrorBanner, inputClass } from "../components/ui";
 
 const SIGN_IN_EXPIRED = "sign-in expired, start again";
 
+/** The card of the sign-in screens: a card on navy on small screens, plain on the wide layout's panel. */
+export const loginCard =
+  "relative w-full max-w-sm space-y-4 rounded-md border border-line bg-surface p-7 shadow-2xl shadow-black/30 lg:border-0 lg:p-0 lg:shadow-none";
+
+/**
+ * What the server says the sign-in page may offer: "Forgot password?" and
+ * passkey sign-in. Both are off while unknown.
+ */
+function useSignInOptions(): { forgotPassword: boolean; passkeys: boolean } {
+  const [options, setOptions] = useState({ forgotPassword: false, passkeys: false });
+  useEffect(() => {
+    let cancelled = false;
+    authOptions()
+      .then((o) => {
+        if (!cancelled) setOptions({ forgotPassword: o?.forgotPassword === true, passkeys: o?.passkeys === true });
+      })
+      .catch(() => {
+        // An older server or no connection: no link, no passkey button.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return options;
+}
+
 export function LoginPage() {
-  const { state, login, loginSecondStep } = useAuth();
+  const { state, login, loginSecondStep, loginWithPasskey } = useAuth();
   const { appName, loginBanner } = useBranding();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
@@ -23,6 +51,11 @@ export function LoginPage() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const options = useSignInOptions();
+  const forgotPassword = options.forgotPassword;
+  // Only where it can work: the server offers it and this browser, at this address, has WebAuthn.
+  const [passkeys] = useState(passkeysSupported);
+  const offerPasskey = options.passkeys && passkeys;
 
   if (state.status === "authenticated") return <Navigate to="/" replace />;
 
@@ -60,6 +93,20 @@ export function LoginPage() {
     });
   }
 
+  async function onPasskey() {
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithPasskey();
+      void navigate("/", { replace: true });
+    } catch (err) {
+      // Closing the browser's sheet is a choice, not a failure: back to the form.
+      if (!isPasskeyCancelled(err)) setError(passkeyErrorMessage(err, "Could not sign in with a passkey. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function onCode(e: FormEvent) {
     e.preventDefault();
     if (!challenge) return;
@@ -70,7 +117,7 @@ export function LoginPage() {
     });
   }
 
-  const card = "relative w-full max-w-sm space-y-4 rounded-md border border-line bg-surface p-7 shadow-2xl shadow-black/30 lg:border-0 lg:p-0 lg:shadow-none";
+  const card = loginCard;
 
   if (challenge) {
     return (
@@ -186,6 +233,26 @@ export function LoginPage() {
         <Button type="submit" variant="primary" className="h-10 w-full text-sm" disabled={busy}>
           Sign in
         </Button>
+        {forgotPassword && (
+          <p className="text-center text-sm">
+            <Link to="/forgot-password" className="text-accent hover:underline">
+              Forgot password?
+            </Link>
+          </p>
+        )}
+        {offerPasskey && (
+          <>
+            <div role="separator" className="flex items-center gap-3 text-xs text-muted">
+              <span aria-hidden="true" className="h-px flex-1 bg-line" />
+              or
+              <span aria-hidden="true" className="h-px flex-1 bg-line" />
+            </div>
+            <Button className="h-10 w-full text-sm" disabled={busy} onClick={() => void onPasskey()}>
+              <KeyRound aria-hidden="true" />
+              Sign in with a passkey
+            </Button>
+          </>
+        )}
       </form>
     </LoginFrame>
   );
@@ -207,7 +274,7 @@ const ART_FILL = { b: "", c: "[--yard-fill:var(--box-self)]", u: "[--yard-fill:v
  * The sign-in screen: on wide screens a navy panel with a yard of boxes
  * beside the form; on small ones the form alone on navy.
  */
-function LoginFrame({ children }: { children: ReactNode }) {
+export function LoginFrame({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-screen bg-nav-bg lg:grid-cols-[1.15fr_1fr]">
       <div aria-hidden="true" className="hidden flex-col justify-end p-14 text-white lg:flex">

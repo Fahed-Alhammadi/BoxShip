@@ -5,6 +5,7 @@ package main
 //	boxship users list
 //	boxship users set-password NAME   (new password on stdin)
 //	boxship users reset-2fa NAME
+//	boxship users remove-passkeys NAME
 //	boxship users make-admin NAME
 //
 // It opens the server's database (BOXSHIP_DATA_DIR, WAL mode, so it is safe
@@ -31,7 +32,7 @@ import (
 )
 
 // usersUsage is printed for a missing or unknown users subcommand.
-const usersUsage = "usage: boxship users [list|set-password NAME|reset-2fa NAME|make-admin NAME]"
+const usersUsage = "usage: boxship users [list|set-password NAME|reset-2fa NAME|remove-passkeys NAME|make-admin NAME]"
 
 // usersGeteuid is the effective user id; tests replace it.
 var usersGeteuid = os.Geteuid
@@ -77,7 +78,7 @@ func runUsers(args []string, getenv func(string) string, stdin io.Reader, stdout
 	}
 	switch {
 	case args[0] == "list" && len(args) == 1:
-	case (args[0] == "set-password" || args[0] == "reset-2fa" || args[0] == "make-admin") && len(args) == 2:
+	case (args[0] == "set-password" || args[0] == "reset-2fa" || args[0] == "remove-passkeys" || args[0] == "make-admin") && len(args) == 2:
 	default:
 		fmt.Fprintln(stderr, usersUsage)
 		return 2
@@ -160,6 +161,12 @@ func usersCommand(args []string, getenv func(string) string, stdin io.Reader, st
 			return err
 		}
 		fmt.Fprintf(stdout, "Two-factor sign-in is off for %s; their sessions were ended.\n", u.Username)
+	case "remove-passkeys":
+		n, err := st.DeleteUserPasskeys(ctx, u.ID, true)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Removed %d passkey(s) of %s; their sessions were ended.\n", n, u.Username)
 	case "make-admin":
 		if err := st.SetUserAdmin(ctx, u.ID, true); err != nil {
 			return err
@@ -177,7 +184,7 @@ func usersList(ctx context.Context, st *store.Store, stdout io.Writer) error {
 	// By id: the first admin first, as `boxship users` always listed.
 	slices.SortFunc(users, func(a, b store.UserListing) int { return cmp.Compare(a.ID, b.ID) })
 	tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tUSERNAME\tROLE\tTWO-FACTOR\tMUST CHANGE PASSWORD")
+	fmt.Fprintln(tw, "ID\tUSERNAME\tROLE\tTWO-FACTOR\tMUST CHANGE PASSWORD\tNAME")
 	yesNo := map[bool]string{true: "yes", false: "no"}
 	for _, u := range users {
 		role := "user"
@@ -188,7 +195,7 @@ func usersList(ctx context.Context, st *store.Store, stdout io.Writer) error {
 		if u.TwoFactorEnabled {
 			twoFactor = "on"
 		}
-		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\n", u.ID, u.Username, role, twoFactor, yesNo[u.MustChangePassword])
+		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n", u.ID, u.Username, role, twoFactor, yesNo[u.MustChangePassword], u.FullName())
 	}
 	return tw.Flush()
 }

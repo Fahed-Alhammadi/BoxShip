@@ -59,6 +59,44 @@ describe("UserDetailPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("BoxShip needs at least one administrator");
   });
 
+  it("edits the names and email, naming the user it means, with the server's field error", async () => {
+    const dana = b3User({ id: 3, username: "dana", firstName: "Dana", email: "dana@example.com" });
+    let answer = jsonResponse(400, { error: "this email address is already used", field: "email" });
+    const world = {
+      me: admin,
+      users: [admin, dana],
+      teams: [],
+      extra: (path: string, init: RequestInit) => (path === "/api/users/3" && init.method === "PATCH" ? answer : undefined),
+    };
+    const fetchFn = b3Render(world, "/settings/users/3");
+    const user = userEvent.setup();
+    // The title is the full name, with the username under it.
+    expect(await screen.findByRole("heading", { name: "Dana" })).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Save profile" });
+    expect(save).toBeDisabled();
+    expect(screen.getByLabelText("First name")).toHaveValue("Dana");
+    await user.type(screen.getByLabelText("Last name"), "Reyes");
+    const email = screen.getByLabelText("Email");
+    await user.clear(email);
+    await user.type(email, "d.reyes@example.com");
+    await user.click(save);
+    expect(await screen.findByText("this email address is already used")).toBeInTheDocument();
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument(); // shown under the field only
+
+    const saved = { ...dana, lastName: "Reyes", email: "d.reyes@example.com" };
+    answer = jsonResponse(200, saved);
+    world.users = [admin, saved];
+    await user.click(save);
+    expect(await screen.findByRole("status")).toHaveTextContent("Profile saved.");
+    expect(await screen.findByRole("heading", { name: "Dana Reyes" })).toBeInTheDocument();
+    const sent = { firstName: "Dana", lastName: "Reyes", email: "d.reyes@example.com" };
+    expect(b3Writes(fetchFn)).toEqual([
+      ["PATCH", "/api/users/3?expectUsername=dana", sent],
+      ["PATCH", "/api/users/3?expectUsername=dana", sent],
+    ]);
+  });
+
   it("hides the host picker for administrators", async () => {
     b3Render({ me: admin, users: [admin, admin2], teams: [] }, "/settings/users/3");
     expect(await screen.findByText("Administrators can use every host.")).toBeInTheDocument();
@@ -211,5 +249,42 @@ describe("UserDetailPage", () => {
   it("says when the user does not exist", async () => {
     b3Render({ me: admin, users: [admin], teams: [] }, "/settings/users/42");
     expect(await screen.findByText("This user does not exist (any more).")).toBeInTheDocument();
+  });
+
+  it("shows the passkey count and removes the passkeys after a confirmation", async () => {
+    const eve = b3User({ id: 4, username: "eve", passkeys: 2 });
+    const fetchFn = b3Render(
+      {
+        me: admin,
+        users: [admin, eve],
+        teams: [],
+        extra: (path, init) =>
+          path === "/api/users/4/passkeys" && init.method === "DELETE" ? new Response(null, { status: 204 }) : undefined,
+      },
+      "/settings/users/4",
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Remove passkeys" }));
+    expect(screen.getByText("2 passkeys")).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Remove the passkeys of eve?" });
+    expect(dialog).toHaveTextContent("signs them out everywhere");
+    expect(b3Writes(fetchFn)).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Remove passkeys" }));
+    expect(await screen.findByText("Passkeys removed.")).toBeInTheDocument();
+    expect(b3Writes(fetchFn)).toEqual([["DELETE", "/api/users/4/passkeys?expectUsername=eve", undefined]]);
+  });
+
+  it("offers no passkey removal for a user without passkeys", async () => {
+    b3Render({ me: admin, users: [admin, bob], teams: [] }, "/settings/users/2");
+    expect(await screen.findByRole("button", { name: "Set new password" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove passkeys" })).not.toBeInTheDocument();
+    expect(screen.getByText("None")).toBeInTheDocument();
+  });
+
+  it("offers no passkey removal on your own page", async () => {
+    const me = b3User({ id: 1, username: "admin", isAdmin: true, passkeys: 3 });
+    b3Render({ me, users: [me, admin2], teams: [] }, "/settings/users/1");
+    expect(await screen.findByText("3 passkeys")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove passkeys" })).not.toBeInTheDocument();
   });
 });

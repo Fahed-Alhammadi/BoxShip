@@ -2,10 +2,12 @@ import { Navigate, Route, Routes } from "react-router";
 import { HostLayout } from "./components/HostLayout";
 import { Layout } from "./components/Layout";
 import { lazyPage } from "./lazyPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { HostsPage } from "./pages/HostsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 
-// Every page except the two first screens (sign-in and the host list) loads
+// Every page except the first screens (sign-in, its two password pages and the host list) loads
 // on demand; the Suspense fallback lives in Layout and HostLayout.
 const AdoptPage = lazyPage(() => import("./pages/stacks/AdoptPage"), "AdoptPage");
 const BrandingPage = lazyPage(() => import("./pages/settings/BrandingPage"), "BrandingPage");
@@ -17,6 +19,7 @@ const ContainerFormPage = lazyPage(() => import("./pages/containers/ContainerFor
 const ContainersPage = lazyPage(() => import("./pages/containers/ContainersPage"), "ContainersPage");
 const BoxShipUpdatesPage = lazyPage(() => import("./pages/settings/BoxShipUpdatesPage"), "BoxShipUpdatesPage");
 const ExternalStackPage = lazyPage(() => import("./pages/stacks/ExternalStackPage"), "ExternalStackPage");
+const EmailSettingsPage = lazyPage(() => import("./pages/settings/EmailSettingsPage"), "EmailSettingsPage");
 const EventsPage = lazyPage(() => import("./pages/EventsPage"), "EventsPage");
 const HostMetricsPage = lazyPage(() => import("./pages/metrics/HostMetricsPage"), "HostMetricsPage");
 const HostOverviewPage = lazyPage(() => import("./pages/HostOverviewPage"), "HostOverviewPage");
@@ -46,6 +49,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<Layout />}>
         <Route index element={<HostsPage />} />
         <Route path="/hosts/:hostId" element={<HostLayout />}>
@@ -80,6 +85,7 @@ export function App() {
         <Route path="/settings/account/password" element={<ChangePasswordPage />} />
         <Route path="/settings/account/two-factor" element={<TwoFactorPage />} />
         <Route path="/settings/server" element={<ServerSettingsPage />} />
+        <Route path="/settings/email" element={<EmailSettingsPage />} />
         <Route path="/settings/branding" element={<BrandingPage />} />
         <Route path="/settings/users" element={<UsersPage />} />
         <Route path="/settings/users/:userId" element={<UserDetailPage />} />

@@ -163,6 +163,42 @@ func (s *server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	s.writeAccountSession(w, r, u.ID, sess.CSRFToken)
 }
 
+// handleAccountProfile: {firstName, lastName, email, password}: the user's
+// own optional details (a field left out stays as it is). Changing the
+// email needs the current password: password reset links go there, so a
+// borrowed session must not be able to point it at another mailbox.
+// Answers like GET /auth/me.
+func (s *server) handleAccountProfile(w http.ResponseWriter, r *http.Request) {
+	u, _ := currentUser(r.Context())
+	sess, _ := currentSession(r.Context())
+	var body struct {
+		profileInput
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, maxAccountBody, &body) || !body.profileInput.check(w) {
+		return
+	}
+	emailChanged := body.Email != nil && *body.Email != u.Email
+	if emailChanged {
+		if body.Password == "" {
+			writeFieldError(w, "password", "enter your current password to change your email address")
+			return
+		}
+		if !s.verifyAccount(w, r, u, "password", body.Password, false, "") {
+			return
+		}
+	}
+	if err := s.Store.SetUserProfile(r.Context(), u.ID, body.profileInput.store()); err != nil {
+		s.Logger.Error("account profile: store", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if emailChanged {
+		s.Logger.Info("email changed", "user", u.Username)
+	}
+	s.writeAccountSession(w, r, u.ID, sess.CSRFToken)
+}
+
 // writeAccountSession answers with the user's current state, like GET /auth/me.
 func (s *server) writeAccountSession(w http.ResponseWriter, r *http.Request, userID int64, csrf string) {
 	u, err := s.Store.UserByID(r.Context(), userID)

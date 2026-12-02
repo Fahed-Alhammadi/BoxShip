@@ -10,11 +10,12 @@ func (s *server) userRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(requireAdmin)
 		r.Get("/users", s.handleListUsers)
-		r.Post("/users", s.handleCreateUser) // {username, password, isAdmin}
+		r.Post("/users", s.handleCreateUser) // {username, password, isAdmin, firstName?, lastName?, email?}
 		r.Get("/users/{userID}", s.handleGetUser)
-		r.Patch("/users/{userID}", s.handlePatchUser)                // {username?, isAdmin?}
-		r.Post("/users/{userID}/password", s.handleSetUserPassword)  // {password}
-		r.Delete("/users/{userID}/two-factor", s.handleResetUser2FA) // admin 2FA reset
+		r.Patch("/users/{userID}", s.handlePatchUser)                    // {username?, isAdmin?, firstName?, lastName?, email?}
+		r.Post("/users/{userID}/password", s.handleSetUserPassword)      // {password}
+		r.Delete("/users/{userID}/two-factor", s.handleResetUser2FA)     // admin 2FA reset
+		r.Delete("/users/{userID}/passkeys", s.handleRemoveUserPasskeys) // passkeys.go: all of the user's passkeys
 		r.Delete("/users/{userID}", s.handleDeleteUser)
 		r.Put("/users/{userID}/hosts", s.handleSetUserHosts) // {hostIds, version}
 	})

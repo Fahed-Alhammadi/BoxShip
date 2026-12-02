@@ -61,6 +61,17 @@ describe("Settings", () => {
     expect(screen.queryByRole("link", { name: /Server/ })).not.toBeInTheDocument();
   });
 
+  it("shows the Email row to admins only", async () => {
+    renderAt("/settings");
+    expect(await screen.findByRole("link", { name: /Email/ })).toHaveAttribute("href", "/settings/email");
+  });
+
+  it("hides the Email row from non-admins", async () => {
+    renderAt("/settings", false);
+    expect(await screen.findByRole("link", { name: "About BoxShip" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Email/ })).not.toBeInTheDocument();
+  });
+
   it("shows the Users and teams row to admins only", async () => {
     renderAt("/settings");
     // Scoped to the page: the sidebar has a Users and teams item too.

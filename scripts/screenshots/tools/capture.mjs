@@ -92,6 +92,12 @@ const shots = {
       await p.getByRole("checkbox", { name: /RTX 3060|GPU 0/ }).first().check().catch(() => {});
       await scrollTo(p, gpu, 90);
     }],
+    ["55-containers-selected", {}, async (p) => {
+      await go(p, "/hosts/local/containers");
+      for (const n of ["grafana", "prometheus", "node-exporter"]) await p.getByRole("checkbox", { name: `Select ${n}`, exact: true }).check();
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await p.waitForTimeout(500);
+    }],
     ["10-images", {}, async (p) => go(p, "/hosts/local/images")],
     ["11-image-detail", {}, async (p) => go(p, `/hosts/local/images/${encodeURIComponent(imageId("grafana/grafana:11.3.0"))}`)],
     ["12-image-build", {}, async (p) => {
@@ -116,7 +122,7 @@ const shots = {
     ["20-about", {}, async (p) => go(p, "/settings/about")],
     ["24-host-settings", {}, async (p) => go(p, `/hosts/${nas}/settings`)],
     ["25-users", {}, async (p) => go(p, "/settings/users")],
-    ["26-user-detail", {}, async (p) => { await go(p, "/settings/users"); await p.getByRole("link", { name: "lina", exact: true }).click(); await p.waitForTimeout(2000); }],
+    ["26-user-detail", {}, async (p) => { await go(p, "/settings/users"); await p.getByRole("link", { name: /Lina Haddad/ }).first().click(); await p.waitForTimeout(2000); }],
     ["27-team-detail", {}, async (p) => {
       await go(p, "/settings/users");
       await p.getByRole("tab", { name: "Teams" }).click();
@@ -125,6 +131,13 @@ const shots = {
       await p.waitForTimeout(2000);
     }],
     ["28-account", {}, async (p) => go(p, "/settings/account")],
+    ["56-account-passkeys", {}, async (p) => { await go(p, "/settings/account"); await scrollTo(p, p.getByText("Passkeys", { exact: true }), 420); }],
+    ["57-settings-email", {}, async (p) => go(p, "/settings/email")],
+    ["58-forgot-password", { anon: true }, async (p) => {
+      await go(p, "/login");
+      await p.getByRole("link", { name: /Forgot/ }).click();
+      await p.waitForTimeout(1500);
+    }],
     ["29-two-factor-setup", {}, async (p) => {
       await go(p, "/settings/account/two-factor");
       await p.getByRole("button", { name: "Set up" }).click();

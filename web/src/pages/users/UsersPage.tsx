@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { ChevronRight, Plus, UsersRound } from "lucide-react";
 import { teamsKey, useTeams, type Team } from "../../api/teams";
+import { displayName } from "../../api/types";
 import { usersKey, useUsers, type AdminUser } from "../../api/users";
 import { Avatar } from "../../components/Avatar";
 import { SettingsHeader } from "../../components/SettingsList";
@@ -37,15 +38,23 @@ function UserRow({ user, teams, self }: { user: AdminUser; teams: Map<number, st
   const teamNames = user.teamIds.map((id) => teams.get(id)).filter(Boolean);
   const access = user.isAdmin ? "Every host" : plural(user.hostIds.length, "host") + " directly";
   const to = `/settings/users/${user.id}`;
+  const name = displayName(user);
+  // Under the name: the username (when a full name is shown above it) and the email address.
+  const details = [name !== user.username ? user.username : "", user.email].filter(Boolean);
   return (
     <tr className={table.row}>
       <td className={table.td}>
         <div className="flex items-center gap-3">
-          <Avatar name={user.username} size={28} />
-          <Link to={to} className="font-medium break-all hover:text-accent hover:underline">
-            {user.username}
-          </Link>
-          {self && <span className="text-xs text-muted">(you)</span>}
+          <Avatar name={name} size={28} />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2">
+              <Link to={to} className="font-medium break-all hover:text-accent hover:underline">
+                {name}
+              </Link>
+              {self && <span className="text-xs text-muted">(you)</span>}
+            </div>
+            {details.length > 0 && <div className="text-xs break-all text-muted">{details.join(" · ")}</div>}
+          </div>
         </div>
       </td>
       <td className={table.td}>
@@ -78,13 +87,16 @@ function UsersTab({ selfId }: { selfId: number }) {
   const teamNames = new Map((teams.data ?? []).map((t) => [t.id, t.name]));
   const q = query.trim().toLowerCase();
   const list = (users.data ?? []).filter(
-    (u) => !q || u.username.toLowerCase().includes(q) || u.teamIds.some((id) => teamNames.get(id)?.toLowerCase().includes(q)),
+    (u) =>
+      !q ||
+      [u.username, displayName(u), u.email].some((s) => s.toLowerCase().includes(q)) ||
+      u.teamIds.some((id) => teamNames.get(id)?.toLowerCase().includes(q)),
   );
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SearchField label="Search users" placeholder="Search users or teams" value={query} onChange={setQuery} />
+        <SearchField label="Search users" placeholder="Search names, emails or teams" value={query} onChange={setQuery} />
         <Button variant="primary" onClick={() => setAdding(true)}>
           <Plus aria-hidden="true" />
           Add user

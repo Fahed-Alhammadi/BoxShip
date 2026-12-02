@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState, type MouseEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useMatch } from "react-router";
 import { Menu, Moon, Sun, X } from "lucide-react";
+import { displayName } from "../api/types";
 import { FORCED_PASSWORD_PATH } from "../config";
 import { useAuth } from "../auth/context";
 import { useBranding } from "../branding/useBranding";
@@ -80,8 +81,10 @@ export function Layout() {
           title={`${state.user.username}, ${state.user.isAdmin ? "administrator" : "user"}`}
           className="flex shrink-0 items-center gap-2.5 rounded-md p-1 hover:bg-nav-hover"
         >
-          <Avatar name={state.user.username} size={32} />
-          <span className="hidden pr-1.5 text-sm font-semibold text-white xl:block">{state.user.username}</span>
+          <Avatar name={displayName(state.user)} size={32} />
+          <span className="hidden max-w-48 truncate pr-1.5 text-sm font-semibold text-white xl:block">
+            {displayName(state.user)}
+          </span>
         </Link>
       </header>
 

@@ -62,6 +62,7 @@ export function authValue(isAdmin: boolean): AuthContextValue {
     state: { status: "authenticated", user },
     login: async () => null,
     loginSecondStep: async () => {},
+    loginWithPasskey: async () => {},
     logout: async () => {},
     setUser: () => {},
     refresh: async () => {},

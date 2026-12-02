@@ -1,5 +1,6 @@
 import { Link } from "react-router";
-import { ChevronRight, CircleArrowUp, Library, Palette, Server, SunMoon, Users } from "lucide-react";
+import { ChevronRight, CircleArrowUp, Library, Mail, Palette, Server, SunMoon, Users } from "lucide-react";
+import { displayName } from "../api/types";
 import { useAuth } from "../auth/context";
 import { Avatar } from "../components/Avatar";
 import { ActionRow, NavRow, RowGroup, Tile } from "../components/SettingsList";
@@ -12,6 +13,9 @@ export function SettingsPage() {
   const [theme, toggleTheme] = useTheme();
   if (state.status !== "authenticated") return null;
   const { user } = state;
+  const name = displayName(user);
+  // Second line of the account card: the username when the full name is shown above it.
+  const cardDetails = [name !== user.username ? user.username : "", user.isAdmin ? "Administrator" : "User", window.location.host];
 
   return (
     <section className="mx-auto max-w-xl space-y-5">
@@ -21,12 +25,10 @@ export function SettingsPage() {
         to="/settings/account"
         className="group flex items-center gap-4 rounded-lg border border-line bg-surface p-4 shadow-xs transition-colors hover:border-line-strong hover:bg-surface-2"
       >
-        <Avatar name={user.username} size={52} />
+        <Avatar name={name} size={52} />
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate text-base font-semibold">{user.username}</span>
-          <span className="truncate text-xs text-muted">
-            {user.isAdmin ? "Administrator" : "User"} · {window.location.host}
-          </span>
+          <span className="truncate text-base font-semibold">{name}</span>
+          <span className="truncate text-xs text-muted">{cardDetails.filter(Boolean).join(" · ")}</span>
         </span>
         <ChevronRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted group-hover:text-fg" />
         <span className="sr-only">Account</span>
@@ -79,6 +81,16 @@ export function SettingsPage() {
             }
             title="Server"
             detail="Sign-in, limits, hosts, stacks, templates, metrics and logging"
+          />
+          <NavRow
+            to="/settings/email"
+            icon={
+              <Tile color="#ea580c">
+                <Mail />
+              </Tile>
+            }
+            title="Email"
+            detail="Mail server, notifications and password reset links"
           />
           <NavRow
             to="/settings/branding"

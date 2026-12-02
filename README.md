@@ -28,7 +28,8 @@ a small agent on your other hosts and connects out to the server, so they need n
 ## Features
 
 - **Every host in one place.** Containers, images, networks, volumes and events on your local engine
-  and on remote hosts through agents, with live logs, an in-browser console and live stats.
+  and on remote hosts through agents, with live logs, an in-browser console and live stats. Tick several rows to start, stop,
+  restart or remove them together.
 - **Compose stacks.** Write and deploy `compose.yaml` in the browser with checks as you type, adopt
   existing Compose projects, and start apps from a catalogue of templates.
 - **Metrics and GPUs.** Live and historical CPU, memory, disk and network for every host and
@@ -38,7 +39,9 @@ a small agent on your other hosts and connects out to the server, so they need n
   agents the same way. Nothing is updated without a click, unless you switch on automatic updates
   for a container or stack.
 - **Users and teams.** Give people access to the hosts they need, with two-factor sign-in, recovery
-  codes and saved registry logins.
+  codes, passkeys and saved registry logins.
+- **Email.** Through your own mail server: password reset links, a welcome email, and a note to
+  administrators when an automatic update fails or a host stays offline.
 - **Yours.** Your own name, logo and colours, light and dark themes, and settings that apply without
   a restart.
 
@@ -141,7 +144,9 @@ checks, and report security problems privately as described in [SECURITY.md](SEC
 
 BoxShip is released under the [MIT License](LICENSE). It includes
 [hashicorp/yamux](https://github.com/hashicorp/yamux) under the
-[Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/) and the Archivo and IBM Plex Mono typefaces under
+[Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/),
+[go-webauthn/webauthn](https://github.com/go-webauthn/webauthn) under the
+[BSD 3-Clause License](https://github.com/go-webauthn/webauthn/blob/master/LICENSE) and the Archivo and IBM Plex Mono typefaces under
 the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 ---

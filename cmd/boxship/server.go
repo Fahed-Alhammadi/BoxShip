@@ -184,6 +184,8 @@ func runServer(ctx context.Context, getenv func(string) string) error {
 		Updater:    updater,
 		Jobs:       jobs,
 		SelfUpdate: selfUpdate,
+
+		Background: ctx,
 	})
 
 	go func() {
@@ -196,6 +198,9 @@ func runServer(ctx context.Context, getenv func(string) string) error {
 			case <-t.C:
 				if _, err := st.DeleteExpiredSessions(ctx, time.Now()); err != nil && ctx.Err() == nil {
 					logger.Error("delete expired sessions", "err", err)
+				}
+				if _, err := st.DeleteExpiredPasswordResets(ctx, time.Now()); err != nil && ctx.Err() == nil {
+					logger.Error("delete expired password reset links", "err", err)
 				}
 			}
 		}

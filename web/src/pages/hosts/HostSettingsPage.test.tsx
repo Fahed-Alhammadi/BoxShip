@@ -37,6 +37,7 @@ function auth(isAdmin: boolean): AuthContextValue {
     state: { status: "authenticated", user: { id: 1, username: "u", isAdmin } },
     login: async () => null,
     loginSecondStep: async () => {},
+    loginWithPasskey: async () => {},
     logout: async () => {},
     setUser: () => {},
     refresh: async () => {},

@@ -27,3 +27,27 @@ export function mockFetch(handler: Handler) {
   vi.stubGlobal("fetch", fn);
   return fn;
 }
+
+type CredentialCall = (options?: CredentialRequestOptions | CredentialCreationOptions) => Promise<unknown>;
+
+/**
+ * Makes the test browser one that can use passkeys: a secure context, a
+ * PublicKeyCredential whose JSON helpers pass the options through, and
+ * navigator.credentials with the given get/create. Undo with
+ * vi.unstubAllGlobals() and unstubPasskeys().
+ */
+export function stubPasskeys(impl: { get?: CredentialCall; create?: CredentialCall } = {}) {
+  vi.stubGlobal("isSecureContext", true);
+  vi.stubGlobal("PublicKeyCredential", {
+    parseRequestOptionsFromJSON: (o: unknown) => o,
+    parseCreationOptionsFromJSON: (o: unknown) => o,
+  });
+  const none: CredentialCall = () => Promise.resolve(null);
+  const credentials = { get: vi.fn(impl.get ?? none), create: vi.fn(impl.create ?? none) };
+  Object.defineProperty(navigator, "credentials", { configurable: true, value: credentials });
+  return credentials;
+}
+
+export function unstubPasskeys() {
+  Reflect.deleteProperty(navigator, "credentials");
+}

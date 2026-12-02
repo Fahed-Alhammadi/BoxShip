@@ -37,7 +37,7 @@ func TestOpenRunsMigrationsIdempotently(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, _ := migrationsFS.ReadDir("migrations")
-	if n != len(files) || n != 6 {
+	if n != len(files) || n != 8 {
 		t.Fatalf("schema_migrations rows = %d, want %d (one per migration file)", n, len(files))
 	}
 }
