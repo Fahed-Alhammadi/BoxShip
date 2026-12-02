@@ -55,7 +55,7 @@ const shots = {
     ["02-hosts", {}, async (p) => go(p, "/", 3000)],
     ["32-hosts-dark", { dark: true }, async (p) => go(p, "/", 3000)],
     ["03-host-overview", {}, async (p) => go(p, "/hosts/local", 3000)],
-    ["46-gpu-card", {}, async (p) => { await go(p, "/hosts/local", 3000); await scrollTo(p, p.getByRole("heading", { name: /Resources/ }), 40); }],
+    ["46-gpu-card", {}, async (p) => { await go(p, "/hosts/local", 3000); await scrollTo(p, p.getByRole("heading", { name: /Resources/ }), 100); }],
     ["04-containers", {}, async (p) => go(p, "/hosts/local/containers")],
     ["21-containers-dark", { dark: true }, async (p) => go(p, "/hosts/local/containers")],
     ["05-container-info", {}, async (p) => go(p, `/hosts/local/containers/${cid("nextcloud")}`)],
@@ -73,7 +73,7 @@ const shots = {
     ["45-container-history", {}, async (p) => {
       await go(p, `/hosts/local/containers/${cid("prometheus")}?tab=stats`, 4000);
       const h = p.getByRole("heading", { name: /History/ });
-      await scrollTo(p, h, 40);
+      await scrollTo(p, h, 100);
       await p.getByRole("radio", { name: "24 h" }).last().click().catch(() => {});
       await p.waitForTimeout(2000);
     }],
@@ -194,7 +194,7 @@ const shots = {
   ],
   settings: [
     ["19-settings-server", {}, async (p) => go(p, "/settings/server")],
-    ["54-settings-server-updates", {}, async (p) => { await go(p, "/settings/server"); await scrollTo(p, p.getByRole("group", { name: /Image updates/ }), 30); }],
+    ["54-settings-server-updates", {}, async (p) => { await go(p, "/settings/server"); await scrollTo(p, p.getByRole("group", { name: /Image updates/ }), 90); }],
   ],
   job: [
     ["52-update-job", {}, async (p) => {

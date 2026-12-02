@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./client";
 import { hostPath } from "./hosts";
+import { normalizeContainer, type RawContainer } from "./types";
 
 /** The parts of the engine's inspect JSON the detail page shows. Everything is optional: it is the engine's own document. */
 export interface ContainerInspect {
@@ -36,9 +37,25 @@ export interface ContainerInspect {
   } | null;
   NetworkSettings?: {
     Ports?: Record<string, { HostIp?: string; HostPort?: string }[] | null> | null;
-    Networks?: Record<string, { IPAddress?: string; Gateway?: string; MacAddress?: string; Aliases?: string[] | null } | null> | null;
+    Networks?: Record<
+      string,
+      {
+        IPAddress?: string;
+        Gateway?: string;
+        MacAddress?: string;
+        Aliases?: string[] | null;
+      } | null
+    > | null;
   } | null;
-  Mounts?: { Type?: string; Name?: string; Source?: string; Destination?: string; RW?: boolean }[] | null;
+  Mounts?:
+    | {
+        Type?: string;
+        Name?: string;
+        Source?: string;
+        Destination?: string;
+        RW?: boolean;
+      }[]
+    | null;
 }
 
 /** `docker top`: column titles and one row per process. */
@@ -124,4 +141,19 @@ export function execPath(hostId: string, id: string, r: ExecRequest): string {
 
 export function statsPath(hostId: string, id: string): string {
   return `${containerPath(hostId, id)}/stats`;
+}
+
+/**
+ * Every container of a host (stopped ones too). Shares its cache with the
+ * containers page; the yard and the search use it.
+ */
+export function useContainerList(hostId: string, opts: { enabled?: boolean; refetchInterval?: number } = {}) {
+  return useQuery({
+    queryKey: ["containers", hostId],
+    queryFn: () => api.get<RawContainer[]>(`${hostPath(hostId)}/containers?all=1`),
+    select: (rows) => rows.map(normalizeContainer),
+    enabled: (opts.enabled ?? true) && hostId !== "",
+    refetchInterval: opts.refetchInterval,
+    refetchIntervalInBackground: false,
+  });
 }

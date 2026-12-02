@@ -7,12 +7,13 @@ import { formatBytes } from "../format";
 import { GpuCard } from "../components/GpuCard";
 import { ResourcesCard } from "../components/metrics/ResourcesCard";
 import { HostUpdatesCard } from "../components/updates/HostUpdatesCard";
-import { Button, ErrorBanner } from "../components/ui";
+import { HostYard } from "../components/HostYard";
+import { Button, ErrorBanner, PageHeader } from "../components/ui";
 
 function Card({ title, children, to }: { title: string; children: ReactNode; to?: string }) {
   return (
-    <section className="rounded-lg border border-line bg-surface p-4 shadow-xs">
-      <h2 className="mb-3 text-sm font-semibold">
+    <section className="rounded-md border border-line bg-surface p-4">
+      <h2 className="mb-3 text-base font-bold">
         {to ? (
           <Link to={to} className="hover:text-accent">
             {title} <span aria-hidden="true">›</span>
@@ -34,7 +35,7 @@ function Stat({ label, to, value, children }: { label: string; to: string; value
         {label} <span aria-hidden="true">›</span>
       </Link>
       <p className="mt-1">
-        <span className="text-[30px] leading-8 font-semibold tracking-tight tabular-nums">{value}</span>
+        <span className="font-wide text-3xl font-bold tracking-tight tabular-nums">{value}</span>
       </p>
       {children}
     </div>
@@ -104,9 +105,9 @@ function DiskUse({ hostId }: { hostId: string }) {
     </>
   );
   return (
-    <section className="rounded-lg border border-line bg-surface shadow-xs">
-      <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
-        <h2 className="text-sm font-semibold">Disk use</h2>
+    <section className="rounded-md border border-line bg-surface">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
+        <h2 className="text-base font-bold">Disk use</h2>
         <Button onClick={() => setRefresh((n) => n + 1)} disabled={q.isFetching}>
           Refresh
         </Button>
@@ -157,11 +158,23 @@ export function HostOverviewPage() {
 
   return (
     <div className="space-y-5">
-      <h2 className="sr-only">Overview</h2>
+      <PageHeader
+        title="Overview"
+        description={
+          data
+            ? `Docker ${data.info.serverVersion} on ${data.info.os}, ${data.info.cpus} CPUs, ${formatBytes(data.info.memTotal)} memory.`
+            : undefined
+        }
+      />
       {error && <ErrorBanner>{error.message}</ErrorBanner>}
       {isPending && !error && <p className="text-muted">Loading…</p>}
       {data && (
-        <div className="grid divide-y divide-line rounded-lg border border-line bg-surface shadow-xs sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-[2fr_1fr_1fr_1fr] xl:divide-x">
+        <section aria-label="The yard" className="rounded-md border border-line bg-surface empty:hidden">
+          <HostYard hostId={hostId} />
+        </section>
+      )}
+      {data && (
+        <div className="grid divide-y divide-line rounded-md border border-line bg-surface sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-[2fr_1fr_1fr_1fr] xl:divide-x">
           <Stat label="Containers" to={`${base}/containers`} value={data.info.containers}>
             <ContainerSplit base={base} running={data.info.running} paused={data.info.paused} stopped={data.info.stopped} />
           </Stat>
@@ -171,12 +184,12 @@ export function HostOverviewPage() {
         </div>
       )}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="grid gap-5 empty:hidden">
+        <div className="grid grid-cols-1 gap-5 empty:hidden">
           <ResourcesCard hostId={hostId} />
           <HostUpdatesCard hostId={hostId} />
           <DiskUse hostId={hostId} />
         </div>
-        <div className="grid gap-5">
+        <div className="grid grid-cols-1 gap-5">
           {data && (
             <Card title="Engine">
               <Facts

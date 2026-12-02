@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronLeft, Search } from "lucide-react";
 
@@ -22,7 +22,7 @@ const dot: Record<Tone, string> = {
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap ${tones[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs leading-5 font-semibold whitespace-nowrap ${tones[tone]}`}
     >
       <span aria-hidden="true" className={`inline-block size-1.5 shrink-0 ${dot[tone]}`} />
       {children}
@@ -33,17 +33,17 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
 type Variant = "default" | "primary" | "danger" | "destructive" | "ghost";
 
 const variants: Record<Variant, string> = {
-  default: "border-line-strong bg-surface text-fg shadow-xs hover:bg-surface-2 hover:border-muted/50",
-  primary: "border-transparent bg-accent text-accent-fg shadow-xs hover:brightness-110",
-  danger: "border-line-strong bg-surface text-bad shadow-xs hover:border-bad hover:bg-bad-bg",
+  default: "border-line-strong bg-surface text-fg hover:bg-surface-2 hover:border-muted/50",
+  primary: "border-transparent bg-accent text-accent-fg hover:brightness-110",
+  danger: "border-line-strong bg-surface text-bad hover:border-bad hover:bg-bad-bg",
   /** Solid red: the confirm button of a destructive dialog. */
-  destructive: "border-transparent bg-bad text-surface shadow-xs hover:brightness-110",
+  destructive: "border-transparent bg-bad text-surface hover:brightness-110",
   ghost: "border-transparent bg-transparent text-muted hover:bg-idle-bg hover:text-fg",
 };
 
 /** Shared look of buttons and button-styled links. */
 export function buttonClass(variant: Variant = "default", className = ""): string {
-  return `inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${className}`;
+  return `inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-md border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${className}`;
 }
 
 export function Button({
@@ -76,7 +76,7 @@ export function ButtonLink({
 /** The look of icon-only buttons and links (row actions). */
 export function iconButtonClass(tone: "default" | "danger" = "default"): string {
   const color = tone === "danger" ? "hover:bg-bad-bg hover:text-bad" : "hover:bg-idle-bg hover:text-fg";
-  return `inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors [&_svg]:size-4 ${color}`;
+  return `inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors [&_svg]:size-4 ${color}`;
 }
 
 /** An icon-only link that looks like IconButton; `label` is its accessible name and tooltip. */
@@ -130,7 +130,7 @@ export function ErrorBanner({ children, onDismiss }: { children: ReactNode; onDi
 }
 
 export const inputClass =
-  "h-8 rounded-md border border-line-strong bg-surface px-2.5 text-sm text-fg shadow-xs placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none";
+  "h-9 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none";
 
 /** A page's title row: title (and optional description) on the left, actions on the right. */
 export function PageHeader({
@@ -146,12 +146,12 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0 space-y-0.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="font-wide text-2xl leading-tight font-bold tracking-tight sm:text-3xl">{title}</h2>
           {children}
         </div>
-        {description && <p className="text-sm text-muted">{description}</p>}
+        {description && <p className="text-base text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -160,16 +160,16 @@ export function PageHeader({
 
 /** The Save/Cancel bar at the bottom of a long form: stays in view while scrolling. */
 export const stickyBar =
-  "sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-4 py-3 shadow-[0_-4px_16px_-8px_rgb(0_0_0/0.15)]";
+  "sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-3 shadow-[0_-4px_16px_-8px_rgb(0_0_0/0.15)]";
 
 /** Classes for the data tables, so every list reads the same. */
 export const table = {
-  wrap: "overflow-x-auto rounded-lg border border-line bg-surface shadow-xs",
+  wrap: "overflow-x-auto rounded-md border border-line bg-surface",
   table: "w-full text-left text-sm",
   head: "border-b border-line bg-surface-2 text-xs text-muted",
-  th: "px-3 py-2 font-medium whitespace-nowrap",
+  th: "px-4 py-2.5 font-semibold whitespace-nowrap",
   row: "border-b border-line last:border-0 hover:bg-surface-2",
-  td: "px-3 py-2",
+  td: "px-4 py-3",
 } as const;
 
 /** Search box with a leading magnifier; `label` is its accessible name. */
@@ -188,12 +188,15 @@ export function SearchField({
 }) {
   return (
     <div className={`relative max-w-full ${className}`}>
-      <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted" />
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
+      />
       <input
         type="search"
         aria-label={label}
         placeholder={placeholder}
-        className={`${inputClass} w-full pl-8`}
+        className={`${inputClass} w-full pl-9`}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -214,15 +217,21 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex h-8 items-center gap-0.5 rounded-md bg-idle-bg p-0.5">
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex h-9 items-stretch overflow-hidden rounded-md border border-line-strong bg-surface"
+    >
       {options.map((o) => (
         <button
           key={o.id}
           type="button"
           aria-pressed={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`h-7 cursor-pointer rounded-[5px] px-2.5 text-sm font-medium transition-colors ${
-            value === o.id ? "bg-surface text-fg shadow-xs" : "text-muted hover:text-fg"
+          className={`cursor-pointer border-r border-line px-3 text-sm font-semibold transition-colors last:border-r-0 ${
+            value === o.id
+              ? "bg-nav-bg text-white dark:bg-accent dark:text-accent-fg"
+              : "text-muted hover:bg-surface-2 hover:text-fg"
           }`}
         >
           {o.label}
@@ -267,7 +276,7 @@ export function DetailHeader({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <H className="text-lg font-semibold tracking-tight break-all">{title}</H>
+            <H className="font-wide text-2xl leading-tight font-bold tracking-tight break-all">{title}</H>
             {badges}
           </div>
           {subtitle && <div className="text-sm break-all text-muted">{subtitle}</div>}
@@ -298,14 +307,14 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className={`rounded-lg border border-line bg-surface shadow-xs ${className}`}>
+    <section className={`rounded-md border border-line bg-surface ${className}`}>
       {(title || actions) && (
-        <div className={`flex flex-wrap items-center justify-between gap-2 px-4 pt-3.5 ${flush ? "pb-3" : "pb-1"}`}>
-          {title && <H className="text-sm font-semibold">{title}</H>}
+        <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
+          {title && <H className="text-base font-bold">{title}</H>}
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className={flush ? "" : "px-4 pt-2 pb-4"}>{children}</div>
+      <div className={flush ? "" : "p-4"}>{children}</div>
     </section>
   );
 }
@@ -321,5 +330,31 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/**
+ * An on/off switch: a real checkbox underneath, so labels, keyboard and
+ * forms work as usual. The children are its visible label.
+ */
+export function Switch({
+  children,
+  className = "",
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className"> & {
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <label
+      className={`inline-flex cursor-pointer items-center gap-2 text-sm font-medium has-disabled:cursor-not-allowed ${className}`}
+    >
+      <input type="checkbox" className="peer sr-only" {...props} />
+      <span
+        aria-hidden="true"
+        className="relative h-[22px] w-[38px] shrink-0 rounded-full bg-line-strong transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-50 after:absolute after:top-[3px] after:left-[3px] after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"
+      />
+      {children}
+    </label>
   );
 }

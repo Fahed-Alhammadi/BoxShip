@@ -29,15 +29,16 @@ describe("ContainersPage", () => {
     renderPage();
     const user = userEvent.setup();
 
-    expect(await screen.findByText("web")).toBeInTheDocument();
-    expect(screen.getByText("db")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "web" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "db" })).toBeInTheDocument();
     expect(screen.getByText("8080:80/tcp")).toBeInTheDocument();
-    expect(screen.getByText("shop")).toBeInTheDocument();
+    // The project names the pile in the yard and the group of rows.
+    expect(screen.getAllByText("shop")).toHaveLength(2);
 
     await user.type(screen.getByRole("searchbox", { name: "Search containers" }), "post");
 
-    expect(screen.queryByText("web")).not.toBeInTheDocument();
-    expect(screen.getByText("db")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "web" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "db" })).toBeInTheDocument();
   });
 
   it("hides stopped containers unless toggle on", async () => {
@@ -45,12 +46,12 @@ describe("ContainersPage", () => {
     renderPage();
     const user = userEvent.setup();
 
-    await screen.findByText("web");
-    expect(screen.queryByText("old-job")).not.toBeInTheDocument();
+    await screen.findByRole("link", { name: "web" });
+    expect(screen.queryByRole("link", { name: "old-job" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("checkbox", { name: "Show stopped" }));
 
-    expect(screen.getByText("old-job")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "old-job" })).toBeInTheDocument();
   });
 
   it('refetches list after an action returns 404 and shows "container not found"', async () => {
@@ -63,7 +64,7 @@ describe("ContainersPage", () => {
     renderPage();
     const user = userEvent.setup();
 
-    const row = (await screen.findByText("web")).closest("tr")!;
+    const row = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
     await user.click(within(row).getByRole("button", { name: "Restart" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("container not found");
@@ -81,7 +82,7 @@ describe("ContainersPage", () => {
     renderPage();
     const user = userEvent.setup();
 
-    const row = (await screen.findByText("db")).closest("tr")!;
+    const row = (await screen.findByRole("link", { name: "db" })).closest("tr")!;
     await user.click(within(row).getByRole("button", { name: "Remove" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /anonymous volumes/ }));
@@ -103,7 +104,7 @@ describe("ContainersPage", () => {
         : jsonResponse(200, containers),
     );
     renderPage();
-    const row = (await screen.findByText("web")).closest("tr")!;
+    const row = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
     expect(await within(row).findByText("BoxShip")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Kill" })).not.toBeInTheDocument();
@@ -111,7 +112,7 @@ describe("ContainersPage", () => {
     expect(within(row).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Restart" })).toBeInTheDocument();
     // Other rows keep every action.
-    const other = screen.getByText("db").closest("tr")!;
+    const other = screen.getByRole("link", { name: "db" }).closest("tr")!;
     expect(within(other).getByRole("button", { name: "Stop" })).toBeInTheDocument();
     expect(within(other).queryByText("BoxShip")).not.toBeInTheDocument();
   });
@@ -148,7 +149,7 @@ describe("ContainersPage", () => {
     mockFetch(() => jsonResponse(200, containers));
     renderPage();
     const user = userEvent.setup();
-    await screen.findByText("web");
+    await screen.findByRole("link", { name: "web" });
     await user.type(screen.getByRole("searchbox", { name: "Search containers" }), "zzz");
     expect(screen.getByText(/No containers match/)).toBeInTheDocument();
     expect(screen.queryByText("No containers on this host yet.")).not.toBeInTheDocument();
@@ -162,11 +163,11 @@ describe("ContainersPage", () => {
       </Routes>,
       "/hosts/local/containers?state=stopped",
     );
-    expect(await screen.findByText("old-job")).toBeInTheDocument();
-    expect(screen.queryByText("web")).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "old-job" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "web" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear state filter" }));
-    expect(screen.getByText("web")).toBeInTheDocument();
-    expect(screen.queryByText("old-job")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "web" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "old-job" })).not.toBeInTheDocument();
   });
 
   it("renames from the row menu and refreshes the list", async () => {
@@ -178,7 +179,7 @@ describe("ContainersPage", () => {
     });
     renderPage();
     const user = userEvent.setup();
-    const row = (await screen.findByText("web")).closest("tr")!;
+    const row = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
     await user.click(within(row).getByLabelText("More actions for web"));
     await user.click(within(row).getByRole("button", { name: "Rename" }));
     const input = screen.getByRole("textbox", { name: "New name" });

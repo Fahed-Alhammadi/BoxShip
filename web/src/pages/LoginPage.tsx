@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { ShieldCheck } from "lucide-react";
 import { ApiError } from "../api/client";
@@ -70,11 +70,11 @@ export function LoginPage() {
     });
   }
 
-  const card = "relative w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-7 shadow-2xl shadow-black/30";
+  const card = "relative w-full max-w-sm space-y-4 rounded-md border border-line bg-surface p-7 shadow-2xl shadow-black/30 lg:border-0 lg:p-0 lg:shadow-none";
 
   if (challenge) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-nav-bg bg-[radial-gradient(ellipse_at_top,rgb(1_90_208/0.35),transparent_60%)] p-4">
+      <LoginFrame>
         <form onSubmit={onCode} className={card}>
           <div className="flex flex-col items-center gap-2 text-center">
             <span
@@ -146,12 +146,12 @@ export function LoginPage() {
             </button>
           </div>
         </form>
-      </div>
+      </LoginFrame>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-nav-bg bg-[radial-gradient(ellipse_at_top,rgb(1_90_208/0.35),transparent_60%)] p-4">
+    <LoginFrame>
       <form onSubmit={onPassword} className={card}>
         <LoginHeader appName={appName} banner={loginBanner} />
         {error && <ErrorBanner>{error}</ErrorBanner>}
@@ -187,6 +187,44 @@ export function LoginPage() {
           Sign in
         </Button>
       </form>
+    </LoginFrame>
+  );
+}
+
+/** How high each pile of the sign-in picture is, and which boxes are amber (update) or cyan. */
+const ART_PILES: ("b" | "c" | "u")[][] = [
+  ["c", "b", "u"],
+  ["b", "b"],
+  ["b", "c", "b"],
+  ["c"],
+  ["b", "b"],
+  ["b", "c", "b"],
+  ["b", "b"],
+];
+const ART_FILL = { b: "", c: "[--yard-fill:var(--box-self)]", u: "[--yard-fill:var(--box-warn)]" } as const;
+
+/**
+ * The sign-in screen: on wide screens a navy panel with a yard of boxes
+ * beside the form; on small ones the form alone on navy.
+ */
+function LoginFrame({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid min-h-screen bg-nav-bg lg:grid-cols-[1.15fr_1fr]">
+      <div aria-hidden="true" className="hidden flex-col justify-end p-14 text-white lg:flex">
+        <div className="flex items-end gap-2.5 border-b-2 border-nav-line pb-3">
+          {ART_PILES.map((pile, i) => (
+            <div key={i} className="flex flex-col-reverse gap-1">
+              {pile.map((kind, j) => (
+                <span key={j} className={`yard-box h-7 w-20 ${ART_FILL[kind]}`} />
+              ))}
+            </div>
+          ))}
+        </div>
+        <p className="font-wide mt-9 max-w-[15em] text-3xl leading-tight font-bold">
+          Every container on every host, in one place.
+        </p>
+      </div>
+      <div className="flex items-center justify-center p-4 lg:bg-surface">{children}</div>
     </div>
   );
 }

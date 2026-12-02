@@ -1,14 +1,15 @@
 @import "tailwindcss";
-@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource-variable/archivo/wdth.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * Two layers: the console (canvas, surfaces, hairlines, one blue for
- * actions) stays quiet; the navigation rail is the brand navy, and the
- * brand cyan appears only there, as the marker of where you are.
+ * The container yard. The top bar is the brand navy; the work surface
+ * (canvas, panels, hairlines, one blue for actions) stays quiet and boxy.
+ * Colour belongs to the yard: one box per container, blue when it runs,
+ * amber when an update is ready, red when it is unhealthy.
  */
 :root {
   --bg: #eef2f7;
@@ -38,6 +39,13 @@
   --nav-active: rgb(30 217 255 / 0.12);
   --nav-rail: #1ed9ff;
   --backdrop: rgb(11 18 32 / 0.5);
+  --accent-soft: #e3eefc;
+  --box: #1565d8;
+  --box-warn: #f2a51a;
+  --box-warn-fg: #3b2500;
+  --box-bad: #c2382b;
+  --box-idle: #8a97a8;
+  --box-self: #1ed9ff;
   color-scheme: light;
 }
 
@@ -65,6 +73,11 @@
   --nav-fg: #dfe7f3;
   --nav-muted: #8ea1bf;
   --backdrop: rgb(0 0 0 / 0.6);
+  --accent-soft: #14305a;
+  --box: #2f7fe6;
+  --box-warn: #f2a51a;
+  --box-bad: #f0705f;
+  --box-idle: #5d6c84;
   color-scheme: dark;
 }
 
@@ -75,7 +88,7 @@
 @theme {
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.25rem;
-  /* Monospace (images, ports, IDs): Plex Mono looks a size smaller than Plex Sans. */
+  /* Monospace (images, ports, IDs): Plex Mono looks a size smaller than the sans. */
   --text-code: 0.875rem;
   --text-code--line-height: 1.375rem;
   --text-sm: 0.9375rem;
@@ -88,6 +101,12 @@
   --text-xl--line-height: 1.875rem;
   --text-2xl: 1.625rem;
   --text-2xl--line-height: 2.125rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
+  /* Boxy on purpose: panels and controls share one small corner. */
+  --radius-md: 0.375rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
 }
 
 @theme inline {
@@ -117,7 +136,14 @@
   --color-nav-active: var(--nav-active);
   --color-nav-rail: var(--nav-rail);
   --color-backdrop: var(--backdrop);
-  --font-sans: "IBM Plex Sans Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-accent-soft: var(--accent-soft);
+  --color-box: var(--box);
+  --color-box-warn: var(--box-warn);
+  --color-box-warn-fg: var(--box-warn-fg);
+  --color-box-bad: var(--box-bad);
+  --color-box-idle: var(--box-idle);
+  --color-box-self: var(--box-self);
+  --font-sans: "Archivo Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -129,8 +155,9 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -152,4 +179,17 @@ table {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+/* Titles use the wider cut of the typeface, like the lettering on a container. */
+@utility font-wide {
+  font-stretch: 112%;
+}
+
+/* One shipping box of the yard: ribs drawn over the state colour. */
+@utility yard-box {
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 6px, rgb(255 255 255 / 0.22) 6px 7px),
+    var(--yard-fill, var(--box));
 }
