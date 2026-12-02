@@ -141,7 +141,7 @@ checks, and report security problems privately as described in [SECURITY.md](SEC
 
 BoxShip is released under the [MIT License](LICENSE). It includes
 [hashicorp/yamux](https://github.com/hashicorp/yamux) under the
-[Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/) and the IBM Plex typefaces under
+[Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/) and the Archivo and IBM Plex Mono typefaces under
 the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 ---

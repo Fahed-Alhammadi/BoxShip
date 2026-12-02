@@ -26,8 +26,8 @@ import {
 import type { UpdateJobStarted, UpdateTarget } from "../../api/types";
 import { useAuth } from "../../auth/context";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { ArrowUpCircle, Eye, EyeOff, RefreshCw, Undo2, Zap } from "lucide-react";
-import { Badge, Button, ErrorBanner, IconButton, PageHeader, table } from "../../components/ui";
+import { ArrowUpCircle, Eye, EyeOff, RefreshCw, Undo2 } from "lucide-react";
+import { Badge, Button, ErrorBanner, IconButton, PageHeader, Switch, table } from "../../components/ui";
 import { actionError, jobLook, jobTitle, KeptUntil, StatusChip } from "../../components/updates/shared";
 import { UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
 import { formatDate } from "../../format";
@@ -182,22 +182,15 @@ function UnitLine({
       {!(unit.kind === "container" && unit.isProtected) && target.status !== "not-checkable" && (
         <>
           {isAdmin ? (
-            <label
-              className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium ${
-                unit.auto ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-fg"
-              }`}
+            <Switch
+              className={unit.auto ? "text-fg" : "text-muted"}
+              checked={unit.auto}
+              disabled={autoBusy}
+              aria-label={`Update ${unitLabel(unit)} automatically`}
+              onChange={(e) => onAuto(unit, e.target.checked)}
             >
-              <input
-                type="checkbox"
-                className="size-3.5 cursor-pointer accent-accent"
-                checked={unit.auto}
-                disabled={autoBusy}
-                aria-label={`Update ${unitLabel(unit)} automatically`}
-                onChange={(e) => onAuto(unit, e.target.checked)}
-              />
-              <Zap aria-hidden="true" className="size-3.5" />
               Automatic
-            </label>
+            </Switch>
           ) : (
             unit.auto && <Badge tone="idle">Automatic</Badge>
           )}

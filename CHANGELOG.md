@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A new look built around the container yard.** Every container of a host is drawn as one small
+  shipping box, piled by compose project: blue runs, amber has an update ready, red is unhealthy
+  and a dashed outline is stopped. The yard is on the Containers page and the host overview, and
+  in small on every host card. Clicking a box opens its container.
+- A navy bar across the top holds the host switcher, the theme switch and your account; the
+  sidebar is light and shows how many containers, images, networks and volumes the host has.
+- **Search** in the top bar (also Ctrl+K or ⌘K) jumps to a container of the current host by name,
+  image or project, or to one of the host's pages.
+- The Containers list is grouped by project, with the image under each name; "Group by project"
+  switches back to one flat list.
+- A new typeface (Archivo) with larger, bolder page titles; squarer panels and buttons; on/off
+  choices such as Automatic, Show stopped and Group by project are switches.
+- The sign-in page shows the yard beside the form on wide screens.
+
 ## 1.2.0 — 2026-12-02
 
 ### Added

@@ -6,6 +6,7 @@ import type { Host, HostSummary, MetricsSummary, UpdatesHostSummary } from "../a
 import { useUpdatesSummary } from "../api/updates";
 import { useAuth } from "../auth/context";
 import { HostStatusBadge, hostStatusDetail } from "../components/HostStatusBadge";
+import { HostYard } from "../components/HostYard";
 import { HostSummaryStrip } from "../components/metrics/HostSummaryStrip";
 import { HistoryOffNote } from "../components/metrics/common";
 import { HostUpdatesBadge } from "../components/updates/HostUpdatesBadge";
@@ -38,7 +39,7 @@ function Totals({ hosts, rows }: { hosts: Host[]; rows: Map<string, HostSummary>
     total += r.running + r.stopped;
   }
   return (
-    <p className="text-sm text-muted tabular-nums" data-testid="hosts-totals">
+    <p className="text-base text-muted tabular-nums" data-testid="hosts-totals">
       <span className="font-medium text-fg">{online}</span> of {hosts.length} {hosts.length === 1 ? "host" : "hosts"} online
       {rows.size > 0 && (
         <>
@@ -66,19 +67,19 @@ function HostCard({
   return (
     <Link
       to={`/hosts/${encodeURIComponent(host.id)}`}
-      className="flex h-full flex-col rounded-lg border border-line bg-surface p-4 shadow-xs transition-colors hover:border-accent/50 hover:bg-surface-2"
+      className="flex h-full flex-col rounded-md border border-line bg-surface p-4 transition-colors hover:border-accent/60"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span
             aria-hidden="true"
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent"
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent"
           >
             <Icon className="size-[18px]" />
           </span>
           <div className="min-w-0">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="truncate font-semibold">{host.name}</span>
+              <span className="truncate text-lg font-bold">{host.name}</span>
               <HostUpdatesBadge summary={updates} />
             </span>
             {host.status === "online" ? (
@@ -108,6 +109,11 @@ function HostCard({
           {same && <p className="text-xs text-muted">{same}</p>}
         </div>
       ) : null}
+      {host.status === "online" && (
+        <div className="mt-4 empty:hidden">
+          <HostYard hostId={host.id} mini />
+        </div>
+      )}
       <HostSummaryStrip host={host} summary={summary} />
     </Link>
   );
@@ -127,7 +133,7 @@ export function HostsPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 space-y-0.5">
-          <h1 className="text-lg font-semibold tracking-tight">Hosts</h1>
+          <h1 className="font-wide text-2xl leading-tight font-bold tracking-tight sm:text-3xl">Hosts</h1>
           {data && data.length > 0 ? (
             <Totals hosts={data} rows={rows} />
           ) : (

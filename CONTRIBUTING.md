@@ -58,7 +58,7 @@ bash scripts/docker-smoke-updates.sh boxship:dev
 | Stacks | `docker compose` CLI on each host; server-side checks with [compose-go](https://github.com/compose-spec/compose-go) |
 | Storage | SQLite ([modernc.org/sqlite](https://modernc.org/sqlite), no cgo); secrets sealed with AES-256-GCM |
 | Auth | Argon2id, database-backed sessions, TOTP (RFC 6238) |
-| Web UI | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, xterm.js, CodeMirror 6, Lucide icons, IBM Plex Sans and Mono |
+| Web UI | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, xterm.js, CodeMirror 6, Lucide icons, Archivo and IBM Plex Mono |
 | Image | Alpine, multi-stage, multi-arch via Buildx |
 | CI | GitHub Actions: tests, image build, smoke tests, weekly dependency audit, release to ghcr.io |
 

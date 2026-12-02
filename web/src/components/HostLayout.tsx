@@ -23,7 +23,7 @@ export function HostLayout() {
   return (
     <div className="space-y-5">
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
             <Link to="/" className="text-muted hover:text-fg">
               Hosts
@@ -37,7 +37,7 @@ export function HostLayout() {
             )}
           </div>
           {engine?.version && (
-            <p className="text-xs text-muted">
+            <p className="hidden text-xs text-muted sm:block">
               Docker {engine.version} on {engine.os}/{engine.arch}
               {host?.kind === "agent" ? ", via agent" : ""}
             </p>
