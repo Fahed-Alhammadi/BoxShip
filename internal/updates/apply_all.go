@@ -71,7 +71,7 @@ func (u *Updater) PlanAll(ctx context.Context, hostID string) ([]AllItem, error)
 		if err != nil {
 			continue // gone meanwhile
 		}
-		if isProtected(h, d) || ownProject(h, list, project) {
+		if isProtected(h, d) || (managed && ownProject(h, list, project)) {
 			continue
 		}
 		named, err := updateRef(d.ImageRef, d.Summary.ImageID)

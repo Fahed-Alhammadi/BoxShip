@@ -160,7 +160,7 @@ export function ImageBuildPage() {
                   <label className="block space-y-1.5">
                     <span className={fieldLabel}>Dockerfile</span>
                     <textarea
-                      className={`${inputClass} block h-64 w-full py-2 font-mono text-xs`}
+                      className={`${inputClass} block h-64 w-full py-2 font-mono text-code`}
                       value={dockerfileText}
                       onChange={(e) => setDockerfileText(e.target.value)}
                       spellCheck={false}

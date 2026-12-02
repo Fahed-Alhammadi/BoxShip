@@ -119,7 +119,7 @@ export function ExternalStackPage() {
             {locked && <ProtectedBadge />}
           </>
         }
-        subtitle={d?.workingDir ? <span className="font-mono text-xs">{d.workingDir}</span> : undefined}
+        subtitle={d?.workingDir ? <span className="font-mono text-code">{d.workingDir}</span> : undefined}
         actions={
           d && (
             <>
@@ -177,7 +177,7 @@ export function ExternalStackPage() {
                       <td className={table.td}>
                         <Link
                           to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(c.id)}`}
-                          className="font-mono text-xs text-accent hover:underline"
+                          className="font-mono text-code text-accent hover:underline"
                         >
                           {c.name}
                         </Link>
@@ -186,7 +186,7 @@ export function ExternalStackPage() {
                       <td className={table.td}>
                         <Badge tone={c.state === "running" ? "ok" : "idle"}>{c.state}</Badge>
                       </td>
-                      <td className={`${table.td} font-mono text-xs break-all`}>{c.image}</td>
+                      <td className={`${table.td} font-mono text-code break-all`}>{c.image}</td>
                     </tr>
                   ))}
                   {containers.length === 0 && (
@@ -204,13 +204,13 @@ export function ExternalStackPage() {
           <Card title="Project">
             <Facts
               rows={[
-                ["Folder", <span className="font-mono text-xs break-all">{d.workingDir || "unknown"}</span>],
+                ["Folder", <span className="font-mono text-code break-all">{d.workingDir || "unknown"}</span>],
                 [
                   "Compose files",
-                  <span className="font-mono text-xs break-all">{(d.configFiles ?? []).join(", ") || "unknown"}</span>,
+                  <span className="font-mono text-code break-all">{(d.configFiles ?? []).join(", ") || "unknown"}</span>,
                 ],
                 ...(d.envFile
-                  ? ([["Environment file", <span className="font-mono text-xs break-all">{d.envFile}</span>]] as [string, ReactNode][])
+                  ? ([["Environment file", <span className="font-mono text-code break-all">{d.envFile}</span>]] as [string, ReactNode][])
                   : []),
                 ["Services", (d.services ?? []).join(", ")],
               ]}

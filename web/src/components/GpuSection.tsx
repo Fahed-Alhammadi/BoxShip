@@ -377,7 +377,7 @@ function DevicesField({
                 <span className="block font-medium">
                   GPU {d.index}: {d.model || "NVIDIA GPU"}
                 </span>
-                <span className="block font-mono text-xs text-muted" title={d.uuid}>
+                <span className="block font-mono text-code text-muted" title={d.uuid}>
                   {shortGpuUuid(d.uuid)} · bus {d.busId}
                 </span>
               </span>

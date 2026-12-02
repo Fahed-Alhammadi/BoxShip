@@ -20,7 +20,7 @@ type TabId = (typeof TABS)[number]["id"];
 function MapList({ map }: { map: Record<string, string> | null | undefined }) {
   const entries = Object.entries(map ?? {}).sort(([a], [b]) => a.localeCompare(b));
   if (entries.length === 0) return <p className="text-sm text-muted">None.</p>;
-  return <Facts rows={entries.map(([k, v]) => [k, <span className="font-mono text-xs break-all">{v}</span>])} />;
+  return <Facts rows={entries.map(([k, v]) => [k, <span className="font-mono text-code break-all">{v}</span>])} />;
 }
 
 /** Volume detail with tabs Info · Files · Inspect; folder in ?path= (M2 plan Tasks 14-15). */
@@ -73,7 +73,7 @@ export function VolumeDetailPage() {
             </>
           )
         }
-        subtitle={v && <span className="font-mono text-xs">{v.driver}</span>}
+        subtitle={v && <span className="font-mono text-code">{v.driver}</span>}
         actions={
           v && (
             <Button variant="danger" onClick={() => setRemoving(true)} disabled={remove.isPending}>
@@ -94,10 +94,10 @@ export function VolumeDetailPage() {
                 <Card title="Volume">
                   <Facts
                     rows={[
-                      ["Name", <span className="font-mono text-xs break-all">{v.name}</span>],
+                      ["Name", <span className="font-mono text-code break-all">{v.name}</span>],
                       ["Driver", v.driver],
                       ["Scope", v.scope],
-                      ["Mount point", <span className="font-mono text-xs break-all">{v.mountpoint}</span>],
+                      ["Mount point", <span className="font-mono text-code break-all">{v.mountpoint}</span>],
                       ["Created", formatDate(v.created)],
                     ]}
                   />

@@ -274,7 +274,7 @@ function LogStream(props: StreamProps) {
       tabIndex={0}
       role="log"
       aria-label="Log output"
-      className="flex-1 overflow-auto bg-bg font-mono text-xs"
+      className="flex-1 overflow-auto bg-bg font-mono text-code"
     >
       <div className="relative min-w-full" style={{ height: total * LINE_HEIGHT, width: "max-content" }}>
         {buf.lines.slice(first, last).map((l, n) => (

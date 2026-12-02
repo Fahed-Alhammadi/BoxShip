@@ -334,7 +334,7 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
               [
                 "Image",
                 sys.current.imageRef && (
-                  <span className="font-mono text-xs">
+                  <span className="font-mono text-code">
                     {sys.current.imageRef}
                   </span>
                 ),
@@ -342,7 +342,7 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
               [
                 "Image ID",
                 sys.current.imageId && (
-                  <span className="font-mono text-xs">
+                  <span className="font-mono text-code">
                     {shortDigest(sys.current.imageId)}
                   </span>
                 ),
@@ -350,7 +350,7 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
               [
                 "Digest",
                 sys.current.digest && (
-                  <span className="font-mono text-xs">
+                  <span className="font-mono text-code">
                     {shortDigest(sys.current.digest)}
                   </span>
                 ),
@@ -369,7 +369,7 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
               <p className="text-muted">
                 Update by hand in the folder of docker-compose.yaml:
               </p>
-              <pre className="overflow-x-auto rounded-md border border-line bg-surface p-2 font-mono text-xs">
+              <pre className="overflow-x-auto rounded-md border border-line bg-surface p-2 font-mono text-code">
                 {MANUAL_COMMAND}
               </pre>
             </div>

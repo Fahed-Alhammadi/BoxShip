@@ -292,7 +292,7 @@ function StackEditor() {
       {s?.lastError && (
         <details className="rounded-md border border-bad/40 bg-bad-bg px-3 py-2 text-sm text-bad">
           <summary className="cursor-pointer font-medium">The last deploy failed</summary>
-          <pre className="mt-2 max-h-60 overflow-auto font-mono text-xs whitespace-pre-wrap">{s.lastError}</pre>
+          <pre className="mt-2 max-h-60 overflow-auto font-mono text-code whitespace-pre-wrap">{s.lastError}</pre>
         </details>
       )}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
@@ -394,12 +394,12 @@ function StackEditor() {
                             <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                               <Link
                                 to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(c.id)}`}
-                                className="font-mono text-xs text-accent hover:underline"
+                                className="font-mono text-code text-accent hover:underline"
                               >
                                 {c.name}
                               </Link>
                               <Badge tone={c.state === "running" ? "ok" : "idle"}>{c.state}</Badge>
-                              <span className="w-full font-mono text-xs break-all text-muted">{c.image}</span>
+                              <span className="w-full font-mono text-code break-all text-muted">{c.image}</span>
                             </li>
                           ))}
                         </ul>

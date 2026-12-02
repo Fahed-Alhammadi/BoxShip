@@ -21,7 +21,7 @@ type TabId = (typeof TABS)[number]["id"];
 function MapList({ map }: { map: Record<string, string> | null | undefined }) {
   const entries = Object.entries(map ?? {}).sort(([a], [b]) => a.localeCompare(b));
   if (entries.length === 0) return <p className="text-sm text-muted">None.</p>;
-  return <Facts rows={entries.map(([k, v]) => [k, <span className="font-mono text-xs break-all">{v}</span>])} />;
+  return <Facts rows={entries.map(([k, v]) => [k, <span className="font-mono text-code break-all">{v}</span>])} />;
 }
 
 function ConnectForm({ hostId, network }: { hostId: string; network: NetworkDetail }) {
@@ -149,7 +149,7 @@ function Endpoints({ hostId, network }: { hostId: string; network: NetworkDetail
                       {ep.name || shortId(ep.id)}
                     </Link>
                   </td>
-                  <td className={`${table.td} font-mono text-xs text-muted`}>
+                  <td className={`${table.td} font-mono text-code text-muted`}>
                     {[ep.ipv4, ep.ipv6].filter(Boolean).join(" · ") || "no address"}
                   </td>
                   <td className={`${table.td} py-1.5 pr-4 text-right`}>
@@ -219,7 +219,7 @@ export function NetworkDetailPage() {
             </>
           )
         }
-        subtitle={n && <span className="font-mono text-xs">{shortId(n.id)}</span>}
+        subtitle={n && <span className="font-mono text-code">{shortId(n.id)}</span>}
         actions={
           n &&
           !n.predefined && (
@@ -241,7 +241,7 @@ export function NetworkDetailPage() {
                 <Card title="Network">
                   <Facts
                     rows={[
-                      ["ID", <span className="font-mono text-xs break-all">{n.id}</span>],
+                      ["ID", <span className="font-mono text-code break-all">{n.id}</span>],
                       ["Driver", n.driver],
                       ["Scope", n.scope],
                       ["Internal", n.internal ? "Yes" : "No"],
@@ -258,7 +258,7 @@ export function NetworkDetailPage() {
                     <Facts
                       rows={(n.subnets ?? []).map((sn) => [
                         sn.subnet,
-                        <span className="font-mono text-xs text-muted">
+                        <span className="font-mono text-code text-muted">
                           {[sn.gateway && `gateway ${sn.gateway}`, sn.ipRange && `range ${sn.ipRange}`].filter(Boolean).join(" · ") ||
                             "—"}
                         </span>,

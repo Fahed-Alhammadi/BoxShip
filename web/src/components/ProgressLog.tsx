@@ -125,7 +125,7 @@ export function ProgressLog({ state, doneText }: { state: ProgressState; doneTex
             ref={logRef}
             aria-label="Output"
             tabIndex={0}
-            className="max-h-80 overflow-auto rounded-lg border border-line bg-bg p-3 font-mono text-xs whitespace-pre-wrap"
+            className="max-h-80 overflow-auto rounded-lg border border-line bg-bg p-3 font-mono text-code whitespace-pre-wrap"
           >
             {state.log}
           </pre>

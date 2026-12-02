@@ -96,7 +96,7 @@ function IssueList({ title, issues, tone }: { title: string; issues: ComposeIssu
       <ul className="mt-1 space-y-0.5">
         {issues.map((i, n) => (
           <li key={n}>
-            {i.line > 0 && <span className="font-mono text-xs">{i.code === "env" ? ".env " : ""}line {i.line}: </span>}
+            {i.line > 0 && <span className="font-mono text-code">{i.code === "env" ? ".env " : ""}line {i.line}: </span>}
             {i.message}
           </li>
         ))}

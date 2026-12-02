@@ -37,7 +37,7 @@ export function RunnerBanner({ runner }: { runner: RunnerInfo }) {
         <div className="space-y-1">
           <p>Add this line under volumes: in BoxShip's docker-compose.yaml on that host, then run docker compose up -d:</p>
           <div className="flex flex-wrap items-center gap-2">
-            <code className="rounded bg-surface px-2 py-1 font-mono text-xs break-all text-fg">{line}</code>
+            <code className="rounded bg-surface px-2 py-1 font-mono text-code break-all text-fg">{line}</code>
             <Button onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
           </div>
         </div>
@@ -214,7 +214,7 @@ export function StacksPage() {
                     <td className={`${table.td} tabular-nums`}>
                       {x.runningCount}/{x.containerCount} running
                     </td>
-                    <td className={`${table.td} font-mono text-xs break-all text-muted`}>{x.workingDir || "—"}</td>
+                    <td className={`${table.td} font-mono text-code break-all text-muted`}>{x.workingDir || "—"}</td>
                     <td className={`${table.td} py-1.5`}>
                       <div className="flex items-center justify-end gap-0.5">
                         <IconLink to={detail} label={`Details of ${x.project}`}>

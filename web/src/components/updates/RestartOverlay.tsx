@@ -156,11 +156,11 @@ export function RestartOverlay({ jobId, timeoutSeconds }: { jobId: string; timeo
                 It did not answer within {minutes} {minutes === 1 ? "minute" : "minutes"}. The update may still be running or
                 rolling back. On the server, check it with:
               </p>
-              <pre className="overflow-x-auto rounded-md border border-line bg-bg p-2 font-mono text-xs text-fg">
+              <pre className="overflow-x-auto rounded-md border border-line bg-bg p-2 font-mono text-code text-fg">
                 docker ps -a --filter name=boxship{"\n"}docker logs boxship
               </pre>
               <p>To update by hand instead, in the folder of docker-compose.yaml:</p>
-              <pre className="overflow-x-auto rounded-md border border-line bg-bg p-2 font-mono text-xs text-fg">
+              <pre className="overflow-x-auto rounded-md border border-line bg-bg p-2 font-mono text-code text-fg">
                 docker compose pull && docker compose up -d
               </pre>
             </div>

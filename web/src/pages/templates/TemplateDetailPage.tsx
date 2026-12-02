@@ -119,7 +119,7 @@ function TemplateFacts({ rows }: { rows: Fact[] }) {
             {warn && <span aria-hidden="true">⚠ </span>}
             {k}
           </dt>
-          <dd className={`min-w-0 font-mono text-xs leading-5 break-words ${warn ? "text-warn" : ""}`}>
+          <dd className={`min-w-0 font-mono text-code leading-5 break-words ${warn ? "text-warn" : ""}`}>
             {v}
             {warn && <span className="sr-only"> (gives the container access to the host)</span>}
           </dd>

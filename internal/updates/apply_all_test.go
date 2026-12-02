@@ -10,6 +10,7 @@ import (
 	"github.com/fahed-alhammadi/boxship/internal/docker"
 	"github.com/fahed-alhammadi/boxship/internal/docker/dockertest"
 	"github.com/fahed-alhammadi/boxship/internal/hosts"
+	"github.com/fahed-alhammadi/boxship/internal/stacks"
 )
 
 // b2AllEnv is a stack env plus five standalone containers c1…c5 (images
@@ -68,6 +69,30 @@ func TestB2PlanAll(t *testing.T) {
 		got = append(got, string(it.Kind)+":"+it.Target)
 	}
 	want := "container:c1 container:c2 container:c3 container:c4 container:c5 stack:blog"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("plan %v, want %s", got, want)
+	}
+}
+
+// TestB2PlanAllOwnProjectNeighbour: a container in BoxShip's own compose
+// project is planned like any other; BoxShip's own container is not.
+func TestB2PlanAllOwnProjectNeighbour(t *testing.T) {
+	e, _ := b2NewAllEnv(t)
+	// The env's first "boxship" container stops being BoxShip's own, so
+	// it is planned too.
+	project := map[string]string{stacks.LabelProject: "home"}
+	self := e.container("boxship-home", "dp:1", b2N3, "running", project)
+	e.reg.hosts[0].SelfContainerID = self
+	e.container("neighbour", "img1:1", "sha256:"+strings.Repeat("1", 63)+"0", "running", project)
+	items, err := e.u.PlanAll(e.ctx, hosts.LocalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range items {
+		got = append(got, string(it.Kind)+":"+it.Target)
+	}
+	want := "container:boxship container:c1 container:c2 container:c3 container:c4 container:c5 container:neighbour stack:blog"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("plan %v, want %s", got, want)
 	}

@@ -76,7 +76,7 @@ export function JsonView({ value, label = "JSON" }: Props) {
       <pre
         aria-label={label}
         tabIndex={0}
-        className="max-h-[70vh] overflow-auto rounded-lg border border-line bg-bg p-3 font-mono text-xs leading-relaxed"
+        className="max-h-[70vh] overflow-auto rounded-lg border border-line bg-bg p-3 font-mono text-code leading-relaxed"
       >
         {nodes}
       </pre>

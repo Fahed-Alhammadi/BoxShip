@@ -20,6 +20,7 @@ import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { Play, Plus, RotateCw, ScrollText, Square, SquareTerminal } from "lucide-react";
 import { Badge, ButtonLink, ErrorBanner, IconButton, IconLink, PageHeader, SearchField, table } from "../../components/ui";
 import { SELF_REFUSED, STOPPED_STATES, actionsFor, formatPort, stateTone } from "./containerState";
+import { PortChip } from "./PortChip";
 
 const REFRESH_MS = 5000;
 /** `?state=` filters linked from the host overview. */
@@ -193,7 +194,7 @@ export function ContainersPage() {
                   </td>
                   <td className={`${table.td} max-w-[22rem]`}>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-xs break-all">
+                      <span className="font-mono text-code break-all">
                         {c.imageId ? (
                           <Link
                             to={`${hostPage}/images/${encodeURIComponent(c.imageId)}`}
@@ -215,12 +216,7 @@ export function ContainersPage() {
                       <div className="flex max-w-[16rem] flex-wrap gap-1">
                         {/* Docker lists a published port once per address family (0.0.0.0 and ::): show it once. */}
                         {[...new Map(c.ports.map((p) => [formatPort(p), p])).values()].map((p) => (
-                          <span
-                            key={formatPort(p)}
-                            className="rounded border border-line bg-surface-2 px-1.5 font-mono text-xs leading-5"
-                          >
-                            {formatPort(p)}
-                          </span>
+                          <PortChip key={formatPort(p)} port={p} />
                         ))}
                       </div>
                     )}

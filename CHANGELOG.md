@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Containers in the same compose project as BoxShip itself can be updated again, one by one and
+  with "Update all". Only BoxShip's own container still updates from Settings → BoxShip updates.
+
+### Changed
+
+- Ports published on the host are shown in blue with a globe icon, on the containers list and a
+  container's page; ports reachable only from Docker networks stay grey.
+- Image names, ports, IDs and other monospace text are one step larger.
+
 ## 1.1.1 — 2026-12-02
 
 ### Changed

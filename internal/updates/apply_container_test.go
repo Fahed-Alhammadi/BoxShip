@@ -239,13 +239,17 @@ func TestB2UpdateContainerRefusals(t *testing.T) {
 			t.Fatalf("err %v", err)
 		}
 	})
-	t.Run("own compose project", func(t *testing.T) {
+	t.Run("neighbour in own compose project is allowed", func(t *testing.T) {
 		e := b2NewEnv(t)
 		self := e.container("dp", "ghcr.io/o/dp:1", b2N3, "running", map[string]string{stacks.LabelProject: "dp"})
 		e.reg.hosts[0].SelfContainerID = self
 		e.nginx("running", map[string]string{stacks.LabelProject: "dp", stacks.LabelService: "web"})
-		if _, err := e.updateWeb(b2D2); !errors.Is(err, ErrProtected) {
-			t.Fatalf("err %v", err)
+		job, err := e.updateWeb(b2D2)
+		if err != nil || job.Status != JobDone {
+			t.Fatalf("update: %v\n%s", err, b2Steps(job))
+		}
+		if dp := e.mustContainer("dp"); dp.ID != self {
+			t.Fatalf("BoxShip's own container was recreated: %s", dp.ID)
 		}
 	})
 	t.Run("managed stack", func(t *testing.T) {

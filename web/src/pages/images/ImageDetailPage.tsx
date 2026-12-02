@@ -26,7 +26,7 @@ const TABS = [
 function Mono({ items }: { items: string[] | null | undefined }) {
   if (!items || items.length === 0) return <>—</>;
   return (
-    <ul className="space-y-0.5 font-mono text-xs">
+    <ul className="space-y-0.5 font-mono text-code">
       {items.map((i) => (
         <li key={i} className="break-all">
           {i}
@@ -44,7 +44,7 @@ function Info({ img, onUntag }: { img: ImageInspect; onUntag: (tag: string) => v
   const c = img.Config ?? {};
   const tags = img.RepoTags ?? [];
   const labels = Object.entries(c.Labels ?? {}).map(([k, v]) => `${k}=${v}`);
-  const mono = "font-mono text-xs break-all";
+  const mono = "font-mono text-code break-all";
   return (
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <Card title="Image">
@@ -117,10 +117,10 @@ function History({ hostId, imageId }: { hostId: string; imageId: string }) {
         <tbody>
           {q.data.map((h, i) => (
             <tr key={`${h.id}-${i}`} className={`${table.row} align-top`}>
-              <td className={`${table.td} font-mono text-xs`}>{h.id === "<missing>" ? "—" : shortId(h.id)}</td>
+              <td className={`${table.td} font-mono text-code`}>{h.id === "<missing>" ? "—" : shortId(h.id)}</td>
               <td className={`${table.td} whitespace-nowrap text-muted`}>{formatDate(h.created)}</td>
               <td className={`${table.td} whitespace-nowrap tabular-nums`}>{formatBytes(h.size)}</td>
-              <td className={`${table.td} font-mono text-xs break-all`}>
+              <td className={`${table.td} font-mono text-code break-all`}>
                 {h.createdBy || "—"}
                 {h.comment && <div className="text-muted">{h.comment}</div>}
               </td>
@@ -157,7 +157,7 @@ export function ImageDetailPage() {
       <DetailHeader
         back={{ to: list, label: "Images" }}
         title={<span className="font-mono">{title}</span>}
-        subtitle={img ? <span className="font-mono text-xs">{shortId(img.Id)}</span> : undefined}
+        subtitle={img ? <span className="font-mono text-code">{shortId(img.Id)}</span> : undefined}
         actions={
           <a href={exportUrl(hostId, imageId)} download className={buttonClass()}>
             <FileDown aria-hidden="true" />
