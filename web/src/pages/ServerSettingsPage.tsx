@@ -127,13 +127,17 @@ const imageUpdateFields: FieldDef[] = [
     unit: "seconds",
     hint: "Without a health check, it must keep running this long.",
   },
-  {
-    name: "updatesKeepRollbackDays",
-    label: "Keep the previous image for rollback",
-    unit: "days",
-    hint: "0 removes it right after a successful update.",
-  },
 ];
+
+/** Shown under the "keep the previous version" switch while it is on. */
+const keepRollbackField: FieldDef = {
+  name: "updatesKeepRollbackDays",
+  label: "Keep it for",
+  unit: "days",
+  hint: "After this time the previous version is deleted and Roll back is no longer offered.",
+};
+/** Days used when the switch is turned on from "delete". */
+const KEEP_ROLLBACK_DEFAULT_DAYS = "7";
 
 /** The BoxShip updates card: its number field. */
 const selfUpdateFields: FieldDef[] = [
@@ -150,6 +154,7 @@ const numericFields: FieldDef[] = [
   templateCacheField,
   ...metricsFields,
   ...imageUpdateFields,
+  keepRollbackField,
   ...selfUpdateFields,
 ];
 
@@ -280,6 +285,8 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
   const updatesId = useId();
   const hubId = useId();
   const downloadId = useId();
+  const keepId = useId();
+  const keepPrevious = form.updatesKeepRollbackDays.trim() !== "0";
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
 
@@ -496,8 +503,8 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
             Check for newer images
           </label>
           <p id={`${updatesId}-hint`} className="pl-6 text-xs text-muted">
-            Compares each running container&apos;s image with its registry. Nothing is updated without a click; Check now
-            works either way.
+            Compares each running container&apos;s image with its registry. Containers and stacks set to Automatic on a
+            host&apos;s Updates page are updated right after a check; everything else waits for a click.
           </p>
         </div>
         {imageUpdateFields.map((f) => (
@@ -510,6 +517,37 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
             onChange={(v) => set(f.name, v)}
           />
         ))}
+        <div className="space-y-2">
+          <div className="space-y-1">
+            <label htmlFor={keepId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <input
+                id={keepId}
+                type="checkbox"
+                className="size-4 cursor-pointer accent-accent"
+                checked={keepPrevious}
+                aria-describedby={`${keepId}-hint`}
+                onChange={(e) => set("updatesKeepRollbackDays", e.target.checked ? KEEP_ROLLBACK_DEFAULT_DAYS : "0")}
+              />
+              Keep the previous version after an update
+            </label>
+            <p id={`${keepId}-hint`} className="pl-6 text-xs text-muted">
+              {keepPrevious
+                ? "The old image stays on the host so you can roll back with one click."
+                : "The old image is deleted right after a successful update. Rolling back later is not possible."}
+            </p>
+          </div>
+          {keepPrevious && (
+            <div className="pl-6">
+              <NumberField
+                def={keepRollbackField}
+                value={form.updatesKeepRollbackDays}
+                bounds={[1, data.bounds.updatesKeepRollbackDays[1]]}
+                error={errorFor("updatesKeepRollbackDays")}
+                onChange={(v) => set("updatesKeepRollbackDays", v)}
+              />
+            </div>
+          )}
+        </div>
         <div className="space-y-1">
           <label htmlFor={hubId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <input

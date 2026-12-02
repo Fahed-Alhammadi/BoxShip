@@ -187,6 +187,13 @@ func (s *server) handleHostUpdates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	attachRollbacks(hu.Targets, rbs, s.settings().UpdatesKeepRollback())
+	choices, err := s.autoChoices(r.Context(), h.ID)
+	if err != nil {
+		s.Logger.Error("automatic updates", "host", h.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	attachAuto(hu.Targets, choices)
 	writeJSON(w, http.StatusOK, hu)
 }
 

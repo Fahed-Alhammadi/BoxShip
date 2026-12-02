@@ -250,7 +250,10 @@ describe("ServerSettingsPage", () => {
     const hours = screen.getByRole("spinbutton", { name: "Check every" });
     const health = screen.getByRole("spinbutton", { name: "Wait for an updated container" });
     const stable = screen.getByRole("spinbutton", { name: "Running time without a health check" });
-    const keep = screen.getByRole("spinbutton", { name: "Keep the previous image for rollback" });
+    const keepSwitch = screen.getByRole("checkbox", { name: "Keep the previous version after an update" });
+    const keep = screen.getByRole("spinbutton", { name: "Keep it for" });
+    expect(keepSwitch).toBeChecked();
+    expect(card).toContainElement(keepSwitch);
     const hub = screen.getByRole("checkbox", { name: /Ask Docker Hub through each host/ });
     for (const el of [enabled, hours, health, stable, keep, hub]) expect(card).toContainElement(el);
     expect(enabled).toBeChecked();
@@ -271,8 +274,11 @@ describe("ServerSettingsPage", () => {
 
     await user.clear(health);
     await user.type(health, "90");
-    await user.clear(keep);
-    await user.type(keep, "0");
+    // Off: the previous version is deleted after an update (0 days) and the days field goes away.
+    await user.click(keepSwitch);
+    expect(keepSwitch).not.toBeChecked();
+    expect(screen.queryByRole("spinbutton", { name: "Keep it for" })).not.toBeInTheDocument();
+    expect(within(card).getByText(/deleted right after a successful update/)).toBeInTheDocument();
     await user.click(enabled);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Settings saved.");
@@ -283,6 +289,26 @@ describe("ServerSettingsPage", () => {
       updatesHealthSeconds: 90,
       updatesKeepRollbackDays: 0,
     });
+  });
+
+  it("turns keeping the previous version back on with 7 days, and never allows 0 while on", async () => {
+    const fetchFn = renderPage((b) => jsonResponse(200, response(b)));
+    const user = userEvent.setup();
+    const keepSwitch = await screen.findByRole("checkbox", { name: "Keep the previous version after an update" });
+    await user.clear(screen.getByRole("spinbutton", { name: "Keep it for" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Keep it for" }), "3");
+    await user.click(keepSwitch); // off: 0 days
+    expect(keepSwitch).not.toBeChecked();
+    await user.click(keepSwitch); // on again: the default, not 0
+    const keep = screen.getByRole("spinbutton", { name: "Keep it for" });
+    expect(keep).toHaveValue(7);
+    expect(keep).toHaveAttribute("min", "1");
+    await user.clear(keep);
+    await user.type(keep, "30");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Settings saved.");
+    const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
+    expect(JSON.parse(String(put[1]!.body))).toMatchObject({ updatesKeepRollbackDays: 30 });
   });
 
   it("shows the BoxShip updates card", async () => {

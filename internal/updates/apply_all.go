@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -25,6 +26,18 @@ type AllRequest struct {
 	// recreate lock, key host ID + "/" + container ID) for one container
 	// item; ok false fails the item with ErrContainerBusy. nil: no lock.
 	LockContainer func(hostID, containerID string) (unlock func(), ok bool)
+
+	// Only limits the job to the planned items it accepts (nil: all).
+	// Automatic updates pass the chosen containers and stacks.
+	Only func(AllItem) bool
+	// KeepGoing runs the later items after one failed (automatic updates:
+	// one broken image must not hold back the others). The job still
+	// ends as failed.
+	KeepGoing bool
+	// Done is called after each item with how it ended (nil: no call).
+	Done func(it AllItem, status JobStatus, err error)
+	// Intro replaces the job's first log line ("" = the default).
+	Intro string
 }
 
 // AllItem is one target of an Update all, in the order they run.
@@ -32,7 +45,10 @@ type AllItem struct {
 	Kind      JobKind // JobContainer or JobStack
 	Target    string  // container name or stack name
 	Container string  // container ID (containers)
-	Digest    string  // the digest to install (containers)
+	// Digest is the digest to install (containers) or, for a stack, the
+	// digests its services would get, sorted and joined with ",": the
+	// version an automatic update remembers when it fails.
+	Digest string
 }
 
 // PlanAll returns what an Update all of hostID would update, in order:
@@ -50,7 +66,7 @@ func (u *Updater) PlanAll(ctx context.Context, hostID string) ([]AllItem, error)
 		return nil, err
 	}
 	var containers, stackItems []AllItem
-	stacksSeen := map[string]bool{}
+	stackDigests := map[string][]string{}
 	for _, c := range list {
 		project := c.ComposeProject
 		managed := false
@@ -62,9 +78,6 @@ func (u *Updater) PlanAll(ctx context.Context, hostID string) ([]AllItem, error)
 		// Standalone containers are updated only while they run; stack
 		// containers are checked in any state.
 		if !managed && c.State != "running" {
-			continue
-		}
-		if managed && stacksSeen[project] {
 			continue
 		}
 		d, err := api.InspectContainer(ctx, c.ID)
@@ -84,11 +97,16 @@ func (u *Updater) PlanAll(ctx context.Context, hostID string) ([]AllItem, error)
 		}
 		name := strings.TrimPrefix(d.Summary.Name, "/")
 		if managed {
-			stacksSeen[project] = true
-			stackItems = append(stackItems, AllItem{Kind: JobStack, Target: project})
+			if !slices.Contains(stackDigests[project], check.RemoteDigest) {
+				stackDigests[project] = append(stackDigests[project], check.RemoteDigest)
+			}
 			continue
 		}
 		containers = append(containers, AllItem{Kind: JobContainer, Target: name, Container: d.Summary.ID, Digest: check.RemoteDigest})
+	}
+	for project, digests := range stackDigests {
+		sort.Strings(digests)
+		stackItems = append(stackItems, AllItem{Kind: JobStack, Target: project, Digest: strings.Join(digests, ",")})
 	}
 	sort.SliceStable(containers, func(a, b int) bool { return containers[a].Target < containers[b].Target })
 	sort.SliceStable(stackItems, func(a, b int) bool { return stackItems[a].Target < stackItems[b].Target })
@@ -116,6 +134,9 @@ func (u *Updater) updateAll(ctx context.Context, j *JobHandle, r AllRequest) (Jo
 	if err != nil {
 		return JobFailed, err
 	}
+	if r.Only != nil {
+		items = slices.DeleteFunc(items, func(it AllItem) bool { return !r.Only(it) })
+	}
 	if len(items) == 0 {
 		j.Log(LevelInfo, "Nothing to update on this host")
 		return JobDone, nil
@@ -125,16 +146,34 @@ func (u *Updater) updateAll(ctx context.Context, j *JobHandle, r AllRequest) (Jo
 		ji[i] = JobItem{Kind: it.Kind, Target: it.Target, HostID: r.HostID}
 	}
 	j.SetItems(ji)
-	j.Log(LevelInfo, "Updating %d items one at a time; the first failure stops the rest", len(items))
+	switch {
+	case r.Intro != "":
+		j.Log(LevelInfo, "%s", r.Intro)
+	case r.KeepGoing:
+		j.Log(LevelInfo, "Updating %d items one at a time", len(items))
+	default:
+		j.Log(LevelInfo, "Updating %d items one at a time; the first failure stops the rest", len(items))
+	}
+	var failed []string
+	last := JobFailed
 	for i, it := range items {
 		j.SetItem(i, JobRunning, nil)
 		status, err := u.runItem(ctx, j, r, it)
 		j.SetItem(i, status, err)
-		if err == nil && status == JobDone {
-			continue
+		if err == nil && status != JobDone {
+			err = errors.New("the item did not finish")
+		}
+		if r.Done != nil {
+			r.Done(it, status, err)
 		}
 		if err == nil {
-			err = errors.New("the item did not finish")
+			continue
+		}
+		if r.KeepGoing {
+			j.Log(LevelError, "%s %s: %s", it.Kind, it.Target, err)
+			failed = append(failed, it.Target)
+			last = status
+			continue
 		}
 		for k := i + 1; k < len(items); k++ {
 			j.SetItem(k, JobSkipped, nil)
@@ -144,8 +183,28 @@ func (u *Updater) updateAll(ctx context.Context, j *JobHandle, r AllRequest) (Jo
 		}
 		return status, fmt.Errorf("%s %s: %w", it.Kind, it.Target, err)
 	}
+	if len(failed) > 0 {
+		if len(failed) < len(items) {
+			last = JobFailed // some items were updated: not a clean rollback
+		}
+		return last, fmt.Errorf("%d of %d items were not updated: %s", len(failed), len(items), strings.Join(failed, ", "))
+	}
 	j.Log(LevelInfo, "Every item was updated")
 	return JobDone, nil
+}
+
+// notTried marks an item that failed before its update began (a lock
+// held by someone else, undeployed stack changes): the new image was
+// never tried. The message is the wrapped error's.
+type notTried struct{ error }
+
+func (e notTried) Unwrap() error { return e.error }
+
+// NotTried reports whether err says an Update-all item ended before its
+// update began, so the same image is worth trying again later.
+func NotTried(err error) bool {
+	var n notTried
+	return errors.As(err, &n) || errors.Is(err, ErrHostOffline)
 }
 
 // runItem runs one item with its own deadline.
@@ -158,7 +217,7 @@ func (u *Updater) runItem(ctx context.Context, j *JobHandle, r AllRequest, it Al
 		if r.LockContainer != nil {
 			unlock, ok := r.LockContainer(r.HostID, it.Container)
 			if !ok {
-				return JobFailed, ErrContainerBusy
+				return JobFailed, notTried{ErrContainerBusy}
 			}
 			defer unlock()
 		}
@@ -174,7 +233,7 @@ func (u *Updater) runItem(ctx context.Context, j *JobHandle, r AllRequest, it Al
 		}
 		redeploy, release, err := r.Stack(ctx, it.Target)
 		if err != nil {
-			return JobFailed, err
+			return JobFailed, notTried{err}
 		}
 		defer release()
 		return u.updateStack(ctx, j, StackRequest{HostID: r.HostID, Stack: it.Target, User: r.User, RegistryAuth: r.RegistryAuth}, redeploy)

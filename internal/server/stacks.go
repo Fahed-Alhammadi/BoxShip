@@ -608,6 +608,7 @@ func (s *server) handleStackDelete(w http.ResponseWriter, r *http.Request) {
 			_ = stream.WriteLine(stacks.Finish(errors.New("could not remove the stack record")))
 			return
 		}
+		s.forgetStackAuto(ctx, op)
 		reason := op.info.Reason
 		if op.own {
 			reason = stackOwnProjectMessage
@@ -642,6 +643,7 @@ func (s *server) handleStackDelete(w http.ResponseWriter, r *http.Request) {
 		_ = stream.WriteLine(stacks.Finish(errors.New("could not remove the stack record")))
 		return
 	}
+	s.forgetStackAuto(ctx, op)
 	s.Logger.Info("stack removed", "stack", op.row.Name, "host", op.h.ID, "volumes", volumes)
 	_ = stream.WriteLine(stacks.Line{Type: stacks.LineDone, Kept: kept})
 }

@@ -336,7 +336,7 @@ BOXSHIP_ADMIN_USERNAME=admin
     <section class="block" id="updates" style="padding-top:0">
       <div class="wrap">
         <h2>Updates with a safety net</h2>
-        <p class="intro">Know when a newer image is out, update with one click, and get the old container back if the new one fails. Nothing is ever updated without a click.</p>
+        <p class="intro">Know when a newer image is out, update with one click, and get the old container back if the new one fails. Nothing is updated without a click, unless you choose automatic updates for a container or stack.</p>
         <ul class="features">
           <li><h3>Update checks on every host</h3><p>Every 6 hours or on demand, each running container's image is compared with its registry. Badges and an "only outdated" filter show what is behind.</p></li>
           <li><h3>Free for your Docker Hub limit</h3><p>Docker Hub is asked with requests that do not count as pulls; other registries are asked by each host's own engine with its own settings.</p></li>
@@ -409,7 +409,7 @@ BOXSHIP_ADMIN_USERNAME=admin
         <p class="intro">What BoxShip deliberately does not do, or does not do yet.</p>
         <ul class="limits">
           <li>Standalone Docker engines only: no Kubernetes or Swarm.</li>
-          <li>No automatic or scheduled updates and no notifications: every update is a click.</li>
+          <li>Automatic updates are off until you switch them on for a container or stack; there are no update schedules or notifications.</li>
           <li>No image signature checks; GPU memory and utilisation are not shown.</li>
           <li>A rollback restores the previous image, never data a new version already changed.</li>
           <li>Serve it at the root of a (sub)domain; sub-path proxying is not supported.</li>

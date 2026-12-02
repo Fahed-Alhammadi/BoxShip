@@ -196,6 +196,9 @@ func New(d Deps) http.Handler {
 		pending:       &auth.Pending{Now: d.Now}, // nil Now: time.Now
 	}
 	s.loginAttempts.now = s.now
+	if d.Updates != nil {
+		d.Updates.OnResult(s.onChecksForAuto)
+	}
 
 	r := chi.NewRouter()
 	r.Use(securityHeaders)

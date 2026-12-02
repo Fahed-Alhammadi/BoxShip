@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Automatic updates for the containers and stacks you choose.** On a host's Updates page an
+  administrator can switch on **Automatic** for a container or a stack. When a check finds a newer
+  image, BoxShip pulls it, deploys it and waits until it runs well, the same way as the Update
+  button, and puts the old version back if the new one fails. A version that failed is not tried
+  again; the next newer one is. Off by default for everything. BoxShip's own container still
+  updates from Settings → BoxShip updates.
+- Settings → Server → Image updates has a **Keep the previous version after an update** switch.
+  On, the old image is kept for the number of days you set so that you can roll back; off, it is
+  deleted as soon as an update has succeeded.
+
 ## 1.1.2 — 2026-12-02
 
 ### Fixed

@@ -355,6 +355,14 @@ export function forgetStackRollback(hostId: string, name: string): Promise<void>
 }
 
 /** POST /api/hosts/{h}/updates/all: everything outdated, one at a time, stopping at the first failure. */
+/** PUT /api/hosts/{h}/updates/auto (admin): update this container or BoxShip stack automatically, or stop. */
+export async function setAutoUpdate(
+  hostId: string,
+  body: { kind: "container" | "stack"; target: string; enabled: boolean },
+): Promise<void> {
+  await sendJSON("PUT", `${hostBase(hostId)}/updates/auto`, body);
+}
+
 export function updateAllOnHost(hostId: string) {
   return api.post<UpdateJobStarted>(`${hostBase(hostId)}/updates/all`);
 }

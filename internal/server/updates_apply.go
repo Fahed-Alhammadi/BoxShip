@@ -12,7 +12,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"sync"
 
 	"github.com/go-chi/chi/v5"
 
@@ -76,23 +75,7 @@ func (s *server) writeUpdateError(w http.ResponseWriter, err error, what string)
 // runUpdateJob runs fn as job j, detached from the request, then calls
 // release (if any). A job that fn did not finish ends as failed.
 func (s *server) runUpdateJob(r *http.Request, j *updates.JobHandle, release func(), fn func(ctx context.Context)) {
-	ctx := context.WithoutCancel(r.Context())
-	go func() {
-		defer j.Finish(updates.JobFailed, errors.New(jobStoppedMessage))
-		if release != nil {
-			// Freed when the job ends (before it shows as done), or when this
-			// goroutine returns without ending it (a hand-over).
-			once := sync.OnceFunc(release)
-			j.OnEnd(once)
-			defer once()
-		}
-		defer func() {
-			if p := recover(); p != nil {
-				s.Logger.Error("update job panicked", "job", j.ID(), "panic", p)
-			}
-		}()
-		fn(ctx)
-	}()
+	s.runJob(context.WithoutCancel(r.Context()), j, release, fn)
 }
 
 // authFor is the registry login lookup of a job on hostID (the signed-in

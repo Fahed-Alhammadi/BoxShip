@@ -74,6 +74,11 @@ type ContainerRef struct {
 	Managed   bool   `json:"managed"`           // Stack is a BoxShip stack
 	Protected bool   `json:"protected"`         // BoxShip's own: self-update only
 	State     string `json:"state"`
+	// Auto: an administrator set this container (or its BoxShip stack)
+	// to update automatically. AutoFailedAt: when the automatic update to
+	// the offered version failed (it is not tried again for that version).
+	Auto         bool       `json:"auto"`
+	AutoFailedAt *time.Time `json:"autoFailedAt,omitempty"`
 }
 
 // Rollback is a kept previous image that a manual rollback restores.
