@@ -35,7 +35,8 @@ a small agent on your other hosts and connects out to the server, so they need n
   container, and NVIDIA GPU support in the container form.
 - **Safe updates.** See which images are out of date and update containers and stacks with one
   click. If the new version fails, the old one comes back by itself. BoxShip updates itself and its
-  agents the same way. Nothing is updated without a click.
+  agents the same way. Nothing is updated without a click, unless you switch on automatic updates
+  for a container or stack.
 - **Users and teams.** Give people access to the hosts they need, with two-factor sign-in, recovery
   codes and saved registry logins.
 - **Yours.** Your own name, logo and colours, light and dark themes, and settings that apply without

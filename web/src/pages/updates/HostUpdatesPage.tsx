@@ -13,6 +13,7 @@ import {
   RateLimitedError,
   rollbackContainer,
   rollbackStack,
+  setAutoUpdate,
   shortDigest,
   unignoreUpdate,
   updateAllOnHost,
@@ -25,7 +26,7 @@ import {
 import type { UpdateJobStarted, UpdateTarget } from "../../api/types";
 import { useAuth } from "../../auth/context";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { ArrowUpCircle, Eye, EyeOff, RefreshCw, Undo2 } from "lucide-react";
+import { ArrowUpCircle, Eye, EyeOff, RefreshCw, Undo2, Zap } from "lucide-react";
 import { Badge, Button, ErrorBanner, IconButton, PageHeader, table } from "../../components/ui";
 import { actionError, jobLook, jobTitle, KeptUntil, StatusChip } from "../../components/updates/shared";
 import { UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
@@ -64,27 +65,35 @@ const order: Record<UpdateTarget["status"], number> = {
 
 /** What an update or rollback acts on: one container, or one BoxShip stack. */
 type Unit =
-  | { kind: "container"; id: string; name: string; isProtected: boolean; stack?: string }
-  | { kind: "stack"; name: string; services: string[] };
+  | { kind: "container"; id: string; name: string; isProtected: boolean; stack?: string; auto: boolean; autoFailedAt?: string }
+  | { kind: "stack"; name: string; services: string[]; auto: boolean; autoFailedAt?: string };
 
 /** The units of a target: managed stack containers grouped per stack; the others one by one. */
 export function unitsOf(t: UpdateTarget): Unit[] {
-  const stacks = new Map<string, string[]>();
+  const stacks = new Map<string, Extract<Unit, { kind: "stack" }>>();
   const out: Unit[] = [];
   for (const c of t.containers) {
     if (c.managed && c.stack && !c.protected) {
       const s = stacks.get(c.stack);
       const svc = c.service || c.name;
       if (s) {
-        if (!s.includes(svc)) s.push(svc);
+        if (!s.services.includes(svc)) s.services.push(svc);
       } else {
-        stacks.set(c.stack, [svc]);
+        stacks.set(c.stack, { kind: "stack", name: c.stack, services: [svc], auto: c.auto === true, autoFailedAt: c.autoFailedAt });
       }
     } else {
-      out.push({ kind: "container", id: c.id, name: c.name, isProtected: c.protected, stack: c.stack });
+      out.push({
+        kind: "container",
+        id: c.id,
+        name: c.name,
+        isProtected: c.protected,
+        stack: c.stack,
+        auto: c.auto === true,
+        autoFailedAt: c.autoFailedAt,
+      });
     }
   }
-  for (const [name, services] of stacks) out.push({ kind: "stack", name, services });
+  out.push(...stacks.values());
   return out;
 }
 
@@ -110,6 +119,7 @@ type Action =
   | { kind: "rollback"; unit: Unit; target: UpdateTarget }
   | { kind: "ignore"; target: UpdateTarget }
   | { kind: "unignore"; target: UpdateTarget }
+  | { kind: "auto"; unit: Unit; enabled: boolean }
   | { kind: "all" };
 
 function UnitLine({
@@ -117,13 +127,20 @@ function UnitLine({
   hostId,
   target,
   canAct,
+  isAdmin,
+  autoBusy,
   onAction,
+  onAuto,
 }: {
   unit: Unit;
   hostId: string;
   target: UpdateTarget;
   canAct: boolean;
+  isAdmin: boolean;
+  autoBusy: boolean;
   onAction: (a: Action) => void;
+  /** Turn automatic updates of the unit on (asks first) or off. */
+  onAuto: (unit: Unit, enabled: boolean) => void;
 }) {
   const base = `/hosts/${encodeURIComponent(hostId)}`;
   const to =
@@ -161,6 +178,36 @@ function UnitLine({
             </Button>
           )}
         </span>
+      )}
+      {!(unit.kind === "container" && unit.isProtected) && target.status !== "not-checkable" && (
+        <>
+          {isAdmin ? (
+            <label
+              className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium ${
+                unit.auto ? "border-accent/40 bg-accent/10 text-accent" : "border-line text-muted hover:text-fg"
+              }`}
+            >
+              <input
+                type="checkbox"
+                className="size-3.5 cursor-pointer accent-accent"
+                checked={unit.auto}
+                disabled={autoBusy}
+                aria-label={`Update ${unitLabel(unit)} automatically`}
+                onChange={(e) => onAuto(unit, e.target.checked)}
+              />
+              <Zap aria-hidden="true" className="size-3.5" />
+              Automatic
+            </label>
+          ) : (
+            unit.auto && <Badge tone="idle">Automatic</Badge>
+          )}
+          {unit.auto && unit.autoFailedAt && outdated && (
+            <p className="basis-full text-xs text-warn">
+              The automatic update to this version failed on {formatDate(unit.autoFailedAt)} and was rolled back. It is tried
+              again with the next version; you can also update by hand.
+            </p>
+          )}
+        </>
       )}
     </li>
   );
@@ -238,6 +285,13 @@ export function HostUpdatesPage() {
           return null;
         case "unignore":
           await unignoreUpdate(hostId, { imageRef: a.target.imageRef, digest: a.target.remoteDigest ?? "" });
+          return null;
+        case "auto":
+          await setAutoUpdate(hostId, {
+            kind: a.unit.kind,
+            target: a.unit.name.replace(/^\//, ""),
+            enabled: a.enabled,
+          });
           return null;
         case "all":
           return updateAllOnHost(hostId);
@@ -389,7 +443,14 @@ export function HostUpdatesPage() {
                           hostId={hostId}
                           target={t}
                           canAct={canAct}
+                          isAdmin={isAdmin}
+                          autoBusy={act.isPending}
                           onAction={setPending}
+                          onAuto={(unit, enabled) => {
+                            const a: Action = { kind: "auto", unit, enabled };
+                            if (enabled) setPending(a);
+                            else run(a);
+                          }}
                         />
                       ))}
                     </ul>
@@ -522,6 +583,25 @@ export function HostUpdatesPage() {
             ))}
           </ol>
           <p>Data in volumes is never rolled back. BoxShip's own containers are not included.</p>
+        </ConfirmDialog>
+      )}
+      {pending?.kind === "auto" && (
+        <ConfirmDialog
+          title={`Update ${unitLabel(pending.unit)} automatically?`}
+          confirmLabel="Turn on"
+          onCancel={() => setPending(null)}
+          onConfirm={() => run(pending)}
+        >
+          <p>
+            Whenever a check finds a newer image, BoxShip pulls it and recreates{" "}
+            {pending.unit.kind === "stack" ? "the stack's services" : "the container"} without asking, with the same
+            configuration. An update that is already waiting is installed right away.
+          </p>
+          <p>
+            If the new version does not start or become healthy, it is rolled back and that version is not tried again. Data
+            in volumes is never rolled back, so leave this off for databases and anything that changes its data on upgrade.
+          </p>
+          <p>Pulls use shared registry logins only.</p>
         </ConfirmDialog>
       )}
       {pending?.kind === "update" && (

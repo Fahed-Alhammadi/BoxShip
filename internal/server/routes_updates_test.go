@@ -21,6 +21,7 @@ var m6Routes = []struct {
 	{"POST", "/api/hosts/{hostID}/updates/check", false, true},
 	{"POST", "/api/hosts/{hostID}/updates/ignore", false, true},
 	{"DELETE", "/api/hosts/{hostID}/updates/ignore", false, true},
+	{"PUT", "/api/hosts/{hostID}/updates/auto", true, true},
 	{"POST", "/api/hosts/{hostID}/containers/{id}/update", false, true},
 	{"POST", "/api/hosts/{hostID}/containers/{id}/rollback", false, true},
 	{"DELETE", "/api/hosts/{hostID}/containers/{id}/rollback", false, true},

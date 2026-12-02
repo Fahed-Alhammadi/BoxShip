@@ -172,6 +172,52 @@ describe("HostUpdatesPage", () => {
     });
   });
 
+  it("lets an administrator turn automatic updates on (after a confirmation) and off", async () => {
+    const autoWeb = b4Target({
+      containers: [{ ...web.containers[0], auto: true, autoFailedAt: "2026-12-01T10:00:00Z" }],
+    });
+    const fetch = api({ targets: [autoWeb, blog, self, pinned], onPost: (url) => (url.endsWith("/updates/auto") ? jsonResponse(204) : undefined) });
+    renderPage("/hosts/local/updates", true);
+    const user = userEvent.setup();
+
+    // On already for web, with the failed version explained; off for the stack.
+    const webAuto = await screen.findByRole("checkbox", { name: "Update web automatically" });
+    const stackAuto = screen.getByRole("checkbox", { name: "Update stack blog automatically" });
+    expect(webAuto).toBeChecked();
+    expect(stackAuto).not.toBeChecked();
+    expect(screen.getByText(/automatic update to this version failed/)).toBeInTheDocument();
+    // Never for BoxShip's own container or an image that cannot be checked.
+    expect(screen.queryByRole("checkbox", { name: "Update boxship automatically" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Update cache automatically" })).not.toBeInTheDocument();
+
+    // Turning on asks first.
+    await user.click(stackAuto);
+    expect(b4Calls(fetch, "PUT", "/api/hosts/local/updates/auto")).toHaveLength(0);
+    const dialog = screen.getByRole("dialog", { name: "Update stack blog automatically?" });
+    expect(dialog).toHaveTextContent(/without asking/);
+    await user.click(within(dialog).getByRole("button", { name: "Turn on" }));
+    expect(JSON.parse(String(b4Calls(fetch, "PUT", "/api/hosts/local/updates/auto")[0].body))).toEqual({
+      kind: "stack",
+      target: "blog",
+      enabled: true,
+    });
+
+    // Turning off is immediate.
+    await user.click(screen.getByRole("checkbox", { name: "Update web automatically" }));
+    expect(JSON.parse(String(b4Calls(fetch, "PUT", "/api/hosts/local/updates/auto")[1].body))).toEqual({
+      kind: "container",
+      target: "web",
+      enabled: false,
+    });
+  });
+
+  it("shows other users which updates are automatic, without the switch", async () => {
+    api({ targets: [b4Target({ containers: [{ ...web.containers[0], auto: true }] }), blog] });
+    renderPage();
+    expect(await screen.findByText("Automatic")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /automatically/ })).not.toBeInTheDocument();
+  });
+
   it("ignores a version and shows it again", async () => {
     const fetch = api();
     renderPage();

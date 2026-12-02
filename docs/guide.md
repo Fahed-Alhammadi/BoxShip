@@ -324,8 +324,9 @@ If the new container does not start, exits, restarts or turns unhealthy, **the s
 is started again** and the tag goes back to the old image. The job's steps are shown live, and the
 job continues if you close the dialog or the page.
 
-- **Roll back:** the previous image is kept for 7 days (0-90; 0 removes it after a successful
-  update). **Roll back** on the container or stack page brings it back the same way and hides that
+- **Roll back:** the previous image is kept for 7 days. Administrators change this in Settings →
+  Server → Image updates: **Keep the previous version after an update** (1-90 days), or switch it
+  off to delete the old image as soon as an update has succeeded (no rollback then). **Roll back** on the container or stack page brings it back the same way and hides that
   newer version from the update badges (**Show again** undoes it).
 - **Stacks** update only the services that have a newer image: their images are pulled and
   re-tagged, then the stack is deployed again without pulling, and compose recreates exactly those
@@ -335,11 +336,21 @@ job continues if you close the dialog or the page.
   `docker compose up -d` changes nothing.
 - **Update all** on a host's Updates tab updates every container and stack with an update, one at
   a time, and stops at the first one that fails or is rolled back.
+- **Automatic updates** are off for everything until an administrator switches on **Automatic**
+  for a container or a stack on the host's Updates page. From then on, whenever a check finds a
+  newer image for it (every 6 hours by default, or **Check now**), BoxShip pulls and deploys it
+  like the Update button does, with the same health wait and the same rollback. The job appears
+  under Recent updates as "Automatic update". A version that failed or was rolled back is not
+  tried again; the switch shows a warning and the next newer version is tried. An update that
+  could not start (the container is being edited, the host is offline) is tried again at the next
+  check. Automatic updates use shared registry logins only. Containers of a stack managed by BoxShip are switched on as
+  the whole stack, a stack with changes that are not deployed yet waits until they are deployed, and BoxShip's own
+  container is never updated automatically. Removing a stack forgets its choice.
 - **Data is never rolled back.** Volumes and host folders are not touched by an update or a
   rollback; if a new version changed its data, rolling back the image does not undo that.
 - Anyone with access to a host can update and roll back its containers and stacks. BoxShip's
   own containers are updated only through Settings → BoxShip updates.
-- **Not supported yet:** automatic or scheduled updates, notifications, image signature verification, and
+- **Not supported yet:** update schedules or maintenance windows, notifications, image signature verification, and
   updating stopped containers that are not part of a stack. A multi-platform image whose index
   changed only for another platform shows "Update" once; updating finds the same image and marks it
   up to date without recreating anything.
@@ -452,7 +463,7 @@ and applied at once, without a restart. There are no environment variables for t
 | Ask Docker Hub through each host's engine (each check then counts as a pull) | off | on or off |
 | Wait for an updated container (to run, or be healthy when it has a health check) | 60 seconds | 10-600 seconds |
 | Running time without a health check | 10 seconds | 0-120 seconds |
-| Keep the previous image for rollback (0 = remove after a successful update) | 7 days | 0-90 days |
+| Keep the previous version after an update | on, for 7 days | on (1-90 days) or off (the old image is deleted after a successful update) |
 | **BoxShip updates**: download new versions in the background | on | on or off |
 | Wait for the new version (to be healthy, else the current one is restored) | 120 seconds | 30-600 seconds |
 | Log level (also sent to connected agents) | `info` | `debug`, `info`, `warn`, `error` |
@@ -592,9 +603,10 @@ its own rate-limit identity.
 - **Image updates**. An update installs only the image whose digest you saw (pulled by
   digest; the engine checks the content against it), and the old container is removed only after
   the new one has proven itself. Docker Hub is asked with `HEAD` requests only, and the server
-  sends Docker Hub logins only to Docker Hub's own sign-in service. There are **no automatic
-  updates**: background work is limited to checks and, for BoxShip itself, downloading a new
-  image by digest, which changes nothing that runs.
+  sends Docker Hub logins only to Docker Hub's own sign-in service. **Automatic updates
+  are off by default** and apply only to the containers and stacks an administrator chose; they
+  run without any person's unshared registry login. Otherwise background work is limited to checks
+  and, for BoxShip itself, downloading a new image by digest, which changes nothing that runs.
 - **The updater container**. Updating BoxShip or an agent starts a helper container
   from BoxShip's current image ID (never a tag) with a fixed, validated argument list, the
   Docker socket as its only mount, no network, no capabilities, `no-new-privileges`, a read-only
@@ -645,8 +657,8 @@ its own rate-limit identity.
 ## Known limitations
 
 - GPU memory and utilisation are not shown (BoxShip does not run `nvidia-smi`).
-- No image signature verification; no automatic or scheduled updates, notifications or maintenance
-  windows. Stopped containers that are not part of a stack are not checked for updates.
+- No image signature verification; no update schedules, maintenance windows or notifications
+  (automatic updates run when a check finds a newer image). Stopped containers that are not part of a stack are not checked for updates.
 - A rollback restores the previous image, never data: if a new version changed its data, rolling
   back does not undo that.
 - A multi-platform image whose index changed only for another platform can show "Update" once.

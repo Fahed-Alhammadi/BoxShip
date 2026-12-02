@@ -511,6 +511,10 @@ export interface UpdateContainerRef {
   /** BoxShip's own container: updated from Settings → BoxShip updates only. */
   protected: boolean;
   state: string;
+  /** An administrator set this container (or its BoxShip stack) to update automatically. */
+  auto?: boolean;
+  /** The automatic update to the offered version failed at this time; it is not tried again for that version. */
+  autoFailedAt?: string;
 }
 
 /** A kept previous image a manual rollback restores. */

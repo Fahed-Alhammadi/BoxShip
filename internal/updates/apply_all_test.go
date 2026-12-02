@@ -176,3 +176,74 @@ func TestB2UpdateAllNothing(t *testing.T) {
 		t.Fatalf("%+v", job)
 	}
 }
+
+// TestB2UpdateAllOnlyKeepGoing covers what automatic updates use: only
+// the chosen items run, a failure does not stop the others, and Done
+// reports each item with the version it tried.
+func TestB2UpdateAllOnlyKeepGoing(t *testing.T) {
+	e, news := b2NewAllEnv(t)
+	e.fake.Behaviors[news["c2"]] = dockertest.Behavior{ExitAfter: 1}
+	chosen := map[string]bool{"c2": true, "c4": true, "blog": true}
+	type result struct {
+		digest string
+		failed bool
+	}
+	done := map[string]result{}
+	j := e.start(JobHostAll, "local")
+	err := e.u.UpdateAll(e.ctx, j, AllRequest{
+		HostID:       hosts.LocalID,
+		RegistryAuth: func(context.Context, string) (string, error) { return "", nil },
+		Stack: func(context.Context, string) (RedeployFunc, func(), error) {
+			return e.redeploy, func() {}, nil
+		},
+		Only:      func(it AllItem) bool { return chosen[it.Target] },
+		KeepGoing: true,
+		Intro:     "Automatic update",
+		Done: func(it AllItem, _ JobStatus, err error) {
+			done[it.Target] = result{it.Digest, err != nil}
+		},
+	})
+	job := j.Snapshot()
+	if err == nil || job.Status != JobFailed || !strings.Contains(job.Error, "1 of 3") || !strings.Contains(job.Error, "c2") {
+		t.Fatalf("%v %s %q\n%s", err, job.Status, job.Error, b2Steps(job))
+	}
+	var got []string
+	for _, it := range job.Items {
+		got = append(got, it.Target+"="+string(it.Status))
+	}
+	if want := "c2=rolled-back c4=done blog=done"; strings.Join(got, " ") != want {
+		t.Fatalf("items %v, want %s", got, want)
+	}
+	for name, want := range map[string]bool{"c1": false, "c2": false, "c3": false, "c4": true, "c5": false} {
+		if (e.mustContainer(name).ImageID == news[name]) != want {
+			t.Errorf("%s updated=%t, want %t", name, !want, want)
+		}
+	}
+	if e.mustContainer("blog-app-1").ImageID != b2N {
+		t.Fatal("the chosen stack was not updated")
+	}
+	if len(done) != 3 || !done["c2"].failed || done["c4"].failed || done["blog"].failed {
+		t.Fatalf("done %+v", done)
+	}
+	if done["c2"].digest != "sha256:"+strings.Repeat("2", 63)+"2" || done["blog"].digest != b2AppD2 {
+		t.Fatalf("versions %+v", done)
+	}
+	if job.Steps[0].Text != "Automatic update" {
+		t.Fatalf("first line %q", job.Steps[0].Text)
+	}
+}
+
+func TestNotTried(t *testing.T) {
+	if !NotTried(notTried{ErrContainerBusy}) || !errors.Is(notTried{ErrContainerBusy}, ErrContainerBusy) {
+		t.Fatal("a busy container must count as not tried and keep its cause")
+	}
+	if got := (notTried{ErrContainerBusy}).Error(); got != ErrContainerBusy.Error() {
+		t.Fatalf("message = %q", got)
+	}
+	if !NotTried(fmt.Errorf("host x: %w", ErrHostOffline)) {
+		t.Fatal("an offline host must count as not tried")
+	}
+	if NotTried(errors.New("the container exited")) || NotTried(nil) {
+		t.Fatal("a real failure must be remembered")
+	}
+}

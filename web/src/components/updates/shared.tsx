@@ -55,7 +55,11 @@ export function StatusChip({ status, label }: { status: UpdateStatus; label?: st
 }
 
 /** Title of a job's dialog and of its row in a job list. */
-export function jobTitle(j: Pick<UpdateJob, "kind" | "target">): string {
+/** The first log line of a job that automatic updates started (the server writes it). */
+export const AUTO_JOB_INTRO = "Automatic update";
+
+export function jobTitle(j: Pick<UpdateJob, "kind" | "target"> & Partial<Pick<UpdateJob, "steps">>): string {
+  if (j.kind === "host-all" && j.steps?.[0]?.text.startsWith(AUTO_JOB_INTRO)) return "Automatic update";
   const titles: Record<UpdateJobKind, string> = {
     container: `Update ${j.target}`,
     stack: `Update stack ${j.target}`,
