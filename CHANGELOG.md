@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Larger, easier-to-read text across the web interface: body text is 15 px and the smallest
+  labels, badges and table details are 13 px. The terminal and compose editor are one step larger.
+- Refined colours: a cool, navy-tinted background and borders in the light theme, a deeper navy
+  dark theme, and stronger contrast for secondary text in both.
+
 ## 1.1.0 — 2026-12-01
 
 ### Changed

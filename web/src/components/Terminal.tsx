@@ -55,7 +55,7 @@ export default function Terminal({ path, onState }: Props) {
     const report = (s: ConsoleState) => stateRef.current?.(s);
     const term = new XTerm({
       cursorBlink: true,
-      fontSize: 13,
+      fontSize: 14,
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
       theme: themeFromCss(),
       scrollback: 5000,

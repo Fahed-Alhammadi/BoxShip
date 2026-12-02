@@ -217,7 +217,7 @@ export function ContainersPage() {
                         {[...new Map(c.ports.map((p) => [formatPort(p), p])).values()].map((p) => (
                           <span
                             key={formatPort(p)}
-                            className="rounded border border-line bg-surface-2 px-1.5 font-mono text-[11px] leading-5"
+                            className="rounded border border-line bg-surface-2 px-1.5 font-mono text-xs leading-5"
                           >
                             {formatPort(p)}
                           </span>

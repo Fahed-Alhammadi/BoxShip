@@ -100,7 +100,7 @@ export function ContainerHistory({ hostId, name }: { hostId: string; name: strin
   return (
     <section aria-labelledby={id} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={id} className="text-[15px] font-semibold">
+        <h3 id={id} className="text-base font-semibold">
           History
         </h3>
         <RangePicker value={range} onChange={setPicked} retentionHours={retention} />

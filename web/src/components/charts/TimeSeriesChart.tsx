@@ -151,7 +151,7 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
       </figcaption>
 
       <div className="mt-2 flex gap-2">
-        <div className="relative w-16 shrink-0 text-right text-[11px] text-muted tabular-nums" style={{ height }} aria-hidden="true">
+        <div className="relative w-16 shrink-0 text-right text-xs text-muted tabular-nums" style={{ height }} aria-hidden="true">
           {ticks.map((v) => (
             <span key={v} className="absolute right-0 -translate-y-1/2 leading-none whitespace-nowrap" style={{ top: `${(yOf(v, frame) / height) * 100}%` }}>
               {formatValue(unit, v)}
@@ -263,7 +263,7 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
         </div>
       </div>
 
-      <div className="relative mt-1 ml-[4.5rem] h-4 text-[11px] text-muted tabular-nums" aria-hidden="true">
+      <div className="relative mt-1 ml-[4.5rem] h-4 text-xs text-muted tabular-nums" aria-hidden="true">
         {xTicks.map((t) => {
           const p = pct(t);
           const shift = p < 6 ? "0%" : p > 94 ? "-100%" : "-50%";

@@ -73,7 +73,7 @@ export function Tabs<T extends string>({ tabs, active, onChange, label, idPrefix
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={`-mb-px shrink-0 cursor-pointer border-b-2 px-0.5 py-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+            className={`-mb-px shrink-0 cursor-pointer border-b-2 px-0.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors ${
               selected ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"
             }`}
           >

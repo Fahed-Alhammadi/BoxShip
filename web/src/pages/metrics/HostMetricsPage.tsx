@@ -18,7 +18,7 @@ import { ContainerTable } from "./ContainerTable";
 function Tile({ title, value, detail, children }: { title: string; value: ReactNode; detail?: ReactNode; children?: ReactNode }) {
   return (
     <section className="flex min-w-0 flex-col rounded-lg border border-line bg-surface px-4 py-3.5 shadow-xs">
-      <h3 className="text-[13px] font-medium text-muted">{title}</h3>
+      <h3 className="text-sm font-medium text-muted">{title}</h3>
       <p className="mt-1 text-2xl leading-8 font-semibold tracking-tight tabular-nums">{value}</p>
       <p className="min-h-4 text-xs text-muted tabular-nums">{detail}</p>
       {children && <div className="mt-auto pt-3">{children}</div>}
@@ -235,7 +235,7 @@ function HostMetrics({ hostId }: { hostId: string }) {
 
       <section className="space-y-3" aria-labelledby="metrics-history">
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <h3 id="metrics-history" className="text-[15px] font-semibold">
+          <h3 id="metrics-history" className="text-base font-semibold">
             History
           </h3>
           <RangePicker value={range} onChange={setPicked} retentionHours={retention} />

@@ -24,7 +24,7 @@ export function HostLayout() {
     <div className="space-y-5">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[13px]">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
             <Link to="/" className="text-muted hover:text-fg">
               Hosts
             </Link>

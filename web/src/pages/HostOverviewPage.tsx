@@ -30,11 +30,11 @@ function Card({ title, children, to }: { title: string; children: ReactNode; to?
 function Stat({ label, to, value, children }: { label: string; to: string; value: number; children?: ReactNode }) {
   return (
     <div className="min-w-0 px-5 py-4">
-      <Link to={to} className="text-[13px] font-medium text-muted hover:text-accent">
+      <Link to={to} className="text-sm font-medium text-muted hover:text-accent">
         {label} <span aria-hidden="true">›</span>
       </Link>
       <p className="mt-1">
-        <span className="text-[28px] leading-8 font-semibold tracking-tight tabular-nums">{value}</span>
+        <span className="text-[30px] leading-8 font-semibold tracking-tight tabular-nums">{value}</span>
       </p>
       {children}
     </div>
@@ -54,7 +54,7 @@ function ContainerSplit({ base, running, paused, stopped }: { base: string; runn
       <div aria-hidden="true" className="flex h-1.5 overflow-hidden rounded-full bg-idle-bg">
         {parts.map(([k, n, c]) => (n > 0 ? <span key={k} className={c} style={{ width: `${(n / total) * 100}%` }} /> : null))}
       </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {parts.map(([k, n, c]) => (
           <li key={k} className="flex items-center gap-1.5">
             <span aria-hidden="true" className={`size-2 rounded-full ${c}`} />
