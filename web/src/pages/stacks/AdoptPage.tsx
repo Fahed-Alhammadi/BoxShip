@@ -97,7 +97,7 @@ export function AdoptPage() {
           {(p.unreadable ?? []).length > 0 && (
             <div className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn">
               <p className="font-medium">Could not read</p>
-              <ul className="mt-1 list-disc pl-5 font-mono text-xs break-all">
+              <ul className="mt-1 list-disc pl-5 font-mono text-code break-all">
                 {(p.unreadable ?? []).map((u) => (
                   <li key={u}>{u}</li>
                 ))}
@@ -108,7 +108,7 @@ export function AdoptPage() {
             <ul className="space-y-1 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm">
               {(p.warnings ?? []).map((w, i) => (
                 <li key={i}>
-                  {w.line > 0 && <span className="font-mono text-xs">line {w.line}: </span>}
+                  {w.line > 0 && <span className="font-mono text-code">line {w.line}: </span>}
                   {w.message}
                 </li>
               ))}

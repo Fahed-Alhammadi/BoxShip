@@ -231,7 +231,7 @@ export function VolumesPage() {
                   <Link
                     to={`${page}/${encodeURIComponent(v.name)}`}
                     title={v.name}
-                    className="font-mono text-xs break-all hover:text-accent hover:underline"
+                    className="font-mono text-code break-all hover:text-accent hover:underline"
                   >
                     {shortVolumeName(v)}
                   </Link>

@@ -189,7 +189,7 @@ export function HostOverviewPage() {
                   ["CPUs", data.info.cpus],
                   ["Memory", formatBytes(data.info.memTotal)],
                   ["Storage driver", data.info.storageDriver],
-                  ["Root dir", <span className="font-mono text-xs">{data.info.dockerRootDir}</span>],
+                  ["Root dir", <span className="font-mono text-code">{data.info.dockerRootDir}</span>],
                 ]}
               />
             </Card>

@@ -279,7 +279,7 @@ export function NetworksPage() {
                 </td>
                 <td className="px-3 py-2">{n.driver}</td>
                 <td className="px-3 py-2 text-muted">{n.scope}</td>
-                <td className="px-3 py-2 font-mono text-xs">{subnetsText(n)}</td>
+                <td className="px-3 py-2 font-mono text-code">{subnetsText(n)}</td>
                 <td className="px-3 py-2 tabular-nums">{n.containers}</td>
                 <td className="px-3 py-1.5 text-right">
                   {!n.predefined && (

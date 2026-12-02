@@ -39,7 +39,7 @@ function UpdateText({ t }: { t: UpdateTarget }) {
         </>
       )}
       {t.remoteDigest && (
-        <span className="ml-1 font-mono text-xs text-muted">
+        <span className="ml-1 font-mono text-code text-muted">
           ({shortDigest(t.localDigest) || "?"} → {shortDigest(t.remoteDigest)})
         </span>
       )}

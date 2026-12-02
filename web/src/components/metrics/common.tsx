@@ -88,7 +88,7 @@ function CopyLine({ text }: { text: string }) {
   }
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-2">
-      <code className="rounded border border-line bg-surface px-2 py-0.5 font-mono text-xs text-fg">{text}</code>
+      <code className="rounded border border-line bg-surface px-2 py-0.5 font-mono text-code text-fg">{text}</code>
       <Button onClick={() => void copy()}>{state === "copied" ? "Copied" : "Copy"}</Button>
       {state === "failed" && <span className="text-xs text-bad">Copy failed: select the line instead.</span>}
     </div>

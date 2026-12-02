@@ -88,7 +88,7 @@ function CopyBlock({ title, text }: { title: string; text: string }) {
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <h3 id={id} className="font-mono text-xs font-semibold text-fg">
+        <h3 id={id} className="font-mono text-code font-semibold text-fg">
           {title}
         </h3>
         <div className="flex items-center gap-2">
@@ -103,7 +103,7 @@ function CopyBlock({ title, text }: { title: string; text: string }) {
       </div>
       <pre
         aria-labelledby={id}
-        className="max-h-72 overflow-auto rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-xs leading-relaxed text-fg"
+        className="max-h-72 overflow-auto rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-code leading-relaxed text-fg"
       >
         {text}
       </pre>

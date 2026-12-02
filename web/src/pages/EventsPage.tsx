@@ -52,7 +52,7 @@ function EventRow({ hostId, e }: { hostId: string; e: Row }) {
   return (
     <li className="px-4 py-2 hover:bg-surface-2">
       <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[5.5rem_6.5rem_minmax(0,2fr)_minmax(0,1fr)_auto]">
-        <time dateTime={e.time} className="font-mono text-xs text-muted tabular-nums">
+        <time dateTime={e.time} className="font-mono text-code text-muted tabular-nums">
           {new Date(e.time).toLocaleTimeString()}
         </time>
         <span>
@@ -81,7 +81,7 @@ function EventRow({ hostId, e }: { hostId: string; e: Row }) {
         </span>
       </div>
       {open && (
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-xs">
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-code">
           {attrs.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-muted">{k}</dt>

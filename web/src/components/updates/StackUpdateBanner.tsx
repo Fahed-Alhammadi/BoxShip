@@ -95,7 +95,7 @@ export function StackUpdateBanner({ hostId, stack, changed }: { hostId: string; 
                 <span key={s.service}>
                   {i > 0 && ", "}
                   <span className="font-medium">{s.service}</span>{" "}
-                  <span className="font-mono text-xs text-muted">({displayRef(s.target.imageRef)})</span>
+                  <span className="font-mono text-code text-muted">({displayRef(s.target.imageRef)})</span>
                 </span>
               ))}
               .
@@ -140,7 +140,7 @@ export function StackUpdateBanner({ hostId, stack, changed }: { hostId: string; 
             {services.map((s) => (
               <li key={s.service}>
                 <span className="font-medium text-fg">{s.service}</span>{" "}
-                <span className="font-mono text-xs">
+                <span className="font-mono text-code">
                   {displayRef(s.target.imageRef)} → {shortDigest(s.target.remoteDigest)}
                 </span>
               </li>

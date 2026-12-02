@@ -25,7 +25,8 @@ type ContainerTarget struct {
 }
 
 // CheckContainer resolves container on hostID and refuses what this path
-// never updates: BoxShip's own containers (ErrProtected), containers
+// never updates: BoxShip's own containers (ErrProtected; their compose
+// neighbours are fine), containers
 // of a BoxShip stack (ErrManagedStack) and images that cannot be
 // updated (ErrNotCheckable). Errors from the engine (docker.ErrNotFound…)
 // are returned as they are.
@@ -48,13 +49,9 @@ func (u *Updater) checkContainer(ctx context.Context, h hosts.Host, api docker.A
 		return t, d, ErrProtected
 	}
 	if project := d.Summary.Labels[stacks.LabelProject]; project != "" {
-		list, err := api.ListContainers(ctx, true)
-		if err != nil {
-			return t, d, err
-		}
-		if ownProject(h, list, project) {
-			return t, d, ErrProtected
-		}
+		// Other containers of BoxShip's own compose project are updated
+		// like any other: only this container is recreated. Only stack
+		// operations on that project are refused (apply_stack.go).
 		managed, err := u.managedStack(ctx, h.ID, project)
 		if err != nil {
 			return t, d, err

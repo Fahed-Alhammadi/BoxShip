@@ -367,7 +367,7 @@ export function HostUpdatesPage() {
               const units = unitsOf(t);
               return (
                 <tr key={`${t.imageRef}@${t.imageId}`} className={`${table.row} align-top`}>
-                  <td className={`${table.td} max-w-[18rem] font-mono text-xs break-all`}>
+                  <td className={`${table.td} max-w-[18rem] font-mono text-code break-all`}>
                     <span title={t.imageRef} className="text-fg">{displayRef(t.imageRef)}</span>
                     <div className="mt-0.5 text-muted">{shortDigest(t.imageId)}</div>
                   </td>
@@ -399,7 +399,7 @@ export function HostUpdatesPage() {
                       </p>
                     )}
                   </td>
-                  <td className={`${table.td} font-mono text-xs whitespace-nowrap tabular-nums`}>
+                  <td className={`${table.td} font-mono text-code whitespace-nowrap tabular-nums`}>
                     {t.remoteDigest && t.remoteDigest !== t.localDigest ? (
                       <span title={`${t.localDigest ?? ""} → ${t.remoteDigest}`}>
                         {shortDigest(t.localDigest) || "—"} <span aria-label="to">→</span> {shortDigest(t.remoteDigest)}

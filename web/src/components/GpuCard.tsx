@@ -64,10 +64,10 @@ export function GpuCard({ hostId }: { hostId: string }) {
                     <tr key={d.uuid} className={table.row}>
                       <td className={`${table.td} tabular-nums`}>{d.index}</td>
                       <td className={table.td}>{d.model || "NVIDIA GPU"}</td>
-                      <td className={`${table.td} font-mono text-xs`} title={d.uuid}>
+                      <td className={`${table.td} font-mono text-code`} title={d.uuid}>
                         {shortGpuUuid(d.uuid)}
                       </td>
-                      <td className={`${table.td} font-mono text-xs`}>{d.busId}</td>
+                      <td className={`${table.td} font-mono text-code`}>{d.busId}</td>
                     </tr>
                   ))}
                 </tbody>

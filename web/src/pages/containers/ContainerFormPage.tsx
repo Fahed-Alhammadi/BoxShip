@@ -445,7 +445,7 @@ function CapPicker({
           {value.map((c, i) => (
             <li
               key={c}
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-xs ${
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-code ${
                 errorFor(`${field}[${i}]`) ? "border-bad text-bad" : "border-line"
               }`}
             >
@@ -1110,7 +1110,7 @@ export function ContainerFormPage({ mode }: { mode: ContainerFormMode }) {
       <DetailHeader
         back={{ to: containersPath, label: "Containers" }}
         title={titles[mode]}
-        subtitle={needsSpec && q.data?.name ? <span className="font-mono text-xs">{q.data.name}</span> : undefined}
+        subtitle={needsSpec && q.data?.name ? <span className="font-mono text-code">{q.data.name}</span> : undefined}
       />
       {body}
     </section>

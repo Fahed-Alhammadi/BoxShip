@@ -45,7 +45,7 @@ function RegistryRow({ r, isAdmin }: { r: Registry; isAdmin: boolean }) {
           </span>
         </div>
       </td>
-      <td className={`${table.td} font-mono text-xs break-all text-muted`}>
+      <td className={`${table.td} font-mono text-code break-all text-muted`}>
         {r.address} · {r.username}
       </td>
       <td className={table.td}>{r.shared ? <Badge tone="ok">Shared</Badge> : <span className="text-muted">—</span>}</td>

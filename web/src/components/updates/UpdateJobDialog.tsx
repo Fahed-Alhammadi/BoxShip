@@ -154,7 +154,7 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
             ref={logRef}
             aria-label="Steps"
             aria-live="polite"
-            className="mt-3 min-h-16 flex-1 space-y-0.5 overflow-auto rounded-md border border-line bg-bg p-2 font-mono text-xs"
+            className="mt-3 min-h-16 flex-1 space-y-0.5 overflow-auto rounded-md border border-line bg-bg p-2 font-mono text-code"
           >
             {steps.map((s, i) => (
               <li key={i} className={`flex gap-2 ${stepTone[s.level] ?? ""}`}>

@@ -83,7 +83,7 @@ function RenameForm({ host }: { host: Host }) {
   );
 }
 
-const mono = (v: string | undefined) => (v ? <span className="font-mono text-xs leading-5 break-all">{v}</span> : "");
+const mono = (v: string | undefined) => (v ? <span className="font-mono text-code leading-5 break-all">{v}</span> : "");
 
 function AgentDetails({ host }: { host: Host }) {
   const a = host.agent ?? {};

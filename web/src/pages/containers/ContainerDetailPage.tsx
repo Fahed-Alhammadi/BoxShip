@@ -19,7 +19,7 @@ import { RenameDialog } from "../../components/RenameDialog";
 import { StatsPanel } from "../../components/StatsPanel";
 import { ContainerHistory } from "../../components/metrics/ContainerHistory";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Pencil, Play, RotateCw, ScrollText, Square } from "lucide-react";
+import { Globe, Pencil, Play, RotateCw, ScrollText, Square } from "lucide-react";
 import { ContainerUpdateBanner } from "../../components/updates/ContainerUpdateBanner";
 import { MenuButton, MenuDivider, MenuLink, RowMenu } from "../../components/RowMenu";
 import { Badge, BackLink, Button, ButtonLink, Card, DetailHeader, ErrorBanner, Facts, table } from "../../components/ui";
@@ -103,7 +103,7 @@ export function ContainerDetailPage() {
             {self && <Badge tone="idle">BoxShip</Badge>}
           </>
         }
-        subtitle={<span className="font-mono text-xs">{c.Config?.Image}</span>}
+        subtitle={<span className="font-mono text-code">{c.Config?.Image}</span>}
         actions={
           <>
             {inline.map((a) => {
@@ -234,14 +234,16 @@ function argv(a: string[] | null | undefined): string {
 function InfoTab({ c, hostId }: { c: ContainerInspect; hostId: string }) {
   const st = c.State ?? {};
   const ports = Object.entries(c.NetworkSettings?.Ports ?? {}).flatMap(([port, binds]) =>
-    binds?.length ? binds.map((b) => `${b.HostIp ? `${b.HostIp}:` : ""}${b.HostPort} → ${port}`) : [`${port} (not published)`],
+    binds?.length
+      ? binds.map((b) => ({ text: `${b.HostIp ? `${b.HostIp}:` : ""}${b.HostPort} → ${port}`, published: true }))
+      : [{ text: `${port} (not published)`, published: false }],
   );
   const networks = Object.entries(c.NetworkSettings?.Networks ?? {});
   const mounts = c.Mounts ?? [];
   const labels = Object.entries(c.Config?.Labels ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const rp = c.HostConfig?.RestartPolicy;
   const host = `/hosts/${encodeURIComponent(hostId)}`;
-  const mono = "font-mono text-xs break-all";
+  const mono = "font-mono text-code break-all";
 
   return (
     <div className="grid items-start gap-4 xl:grid-cols-2">
@@ -266,7 +268,7 @@ function InfoTab({ c, hostId }: { c: ContainerInspect; hostId: string }) {
             [
               "Image ID",
               c.Image ? (
-                <Link to={`${host}/images/${encodeURIComponent(c.Image)}`} className="font-mono text-xs text-accent hover:underline">
+                <Link to={`${host}/images/${encodeURIComponent(c.Image)}`} className="font-mono text-code text-accent hover:underline">
                   {shortId(c.Image)}
                 </Link>
               ) : (
@@ -287,11 +289,22 @@ function InfoTab({ c, hostId }: { c: ContainerInspect; hostId: string }) {
           <p className="text-sm text-muted">No ports.</p>
         ) : (
           <ul className="flex flex-wrap gap-1.5">
-            {ports.map((p) => (
-              <li key={p} className="rounded border border-line bg-surface-2 px-1.5 font-mono text-xs leading-6">
-                {p}
-              </li>
-            ))}
+            {ports.map((p) =>
+              p.published ? (
+                <li
+                  key={p.text}
+                  title="Published on the host"
+                  className="inline-flex items-center gap-1 rounded border border-accent/40 bg-accent/10 px-1.5 font-mono text-code leading-6 text-accent"
+                >
+                  <Globe aria-hidden className="size-3.5 shrink-0" />
+                  {p.text}
+                </li>
+              ) : (
+                <li key={p.text} className="rounded border border-line bg-surface-2 px-1.5 font-mono text-code leading-6 text-muted">
+                  {p.text}
+                </li>
+              ),
+            )}
           </ul>
         )}
       </Card>
@@ -318,8 +331,8 @@ function InfoTab({ c, hostId }: { c: ContainerInspect; hostId: string }) {
                         {n}
                       </Link>
                     </td>
-                    <td className={`${table.td} font-mono text-xs`}>{ep?.IPAddress || <span className="text-muted">—</span>}</td>
-                    <td className={`${table.td} font-mono text-xs`}>{ep?.MacAddress || <span className="text-muted">—</span>}</td>
+                    <td className={`${table.td} font-mono text-code`}>{ep?.IPAddress || <span className="text-muted">—</span>}</td>
+                    <td className={`${table.td} font-mono text-code`}>{ep?.MacAddress || <span className="text-muted">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -430,7 +443,7 @@ function ProcessesTab({ hostId, id, running }: { hostId: string; id: string; run
           {processes.map((p, i) => (
             <tr key={i} className={table.row}>
               {p.map((v, j) => (
-                <td key={j} className={`px-3 py-1.5 font-mono text-xs ${j === p.length - 1 ? "break-all" : "whitespace-nowrap"}`}>
+                <td key={j} className={`px-3 py-1.5 font-mono text-code ${j === p.length - 1 ? "break-all" : "whitespace-nowrap"}`}>
                   {v}
                 </td>
               ))}

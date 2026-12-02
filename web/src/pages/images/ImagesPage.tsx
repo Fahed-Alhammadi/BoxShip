@@ -164,7 +164,7 @@ export function ImagesPage() {
               const name = imageName(img);
               return (
                 <tr key={img.id} className="border-b border-line last:border-0 hover:bg-surface-2">
-                  <td className="px-3 py-2 font-mono text-xs break-all">
+                  <td className="px-3 py-2 font-mono text-code break-all">
                     <Link to={detail} className="hover:text-accent hover:underline">
                       {name}
                     </Link>
@@ -176,7 +176,7 @@ export function ImagesPage() {
                     <UpdateBadge hostId={hostId} targets={updateIndex.byImage.get(img.id)} />
                     <RollbackImageChip repoTags={img.repoTags} />
                   </td>
-                  <td className="px-3 py-2 font-mono text-xs">{shortId(img.id)}</td>
+                  <td className="px-3 py-2 font-mono text-code">{shortId(img.id)}</td>
                   <td className="px-3 py-2 tabular-nums">{formatBytes(img.size)}</td>
                   <td className="px-3 py-2 text-muted">{formatDate(img.created)}</td>
                   <td className="px-3 py-2">

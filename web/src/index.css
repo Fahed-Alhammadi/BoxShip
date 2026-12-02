@@ -75,6 +75,9 @@
 @theme {
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.25rem;
+  /* Monospace (images, ports, IDs): Plex Mono looks a size smaller than Plex Sans. */
+  --text-code: 0.875rem;
+  --text-code--line-height: 1.375rem;
   --text-sm: 0.9375rem;
   --text-sm--line-height: 1.375rem;
   --text-base: 1rem;

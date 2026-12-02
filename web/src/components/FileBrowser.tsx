@@ -68,7 +68,7 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
 
   return (
     <div className="space-y-3">
-      <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs">
+      <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface-2 px-3 py-1.5 font-mono text-code">
         <button
           type="button"
           className="cursor-pointer font-medium hover:text-accent aria-[current=page]:text-fg"
@@ -157,12 +157,12 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
                           <span>{e.name}</span>
                         )}
                         {e.type === "symlink" && (
-                          <span className="font-mono text-xs text-muted">→ {e.target || "?"}</span>
+                          <span className="font-mono text-code text-muted">→ {e.target || "?"}</span>
                         )}
                       </span>
                     </td>
                     <td className={`${table.td} whitespace-nowrap tabular-nums`}>{e.type === "file" ? formatBytes(e.size) : "—"}</td>
-                    <td className={`${table.td} font-mono text-xs`}>{e.mode || "—"}</td>
+                    <td className={`${table.td} font-mono text-code`}>{e.mode || "—"}</td>
                     <td className={`${table.td} whitespace-nowrap text-muted`}>{formatDate(e.modTime)}</td>
                     <td className={`${table.td} py-1.5`}>
                       {e.type === "file" && !e.unreadableName && (
@@ -202,7 +202,7 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
       {preview && (
         <section aria-label={`Preview of ${preview.path}`} className="space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate font-mono text-xs font-medium">{preview.path}</h3>
+            <h3 className="truncate font-mono text-code font-medium">{preview.path}</h3>
             <Button onClick={() => setPreview(null)}>Close</Button>
           </div>
           {preview.state === "loading" && <p className="text-sm text-muted">Loading…</p>}
@@ -211,7 +211,7 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
             <p className="text-sm text-muted">This is not a text file. Download it to open it.</p>
           )}
           {preview.state === "text" && (
-            <pre className="max-h-[60vh] overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-xs whitespace-pre-wrap">
+            <pre className="max-h-[60vh] overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-code whitespace-pre-wrap">
               {preview.text}
             </pre>
           )}
