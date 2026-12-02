@@ -46,7 +46,7 @@
     <section class="hero">
       <div class="wrap">
         <div>
-          <p class="eyebrow">BoxShip 1.4 · free and open source</p>
+          <p class="eyebrow">BoxShip 1.5 · free and open source</p>
           <h1>Run Docker on all your hosts from one browser tab.</h1>
           <p class="lede">BoxShip is a small, self-hosted web app for your servers. See every container, run Compose stacks, watch CPU and memory, and update images with one click and an automatic rollback, on every host, without SSH.</p>
           <div class="actions">
@@ -108,6 +108,20 @@ BOXSHIP_ADMIN_USERNAME=admin
     </section>
 
     <section class="block" id="new">
+      <div class="wrap">
+        <h2>New in 1.5: do more in one go</h2>
+        <p class="intro">Act on many items at once, sign in without a password, and let BoxShip send email through your own mail server.</p>
+        <ul class="features">
+          <li><h3>Select several</h3><p>Tick rows in the Containers, Images, Networks, Volumes and Stacks lists and start, stop, restart or remove them together. One that fails does not stop the rest.</p></li>
+          <li><h3>Passkeys</h3><p>Sign in with your fingerprint, face, device PIN or a security key. No password and no code to type.</p></li>
+          <li><h3>Email</h3><p>Connect your mail server to get password reset links, a welcome email for new users, and a note when an automatic update fails or a host stays offline.</p></li>
+          <li><h3>Names for people</h3><p>Users can have a first name, a last name and an email address, shown wherever the user name was.</p></li>
+        </ul>
+        <p><a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.5.0">Read the 1.5.0 release notes</a></p>
+      </div>
+    </section>
+
+    <section class="block" id="new-1-4" style="padding-top:0">
       <div class="wrap">
         <h2>New in 1.4: see more at a glance</h2>
         <p class="intro">Five additions to the new look, so the first screen answers more of your questions.</p>
@@ -208,6 +222,10 @@ BOXSHIP_ADMIN_USERNAME=admin
             <figcaption>Live stats</figcaption>
           </figure>
           <figure>
+            <img src="screenshots/web/55-containers-selected.png" width="1440" height="900" loading="lazy" alt="Containers list with three rows ticked and a bar offering Start, Stop, Restart and Remove">
+            <figcaption>Several containers at once</figcaption>
+          </figure>
+          <figure>
             <img src="screenshots/web/10-images.png" width="1440" height="900" loading="lazy" alt="Image list with in-use and dangling badges and pull, build, import and prune actions">
             <figcaption>Images</figcaption>
           </figure>
@@ -261,12 +279,16 @@ BOXSHIP_ADMIN_USERNAME=admin
             <figcaption>Host settings and agent details</figcaption>
           </figure>
           <figure>
-            <img src="screenshots/web/25-users.png" width="1440" height="900" loading="lazy" alt="Users list with roles, two-factor status and host access">
+            <img src="screenshots/web/25-users.png" width="1440" height="900" loading="lazy" alt="Users list with names, email addresses, roles, two-factor status and host access">
             <figcaption>Users and teams</figcaption>
           </figure>
           <figure>
             <img src="screenshots/web/26-user-detail.png" width="1440" height="900" loading="lazy" alt="User page with role, password reset and a host picker">
             <figcaption>Per-host access</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/web/57-settings-email.png" width="1440" height="900" loading="lazy" alt="Email settings with the mail server, security mode, sender address and the emails BoxShip sends">
+            <figcaption>Email through your own mail server</figcaption>
           </figure>
           <figure>
             <img src="screenshots/web/29-two-factor-setup.png" width="1440" height="900" loading="lazy" alt="Two-factor setup with a QR code, the setup key and a code field">
