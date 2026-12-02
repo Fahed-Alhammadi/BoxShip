@@ -11,9 +11,13 @@ import { UsersPage } from "./UsersPage";
 
 export function b3User(over: Partial<AdminUser> & { id: number; username: string }): AdminUser {
   return {
+    firstName: "",
+    lastName: "",
+    email: "",
     isAdmin: false,
     mustChangePassword: false,
     twoFactorEnabled: false,
+    passkeys: 0,
     createdAt: "2026-11-01T00:00:00Z",
     teamIds: [],
     hostIds: [],

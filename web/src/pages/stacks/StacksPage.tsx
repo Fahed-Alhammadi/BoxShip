@@ -1,17 +1,20 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { mountLine, useStacks } from "../../api/stacks";
+import { useQueryClient } from "@tanstack/react-query";
+import { mountLine, runStackOp, stacksKey, useStacks, type StackOp } from "../../api/stacks";
 import type { RunnerInfo } from "../../api/types";
 import { isOutdated, useOutdatedOnly, useUpdateIndex } from "../../api/updates";
 import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { MenuLink, RowMenu } from "../../components/RowMenu";
-import { Eye, FilePen, Plus } from "lucide-react";
+import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
+import { Eye, FilePen, Play, Plus, RotateCw, Square } from "lucide-react";
 import { Badge, Button, ButtonLink, ErrorBanner, PageHeader, SearchField, table, IconLink } from "../../components/ui";
 import { formatDate } from "../../format";
 import { ProtectedBadge, StackStatusBadge } from "./shared";
 
 const DEFAULT_DIR = "/opt/boxship/stacks";
+const NOUN = ["stack", "stacks"] as const;
 
 /** Why stacks are off on this host, with the compose line to add when the folder is missing. */
 export function RunnerBanner({ runner }: { runner: RunnerInfo }) {
@@ -82,6 +85,24 @@ export function StacksPage() {
   );
   const running = allStacks.filter((s) => s.status === "running").length;
 
+  const queryClient = useQueryClient();
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const selection = useSelection(stacks.map((s) => s.name));
+  const bulk = useBulk(
+    selection,
+    NOUN,
+    (o) => {
+      setBulkNotice(o.notice);
+      setBulkError(o.error);
+    },
+    () => queryClient.invalidateQueries({ queryKey: stacksKey(hostId) }),
+  );
+  const chosen = stacks.filter((s) => selection.has(s.name));
+  const act = (label: string, done: string, op: StackOp) =>
+    bulk.run(label, done, chosen, (s) => s.name, (s) => runStackOp(hostId, s.name, op, {}, () => {}));
+  const canAct = !!runner?.enabled;
+
   return (
     <section className="space-y-4">
       <PageHeader
@@ -111,12 +132,34 @@ export function StacksPage() {
       )}
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {runner && !runner.enabled && <RunnerBanner runner={runner} />}
+      {bulkError && <ErrorBanner onDismiss={() => setBulkError(null)}>{bulkError}</ErrorBanner>}
+      {bulkNotice && (
+        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+          {bulkNotice}
+        </p>
+      )}
+
+      <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
+        <Button disabled={!canAct} onClick={() => act("Starting", "Started", "start")}>
+          <Play aria-hidden="true" />
+          Start
+        </Button>
+        <Button disabled={!canAct} onClick={() => act("Stopping", "Stopped", "stop")}>
+          <Square aria-hidden="true" />
+          Stop
+        </Button>
+        <Button disabled={!canAct} onClick={() => act("Restarting", "Restarted", "restart")}>
+          <RotateCw aria-hidden="true" />
+          Restart
+        </Button>
+      </BulkBar>
 
       <div className={table.wrap}>
         <table className={`${table.table} min-w-[44rem]`}>
           <caption className="sr-only">BoxShip stacks</caption>
           <thead className={table.head}>
             <tr>
+              <SelectAllCell selection={selection} noun="stacks" disabled={bulk.busy} />
               <th className={table.th}>Name</th>
               <th className={table.th}>Status</th>
               <th className={table.th}>Services</th>
@@ -128,7 +171,8 @@ export function StacksPage() {
             {stacks.map((s) => {
               const detail = `${base}/${encodeURIComponent(s.name)}`;
               return (
-                <tr key={s.name} className={table.row}>
+                <tr key={s.name} className={`${table.row} ${selection.has(s.name) ? "bg-accent-soft/50" : ""}`}>
+                  <SelectCell selection={selection} id={s.name} name={s.name} />
                   <td className={table.td}>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Link to={detail} className="font-medium text-accent hover:underline">
@@ -166,13 +210,13 @@ export function StacksPage() {
               );
             })}
             {list.isSuccess && stacks.length === 0 && (
-              <EmptyRow cols={5}>
+              <EmptyRow cols={6}>
                 {allStacks.length === 0
                   ? "No stacks yet. Create one, or adopt an external stack below."
                   : "No stacks match. Clear the search or the filter."}
               </EmptyRow>
             )}
-            {list.isPending && <EmptyRow cols={5}>Loading…</EmptyRow>}
+            {list.isPending && <EmptyRow cols={6}>Loading…</EmptyRow>}
           </tbody>
         </table>
       </div>

@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { shortVolumeName, useVolumes, volumeApi, volumesKey, type VolumeSummary } from "../../api/volumes";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { Plus, Trash2 } from "lucide-react";
 import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, SearchField, Segmented } from "../../components/ui";
@@ -136,6 +137,8 @@ function PruneDialog({ hostId, onClose, onDone }: { hostId: string; onClose: () 
   );
 }
 
+const NOUN = ["volume", "volumes"] as const;
+
 /** Volume list, create, remove and prune (M2 plan Task 14). */
 export function VolumesPage() {
   const { hostId = "" } = useParams();
@@ -179,6 +182,19 @@ export function VolumesPage() {
     return !needle || [v.name, v.driver, ...v.usedBy].some((f) => f.toLowerCase().includes(needle));
   });
   const page = `/hosts/${encodeURIComponent(hostId)}/volumes`;
+  const selection = useSelection(rows.map((v) => v.name));
+  const bulk = useBulk(
+    selection,
+    NOUN,
+    (o) => {
+      setNotice(o.notice);
+      setError(o.error);
+    },
+    () => qc.invalidateQueries({ queryKey: volumesKey(hostId) }),
+  );
+  const chosen = rows.filter((v) => selection.has(v.name));
+  const [bulkRemove, setBulkRemove] = useState<{ force: boolean } | null>(null);
+  const busy = remove.isPending || bulk.busy;
 
   return (
     <section className="space-y-3">
@@ -213,10 +229,18 @@ export function VolumesPage() {
         </p>
       )}
 
+      <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
+        <Button variant="danger" onClick={() => setBulkRemove({ force: false })}>
+          <Trash2 aria-hidden="true" />
+          Remove
+        </Button>
+      </BulkBar>
+
       <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-xs">
         <table className="w-full min-w-[40rem] text-left text-sm">
           <thead className="border-b border-line bg-surface-2 text-xs text-muted">
             <tr>
+              <SelectAllCell selection={selection} noun="volumes" disabled={bulk.busy} />
               <th className="px-3 py-2 font-medium">Name</th>
               <th className="px-3 py-2 font-medium">Driver</th>
               <th className="px-3 py-2 font-medium">Created</th>
@@ -226,7 +250,11 @@ export function VolumesPage() {
           </thead>
           <tbody>
             {rows.map((v) => (
-              <tr key={v.name} className="border-b border-line last:border-0 hover:bg-surface-2">
+              <tr
+                key={v.name}
+                className={`border-b border-line last:border-0 hover:bg-surface-2 ${selection.has(v.name) ? "bg-accent-soft/50" : ""}`}
+              >
+                <SelectCell selection={selection} id={v.name} name={shortVolumeName(v)} />
                 <td className="px-3 py-2 font-medium">
                   <Link
                     to={`${page}/${encodeURIComponent(v.name)}`}
@@ -254,7 +282,7 @@ export function VolumesPage() {
                   <IconButton
                     tone="danger"
                     label="Remove"
-                    disabled={remove.isPending}
+                    disabled={busy}
                     onClick={() => {
                       setForce(false);
                       setRemoveTarget(v);
@@ -267,7 +295,7 @@ export function VolumesPage() {
             ))}
             {list.isSuccess && rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-muted">
+                <td colSpan={6} className="px-3 py-6 text-center text-muted">
                   No volumes to show.
                 </td>
               </tr>
@@ -278,6 +306,29 @@ export function VolumesPage() {
 
       {creating && <CreateVolumeDialog hostId={hostId} onClose={() => setCreating(false)} />}
       {pruning && <PruneDialog hostId={hostId} onClose={() => setPruning(false)} onDone={setNotice} />}
+      {bulkRemove && (
+        <ConfirmDialog
+          title={`Remove ${chosen.length} ${chosen.length === 1 ? "volume" : "volumes"}?`}
+          confirmLabel="Remove"
+          danger
+          onCancel={() => setBulkRemove(null)}
+          onConfirm={() => {
+            const f = bulkRemove.force;
+            setBulkRemove(null);
+            void bulk.run("Removing", "Removed", chosen, shortVolumeName, (v) => volumeApi.remove(hostId, v.name, f));
+          }}
+        >
+          <p>The data in these volumes is deleted for good:</p>
+          <p className="font-mono text-code break-all text-fg">{chosen.map(shortVolumeName).join(", ")}</p>
+          {chosen.some((v) => v.usedBy.length > 0) && (
+            <p>Some are in use. The engine refuses those until their containers are removed.</p>
+          )}
+          <label className="flex items-center gap-2 text-fg">
+            <input type="checkbox" checked={bulkRemove.force} onChange={(e) => setBulkRemove({ force: e.target.checked })} />
+            Force (ignore errors from the volume driver)
+          </label>
+        </ConfirmDialog>
+      )}
       {removeTarget && (
         <ConfirmDialog
           title={`Remove volume ${shortVolumeName(removeTarget)}?`}

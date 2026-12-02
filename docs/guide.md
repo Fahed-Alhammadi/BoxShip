@@ -10,9 +10,11 @@ design. For installation and a short overview, see the [README](../README.md).
 - [Stacks](#stacks)
 - [App templates](#app-templates)
 - [Registries](#registries)
+- [Selecting several items](#selecting-several-items)
 - [Metrics](#metrics)
 - [GPU](#gpu)
 - [Branding](#branding)
+- [Email](#email)
 - [Image updates](#image-updates)
 - [Updating BoxShip](#updating-boxship)
 - [Configuration](#configuration): [Settings → Server](#settings--server), [Backups](#backups),
@@ -188,6 +190,25 @@ switch, and apps whose first visitor becomes the administrator say so.
   never contacts a registry. A registry over plain HTTP needs the engine's `insecure-registries`
   setting (except on `127.0.0.1`).
 
+## Selecting several items
+
+The Containers, Images, Networks, Volumes and Stacks lists have a box at the start of each row
+and one in the header that ticks every row shown (a search or filter narrows what "all" means).
+With rows ticked, a bar above the list shows the actions that fit them:
+
+| List | Actions |
+| --- | --- |
+| Containers | Start, Stop, Restart, Remove (with "Also remove anonymous volumes" and "Force") |
+| Images | Remove (with "Force") |
+| Networks | Remove |
+| Volumes | Remove (with "Force") |
+| Stacks (managed by BoxShip) | Start, Stop, Restart |
+
+Remove always asks first and lists the names. The items are done one after another; one that
+fails does not stop the rest, and the result names each failure with the engine's reason.
+BoxShip's own container cannot be stopped or removed this way, and the built-in networks
+(`bridge`, `host`, `none`) cannot be ticked.
+
 ## Metrics
 
 BoxShip measures every host and every running container and keeps the numbers in its
@@ -278,6 +299,50 @@ contrast is pointed out). A live preview shows the sign-in card in light and dar
 - The name and banner are shown as plain text everywhere (no Markdown, no links). Branding is
   public: the sign-in page reads it before anyone signs in.
 - The About page always says "About BoxShip", with BoxShip's own logo and version.
+
+## Email
+
+BoxShip can send a few short plain-text emails through your own mail server (an SMTP relay). It
+is off until an administrator sets it up under **Settings → Email**; changes apply at once.
+
+**Mail server.** Enter the host, the port (587 by default), the security mode, the user name and
+password if the server asks for them, and the sender address and name.
+
+- **STARTTLS** (port 587) and **TLS** (port 465) encrypt the connection and check the server's
+  certificate against its host name. With STARTTLS, BoxShip refuses to send when the server does
+  not offer it; it never falls back to plain text.
+- **None** sends without encryption: for a relay on the same machine or a trusted network. A
+  user name and password are then only accepted for a relay on `localhost`.
+- The password is stored encrypted with `/data/secret.key` and is never shown again. If you
+  change the host or the user name, enter it again.
+- A test email uses the saved settings and shows the mail server's own answer when it refuses.
+- The public address is the address people open BoxShip at (for example
+  `https://boxship.example.com`). It is used for the links in emails; BoxShip does not guess it
+  from requests.
+
+**What is sent.** Notifications go to every administrator who has an email address:
+
+- **An automatic update failed** (on by default) or **worked** (off by default): the host, what
+  was updated and the error. See [Image updates](#image-updates).
+- **A host is offline** (on by default): one email when an agent host has been offline or
+  unreachable for the set time (5 minutes by default, 1 to 1440), and one when it is back. Short
+  drops send nothing, and hosts that never connected are left out. After a server restart each
+  host gets the same time to reconnect before anything is sent.
+- **Welcome** (on by default): when an administrator creates a user with an email address, that
+  user gets their user name and the sign-in address. The password is never sent.
+- **Forgot password** (on by default; needs the public address): the sign-in page offers
+  "Forgot password?". The user enters their user name and gets a link at the address on their
+  account. The link works once and for one hour, and at most three can be open per user. Setting
+  the new password signs the user out everywhere; two-factor sign-in still applies. The answer
+  is the same whether or not the user exists or has an email address.
+
+A failed send is written to the log (`email not sent`) and never stops the action that caused it.
+
+**Names and email addresses.** Every user can have a first name, a last name and an email
+address, all optional. Administrators set them under **Settings → Users and teams**; users change
+their own under **Settings → Account** (changing the email address asks for the current
+password, because reset links go there). The address is not used to sign in and need not be
+unique.
 
 ## Image updates
 
@@ -638,13 +703,33 @@ its own rate-limit identity.
   recovery codes needs your password and a current code. The secret is stored encrypted with
   `/data/secret.key`; the ten recovery codes are shown once, work once each, and are stored only as
   keyed hashes. Back up `./data` with that key.
+- <a id="passkeys"></a>**Passkeys.** A passkey lets you sign in with your fingerprint, face,
+  device PIN or a security key instead of your password. Browsers offer passkeys only over
+  **HTTPS or on `localhost`**, and only for a host name, never an IP address; anywhere else BoxShip
+  hides them. A passkey belongs to the address BoxShip is opened at: the public address in
+  **Settings → Email** when one is set, otherwise the address in your browser. If that host name
+  changes, add your passkeys again.
+  - **Add one** under **Settings → Account → Passkeys**: enter your password (and a two-factor
+    code when two-factor sign-in is on), follow your browser, and give the passkey a name. An
+    account holds up to 10.
+  - **Sign in** with the passkey button on the sign-in page. No user name is typed. Your
+    device verifies you, so BoxShip asks for **no password and no two-factor code**; everything
+    else is as after a password sign-in. Failed attempts count against your address.
+  - **Remove one** on the same page, with your password (and a code when two-factor sign-in is
+    on). Your password keeps working, and changing or resetting it leaves your passkeys alone.
+  - **Lost device.** An administrator can remove all passkeys of another user under
+    **Settings → Users and teams** (that user is signed out everywhere), and
+    `boxship users remove-passkeys NAME` does the same from the command line (see below).
+  - BoxShip stores only public keys. A passkey whose signature counter goes backwards (a sign of
+    a copied key) is refused and logged.
 - <a id="locked-out"></a>**Locked out.** An administrator can reset another user's password or
-  two-factor sign-in under **Settings → Users and teams**. When no administrator can sign in, use the
+  two-factor sign-in, or remove their passkeys, under **Settings → Users and teams**. When no administrator can sign in, use the
   `users` command inside the server container, as the user the app runs as (`PUID:PGID` from `.env`):
 
   ```sh
   docker exec -u 1000:1000 boxship boxship users list
   docker exec -u 1000:1000 boxship boxship users reset-2fa admin
+  docker exec -u 1000:1000 boxship boxship users remove-passkeys admin
   docker exec -u 1000:1000 boxship boxship users make-admin sam
   printf %s 'a-new-long-password' | docker exec -i -u 1000:1000 boxship boxship users set-password admin
   ```

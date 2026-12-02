@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
+import { ApiError } from "../../api/client";
 import { useHosts } from "../../api/hosts";
 import { setTeamMember, teamsKey, useTeams, type Team } from "../../api/teams";
-import type { Host } from "../../api/types";
+import { displayName, emailError, nameError, type Host } from "../../api/types";
 import {
   deleteUser,
   generatePassword,
   passwordError,
+  removeUserPasskeys,
   resetUserTwoFactor,
   setUserHosts,
   setUserPassword,
@@ -90,6 +92,65 @@ function RenameForm({ user, action, refresh }: { user: AdminUser; action: Action
           </Button>
         }
       />
+    </form>
+  );
+}
+
+/** First name, last name and email address: saved together, each optional. */
+function ProfileForm({ user, action, refresh }: { user: AdminUser; action: Action; refresh: () => void }) {
+  const [form, setForm] = useState({ firstName: user.firstName, lastName: user.lastName, email: user.email });
+  const [errors, setErrors] = useState<Partial<Record<keyof typeof form, string | null>>>({});
+  const trimmed = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim() };
+  const changed =
+    trimmed.firstName !== user.firstName || trimmed.lastName !== user.lastName || trimmed.email !== user.email;
+  const set = (k: keyof typeof form, v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors((e) => ({ ...e, [k]: null }));
+  };
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const next = {
+      firstName: nameError(form.firstName),
+      lastName: nameError(form.lastName),
+      email: emailError(form.email),
+    };
+    if (Object.values(next).some(Boolean)) return setErrors(next);
+    if (!changed) return;
+    let field: string | undefined;
+    const ok = await action.run(async () => {
+      try {
+        await updateUser(user, trimmed);
+      } catch (err) {
+        if (err instanceof ApiError && err.field && err.field in form) {
+          field = err.field;
+          setErrors({ [err.field]: err.message });
+        }
+        throw err;
+      }
+    }, "Profile saved.");
+    // A field error is shown under its field, not twice.
+    if (!ok && field) action.clearError();
+    refresh();
+  }
+  return (
+    <form onSubmit={(e) => void submit(e)} noValidate className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="First name" value={form.firstName} onChange={(v) => set("firstName", v)} error={errors.firstName} />
+        <Field label="Last name" value={form.lastName} onChange={(v) => set("lastName", v)} error={errors.lastName} />
+      </div>
+      <Field
+        label="Email"
+        type="email"
+        value={form.email}
+        onChange={(v) => set("email", v)}
+        error={errors.email}
+        hint="For reset links and, for administrators, notifications. Leave empty for none."
+      />
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" disabled={action.busy || !changed}>
+          Save profile
+        </Button>
+      </div>
     </form>
   );
 }
@@ -210,11 +271,13 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const action = useAction();
-  const [dialog, setDialog] = useState<"password" | "two-factor" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"password" | "two-factor" | "passkeys" | "delete" | null>(null);
   const [confirmText, setConfirmText] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const self = user.id === selfId;
+  const passkeys = user.passkeys ?? 0;
+  const passkeyCount = passkeys === 1 ? "1 passkey" : `${passkeys} passkeys`;
   const lastAdmin = user.isAdmin && users.filter((u) => u.isAdmin).length === 1;
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: usersKey });
@@ -240,6 +303,15 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
         </p>
       )}
 
+      <Section title="Profile" description="Name and email address. All optional.">
+        <ProfileForm
+          key={`${user.firstName}|${user.lastName}|${user.email}`}
+          user={user}
+          action={action}
+          refresh={refresh}
+        />
+      </Section>
+
       <Section title="Account" description="Username and role.">
         <RenameForm key={user.username} user={user} action={action} refresh={refresh} />
         <Switch
@@ -251,10 +323,14 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
         />
       </Section>
 
-      <Section title="Sign-in" description="Password and two-factor sign-in.">
+      <Section title="Sign-in" description="Password, two-factor sign-in and passkeys.">
+        <p className="text-sm">
+          <span className="text-muted">Passkeys: </span>
+          <span className="font-medium">{passkeys === 0 ? "None" : passkeyCount}</span>
+        </p>
         {self ? (
           <p className="text-sm text-muted">
-            Change your own password and two-factor sign-in from{" "}
+            Change your own password, two-factor sign-in and passkeys from{" "}
             <Link to="/settings/account" className="text-accent">
               Account
             </Link>
@@ -268,6 +344,11 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
             {user.twoFactorEnabled && (
               <Button onClick={() => setDialog("two-factor")} disabled={action.busy}>
                 Turn off two-factor
+              </Button>
+            )}
+            {passkeys > 0 && (
+              <Button onClick={() => setDialog("passkeys")} disabled={action.busy}>
+                Remove passkeys
               </Button>
             )}
           </div>
@@ -329,6 +410,24 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
           <p>Use this when they lost their authenticator. They sign in with the password only and are signed out everywhere now; they can set two-factor up again from Account.</p>
         </ConfirmDialog>
       )}
+      {dialog === "passkeys" && (
+        <ConfirmDialog
+          title={`Remove the passkeys of ${user.username}?`}
+          confirmLabel="Remove passkeys"
+          danger
+          onCancel={() => setDialog(null)}
+          onConfirm={() => {
+            setDialog(null);
+            void action.run(() => removeUserPasskeys(user), "Passkeys removed.").then(refresh);
+          }}
+        >
+          <p>
+            Use this when they lost the device that holds {passkeys === 1 ? "the passkey" : "their passkeys"}. This removes{" "}
+            {passkeys === 1 ? "it" : `all ${passkeys}`} and signs them out everywhere now; they sign in with the password
+            and can add a passkey again from Account.
+          </p>
+        </ConfirmDialog>
+      )}
       {dialog === "delete" && (
         <TypeToConfirmDialog
           title={`Delete ${user.username}?`}
@@ -367,10 +466,11 @@ export function UserDetailPage() {
         parent={PARENT}
         title={
           <span className="flex items-center gap-3">
-            {user && <Avatar name={user.username} size={32} />}
-            {user?.username ?? "User"}
+            {user && <Avatar name={displayName(user)} size={32} />}
+            {user ? displayName(user) : "User"}
           </span>
         }
+        description={user && displayName(user) !== user.username ? user.username : undefined}
         badges={
           user && (
             <>

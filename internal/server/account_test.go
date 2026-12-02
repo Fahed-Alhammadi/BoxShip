@@ -32,6 +32,7 @@ type b4Env struct {
 	log   *bytes.Buffer
 	bobID int64
 	admID int64
+	srv   *server
 }
 
 type b4SyncBuffer struct {
@@ -75,7 +76,7 @@ func b4NewEnv(t *testing.T, mutate func(*Deps)) *b4Env {
 	if mutate != nil {
 		mutate(&d)
 	}
-	e.h = New(d)
+	e.srv, e.h = newServer(d)
 	return e
 }
 

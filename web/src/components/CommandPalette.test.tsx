@@ -12,6 +12,7 @@ const auth: AuthContextValue = {
   state: { status: "authenticated", user: { id: 1, username: "u", isAdmin: false } },
   login: async () => null,
   loginSecondStep: async () => {},
+  loginWithPasskey: async () => {},
   logout: async () => {},
   setUser: () => {},
   refresh: async () => {},

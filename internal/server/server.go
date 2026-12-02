@@ -15,6 +15,7 @@ import (
 	"github.com/fahed-alhammadi/boxship/internal/config"
 	"github.com/fahed-alhammadi/boxship/internal/hostprobe"
 	"github.com/fahed-alhammadi/boxship/internal/hosts"
+	"github.com/fahed-alhammadi/boxship/internal/mail"
 	"github.com/fahed-alhammadi/boxship/internal/metrics"
 	"github.com/fahed-alhammadi/boxship/internal/secret"
 	"github.com/fahed-alhammadi/boxship/internal/selfupdate"
@@ -102,6 +103,15 @@ type Deps struct {
 	Jobs *updates.Jobs
 	// SelfUpdate updates BoxShip itself (server and agents).
 	SelfUpdate *selfupdate.Orchestrator
+
+	// Email (1.5).
+
+	// Mail sends BoxShip's emails through the relay in Settings → Email;
+	// nil means the real SMTP sender. Tests use a fake.
+	Mail mail.Sender
+	// Background is the lifetime of the server's own loops (the offline
+	// host watch); nil means none is started (tests drive them by hand).
+	Background context.Context
 }
 
 // now is the server's clock.
@@ -151,20 +161,38 @@ type server struct {
 	updatesState    updatesState    // updates_check.go (B1)
 	applyState      applyState      // updates_apply.go (B2)
 	selfUpdateState selfUpdateState // selfupdate.go (B3)
+
+	// Email (1.5), same rules.
+	emailState emailState // email.go: the cached settings and the background mail work
+	hostWatch  hostWatch  // email_notify.go: since when each agent host is offline
+
+	// Passkeys (1.5), same rules.
+	passkeyState passkeyState // passkeys.go: sign-ins and registrations waiting for the authenticator
 }
 
 // publicPaths are the /api paths served without a session. Each checks
 // its own credentials: login (password), the second sign-in step (pending
-// challenge) and the agent endpoint (join token or pinned key).
-var publicPaths = []string{"/api/health", "/api/auth/login", "/api/auth/login/2fa", "/api/agent/connect"}
+// challenge), the agent endpoint (join token or pinned key), the
+// forgotten-password pair (a user name to mail a link to; the emailed token)
+// and the passkey sign-in pair (a challenge; the authenticator's signature).
+var publicPaths = []string{"/api/health", "/api/auth/login", "/api/auth/login/2fa", "/api/agent/connect",
+	"/api/auth/forgot", "/api/auth/reset", "/api/auth/passkey/begin", "/api/auth/passkey/finish"}
 
 // publicReadPaths are served without a session for GET and HEAD only: what
 // the login page needs to show the branding (Milestone 5). Changing them
-// (PUT, DELETE) needs an admin session as everywhere else.
-var publicReadPaths = []string{"/api/branding", "/api/branding/logo", "/api/branding/favicon"}
+// (PUT, DELETE) needs an admin session as everywhere else. /auth/options
+// tells the login page whether to offer "Forgot password?" and passkeys.
+var publicReadPaths = []string{"/api/branding", "/api/branding/logo", "/api/branding/favicon", "/api/auth/options"}
 
 // New builds the HTTP handler.
 func New(d Deps) http.Handler {
+	_, h := newServer(d)
+	return h
+}
+
+// newServer builds the server and its HTTP handler (tests reach the
+// server's helpers through the first result).
+func newServer(d Deps) (*server, http.Handler) {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
@@ -199,6 +227,9 @@ func New(d Deps) http.Handler {
 	if d.Updates != nil {
 		d.Updates.OnResult(s.onChecksForAuto)
 	}
+	if d.Background != nil && d.Hub != nil {
+		go s.watchHosts(d.Background)
+	}
 
 	r := chi.NewRouter()
 	r.Use(securityHeaders)
@@ -219,6 +250,9 @@ func New(d Deps) http.Handler {
 		api.Post("/auth/logout", s.handleLogout)
 		api.Get("/auth/me", s.handleMe)
 		s.settingsRoutes(api)
+		s.emailRoutes(api)         // email.go: /settings/email… (admin)
+		s.passwordResetRoutes(api) // password_reset.go: /auth/options, /auth/forgot, /auth/reset (public)
+		s.passkeyRoutes(api)       // passkeys.go: /auth/passkey/… (public), /account/passkeys…
 		// Milestone 3 areas, each from its own file.
 		s.agentRoutes(api)     // agent_connect.go: GET /agent/connect (public, own auth)
 		s.hostAdminRoutes(api) // routes_hosts_admin.go: add, rename, re-pair, remove, access (admin)
@@ -253,7 +287,7 @@ func New(d Deps) http.Handler {
 		}
 		s.UI.ServeHTTP(w, req)
 	})
-	return r
+	return s, r
 }
 
 func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -168,3 +169,116 @@ func ServerURL(s string, allowInsecure bool) (*url.URL, error) {
 	u.Path = ""
 	return u, nil
 }
+
+// MaxPersonName is the longest first or last name, in characters.
+const MaxPersonName = 64
+
+// MaxEmail is the longest email address (RFC 5321 path limit).
+const MaxEmail = 254
+
+// PersonName: a first or last name, already trimmed: plain text of at most
+// MaxPersonName characters without control characters. "" (not set) is valid.
+func PersonName(s string) bool {
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > MaxPersonName || s != strings.TrimSpace(s) {
+		return false
+	}
+	return !hasControl(s)
+}
+
+// MaxPasskeyName is the longest name of a passkey, in characters.
+const MaxPasskeyName = 64
+
+// PasskeyName: the name a user gives a passkey, already trimmed: plain text
+// of 1 to MaxPasskeyName characters without control characters.
+func PasskeyName(s string) bool {
+	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > MaxPasskeyName || s != strings.TrimSpace(s) {
+		return false
+	}
+	return !hasControl(s)
+}
+
+// Email: "" (not set) or an address of at most MaxEmail bytes with exactly
+// one "@", something on both sides of it, and no spaces or control
+// characters (so it can never break out of a mail header). It is the reset
+// and notification channel, not an identity: nothing checks that it exists.
+func Email(s string) bool {
+	if s == "" {
+		return true
+	}
+	if !utf8.ValidString(s) || len(s) > MaxEmail || strings.Count(s, "@") != 1 {
+		return false
+	}
+	at := strings.IndexByte(s, '@')
+	if at == 0 || at == len(s)-1 {
+		return false
+	}
+	for _, r := range s {
+		// Angle brackets, commas and quotes would change how a mail header
+		// reads the address.
+		if unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(`<>,;:"()[]\`, r) {
+			return false
+		}
+	}
+	return true
+}
+
+// hasControl reports control characters (CR, LF, tab, DEL, …) and the
+// Unicode line and paragraph separators.
+func hasControl(s string) bool {
+	for _, r := range s {
+		if unicode.IsControl(r) || r == ' ' || r == ' ' {
+			return true
+		}
+	}
+	return false
+}
+
+// PublicURL checks the address people open BoxShip at (links in emails):
+// "" or http(s)://host[:port], no user info, path, query or fragment. It
+// returns the address without a trailing slash.
+func PublicURL(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	if len(s) > 255 || hasControl(s) || strings.ContainsAny(s, " \\") {
+		return "", errors.New("enter an address like https://boxship.example.com")
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.Opaque != "" {
+		return "", errors.New("the address must start with http:// or https://")
+	}
+	if u.User != nil {
+		return "", errors.New("the address must not contain a user name or password")
+	}
+	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#") {
+		return "", errors.New("the address must not have a path, query or fragment")
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+// MailHost: an SMTP relay's host name or IP address: 1-253 characters of
+// letters, digits, ".", "-" and ":" (IPv6), nothing else.
+func MailHost(s string) bool {
+	if s == "" || len(s) > 253 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == ':'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// MailText: a mail user name, password or sender name: at most max bytes of
+// valid text without control characters.
+func MailText(s string, max int) bool {
+	return utf8.ValidString(s) && len(s) <= max && !hasControl(s)
+}
+
+// ResetToken: 32 random bytes in unpadded base64url.
+func ResetToken(s string) bool { return reResetToken.MatchString(s) }
+
+var reResetToken = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)

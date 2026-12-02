@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -20,6 +21,17 @@ type User struct {
 	// TwoFactorEnabled: a TOTP secret is set (sign-in needs a code).
 	TwoFactorEnabled bool
 	CreatedAt        time.Time
+	// FirstName, LastName and Email are optional ("" = not set). Email is
+	// where notifications and password reset links go; it is not unique
+	// and never used to sign in.
+	FirstName string
+	LastName  string
+	Email     string
+}
+
+// FullName is the first and last name joined ("" when neither is set).
+func (u User) FullName() string {
+	return strings.TrimSpace(u.FirstName + " " + u.LastName)
 }
 
 // CreateUser inserts a user. It returns ErrConflict if the username exists (case-insensitive).
@@ -52,13 +64,13 @@ func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 }
 
 // userColumns are the columns scanUser reads, in order.
-const userColumns = `id, username, password_hash, is_admin, must_change_password, totp_secret IS NOT NULL, created_at`
+const userColumns = `id, username, password_hash, is_admin, must_change_password, totp_secret IS NOT NULL, created_at, first_name, last_name, email`
 
 // scanUser reads one row of userColumns.
 func scanUser(sc interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var created string
-	if err := sc.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.IsAdmin, &u.MustChangePassword, &u.TwoFactorEnabled, &created); err != nil {
+	if err := sc.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.IsAdmin, &u.MustChangePassword, &u.TwoFactorEnabled, &created, &u.FirstName, &u.LastName, &u.Email); err != nil {
 		return User{}, err
 	}
 	var err error
@@ -109,8 +121,8 @@ func (s *Store) SetUserAdmin(ctx context.Context, id int64, admin bool) error {
 	return s.guardedResult(ctx, res, id)
 }
 
-// DeleteUser deletes a user; sessions, grants, team memberships and
-// recovery codes go with it (ON DELETE CASCADE). Deleting the last admin
+// DeleteUser deletes a user; sessions, grants, team memberships, recovery
+// codes and passkeys go with it (ON DELETE CASCADE). Deleting the last admin
 // returns ErrLastAdmin; an unknown id returns ErrNotFound.
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ? AND `+lastAdminGuard, id)
@@ -136,19 +148,22 @@ func (s *Store) guardedResult(ctx context.Context, res sql.Result, id int64) err
 }
 
 // SetPassword replaces a user's password hash and sets or clears the
-// must-change flag. An unknown id returns ErrNotFound.
+// must-change flag. The user's password reset links stop working (as on
+// every password change). An unknown id returns ErrNotFound.
 func (s *Store) SetPassword(ctx context.Context, id int64, hash string, mustChange bool) error {
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?`, hash, mustChange, id)
-	if err != nil {
-		return fmt.Errorf("set password: %w", err)
-	}
-	if n, err := res.RowsAffected(); err != nil {
+	err := s.withWriteTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			`UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?`, hash, mustChange, id)
+		if err != nil {
+			return err
+		}
+		if err := oneRow(res); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM password_resets WHERE user_id = ?`, id)
 		return err
-	} else if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	})
+	return wrapUnlessKnown(err, "set password")
 }
 
 // RecoveryCodesLeft counts a user's unused two-factor recovery codes.

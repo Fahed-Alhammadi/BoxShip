@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 import { useHosts } from "../../api/hosts";
 import { deleteTeam, renameTeam, setTeamHosts, setTeamMembers, teamNameError, teamsKey, useTeams, type Team } from "../../api/teams";
+import { displayName } from "../../api/types";
 import { usersKey, useUsers, type AdminUser } from "../../api/users";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HostPicker } from "../../components/HostPicker";
@@ -81,6 +82,7 @@ function MembersPicker({
             }
           />
           <span className="font-medium break-all">{u.username}</span>
+          {displayName(u) !== u.username && <span className="text-sm break-all text-muted">{displayName(u)}</span>}
           {u.isAdmin && <span className="ml-auto text-xs text-muted">Administrator: every host already</span>}
         </label>
       ))}

@@ -5,12 +5,15 @@ import { Route, Routes } from "react-router";
 import type { User } from "../../api/types";
 import { AuthProvider } from "../../auth/AuthProvider";
 import { Layout } from "../../components/Layout";
-import { jsonResponse, mockFetch, renderWithProviders, type Handler } from "../../test-utils";
+import { jsonResponse, mockFetch, renderWithProviders, stubPasskeys, unstubPasskeys, type Handler } from "../../test-utils";
 import { AccountPage } from "../AccountPage";
 import { ChangePasswordPage } from "./ChangePasswordPage";
 import { TwoFactorPage } from "./TwoFactorPage";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  unstubPasskeys();
+});
 
 const base: User = { id: 2, username: "bob", isAdmin: false, mustChangePassword: false, twoFactorEnabled: false, recoveryCodesLeft: 0 };
 
@@ -185,9 +188,70 @@ describe("AccountPage", () => {
       "/settings/account/two-factor",
     );
     const buttons = within(screen.getByRole("main")).getAllByRole("button");
-    expect(buttons).toHaveLength(2);
-    expect(buttons[0]).toHaveAccessibleName("Sign out");
-    expect(buttons[1]).toHaveAccessibleName("Delete account");
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toHaveAccessibleName("Save"); // the Profile section comes first
+    expect(buttons[1]).toHaveAccessibleName("Sign out");
+    expect(buttons[2]).toHaveAccessibleName("Delete account");
+  });
+
+  it("saves the names without asking for the password", async () => {
+    const profile = { firstName: "Bob", lastName: "", email: "bob@example.com" };
+    const { fetch } = renderAt("/settings/account", profile, (url, init) => {
+      if (url === "/api/account/profile" && init.method === "PATCH") {
+        return jsonResponse(200, { ...base, ...profile, lastName: "Stone" });
+      }
+      return notFound();
+    });
+    const user = userEvent.setup();
+    expect(await screen.findByRole("heading", { name: "Bob" })).toBeInTheDocument();
+    const section = screen.getByRole("group", { name: "Profile" });
+    const save = within(section).getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    await user.type(within(section).getByLabelText("Last name"), " Stone ");
+    expect(within(section).queryByLabelText("Current password")).not.toBeInTheDocument();
+    await user.click(save);
+
+    expect(await within(section).findByText("Profile saved.")).toBeInTheDocument();
+    const call = fetch.mock.calls.find(([u]) => String(u) === "/api/account/profile")!;
+    expect(body(call[1]!)).toEqual({ firstName: "Bob", lastName: "Stone", email: "bob@example.com" });
+    // The new name shows everywhere: the page title and the top bar.
+    expect(screen.getByRole("heading", { name: "Bob Stone" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Your account" })).toHaveTextContent("Bob Stone");
+  });
+
+  it("asks for the current password when the email address changes", async () => {
+    const { fetch } = renderAt("/settings/account", { email: "bob@example.com" }, (url, init) => {
+      if (url === "/api/account/profile" && init.method === "PATCH") {
+        if (body(init).password !== "my password!!") return jsonResponse(400, { error: "wrong password", field: "password" });
+        return jsonResponse(200, { ...base, email: "bob@new.example" });
+      }
+      return notFound();
+    });
+    const user = userEvent.setup();
+    const section = await screen.findByRole("group", { name: "Profile" });
+    const email = within(section).getByLabelText("Email");
+    await user.clear(email);
+    await user.type(email, "bob@new.example");
+    const password = within(section).getByLabelText("Current password");
+
+    // Without the password nothing is sent.
+    await user.click(within(section).getByRole("button", { name: "Save" }));
+    expect(within(section).getByRole("alert")).toHaveTextContent("Enter your current password");
+    expect(fetch.mock.calls.some(([u]) => String(u) === "/api/account/profile")).toBe(false);
+
+    // A wrong password is the server's field error on that field.
+    await user.type(password, "not it");
+    await user.click(within(section).getByRole("button", { name: "Save" }));
+    expect(await within(section).findByText("wrong password")).toBeInTheDocument();
+    expect(password).toHaveAttribute("aria-invalid", "true");
+
+    await user.clear(password);
+    await user.type(password, "my password!!");
+    await user.click(within(section).getByRole("button", { name: "Save" }));
+    expect(await within(section).findByText("Profile saved.")).toBeInTheDocument();
+    const calls = fetch.mock.calls.filter(([u]) => String(u) === "/api/account/profile");
+    expect(body(calls[1][1]!)).toEqual({ firstName: "", lastName: "", email: "bob@new.example", password: "my password!!" });
+    expect(within(section).queryByLabelText("Current password")).not.toBeInTheDocument();
   });
 
   it("deletes the account with password and code, then goes to sign-in", async () => {
@@ -226,5 +290,163 @@ describe("AccountPage", () => {
     expect(within(dialog).getByRole("button", { name: "Delete account" })).toBeDisabled();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("Passkeys on the Account page", () => {
+  const laptop = { id: 1, name: "Work laptop", createdAt: "2026-11-20T10:00:00Z", lastUsedAt: "2026-12-01T08:30:00Z" };
+  const phone = { id: 2, name: "Phone", createdAt: "2026-11-25T10:00:00Z", lastUsedAt: null };
+  const registration = { challengeId: "reg-1", publicKey: { challenge: "Y2hhbGxlbmdl", rp: { name: "BoxShip" } } };
+  const attestation = { id: "cred-9", rawId: "cred-9", type: "public-key", response: { attestationObject: "b2Jq" } };
+
+  /** A fake passkeys API over a list; `writes` collects [path, body] of the calls that change something. */
+  function world(initial: (typeof laptop | typeof phone)[]) {
+    let list = [...initial];
+    const writes: [string, unknown][] = [];
+    const handler: Handler = (url, init) => {
+      if (url === "/api/account/passkeys" && (init.method ?? "GET") === "GET") return jsonResponse(200, list);
+      if (init.method !== "POST" || !url.startsWith("/api/account/passkeys/")) return notFound();
+      writes.push([url.slice("/api/account/passkeys".length), body(init)]);
+      if (url.endsWith("/begin")) return jsonResponse(200, registration);
+      if (url.endsWith("/finish")) {
+        const added = { id: 3, name: String(body(init).name), createdAt: "2026-12-02T09:00:00Z", lastUsedAt: null };
+        list = [...list, added];
+        return jsonResponse(201, added);
+      }
+      list = list.filter((p) => `/api/account/passkeys/${p.id}/remove` !== url);
+      return new Response(null, { status: 204 });
+    };
+    return { handler, writes };
+  }
+
+  it("lists the passkeys with when they were added and last used", async () => {
+    stubPasskeys();
+    renderAt("/settings/account", {}, world([laptop, phone]).handler);
+    const rows = within(await screen.findByRole("list", { name: "Your passkeys" })).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Work laptop");
+    expect(rows[0]).toHaveTextContent(`Added ${new Date(laptop.createdAt).toLocaleDateString()}`);
+    expect(rows[0]).toHaveTextContent(`Last used ${new Date(laptop.lastUsedAt).toLocaleDateString()}`);
+    expect(rows[1]).toHaveTextContent("Never used");
+    expect(within(rows[1]).getByRole("button", { name: "Rename Phone" })).toBeInTheDocument();
+    expect(screen.getByText(/needs no password or code/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add a passkey" })).toBeInTheDocument();
+  });
+
+  it("adds a passkey: password and code, the browser's sheet, then the name and credential", async () => {
+    const credentials = stubPasskeys({ create: () => Promise.resolve({ toJSON: () => attestation }) });
+    const { handler, writes } = world([laptop]);
+    renderAt("/settings/account", { twoFactorEnabled: true, recoveryCodesLeft: 10 }, handler);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add a passkey" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a passkey" });
+    const name = within(dialog).getByLabelText("Name");
+    expect(name).not.toHaveValue("");
+    await user.clear(name);
+    await user.type(name, "Security key");
+    await user.type(within(dialog).getByLabelText("Current password"), "my current password");
+    await user.type(within(dialog).getByLabelText("Authenticator code or recovery code"), "123456");
+    await user.click(within(dialog).getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByText("Passkey added.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(credentials.create).toHaveBeenCalledWith({ publicKey: registration.publicKey });
+    expect(writes).toEqual([
+      ["/begin", { password: "my current password", code: "123456" }],
+      ["/finish", { challengeId: "reg-1", name: "Security key", credential: attestation }],
+    ]);
+    expect(within(screen.getByRole("list", { name: "Your passkeys" })).getByText("Security key")).toBeInTheDocument();
+  });
+
+  it("keeps the dialog without a message when the sheet is closed, and does not ask the server again", async () => {
+    let attempts = 0;
+    stubPasskeys({
+      create: () =>
+        ++attempts === 1
+          ? Promise.reject(new DOMException("cancelled", "NotAllowedError"))
+          : Promise.resolve({ toJSON: () => attestation }),
+    });
+    const { handler, writes } = world([]);
+    renderAt("/settings/account", {}, handler);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add a passkey" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a passkey" });
+    await user.type(within(dialog).getByLabelText("Current password"), "my current password");
+    expect(within(dialog).queryByLabelText("Authenticator code or recovery code")).not.toBeInTheDocument();
+    const go = within(dialog).getByRole("button", { name: "Continue" });
+    await user.click(go);
+    await vi.waitFor(() => expect(attempts).toBe(1));
+    await vi.waitFor(() => expect(go).toBeEnabled());
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(writes).toEqual([["/begin", { password: "my current password", code: "" }]]);
+
+    await user.click(go);
+    expect(await screen.findByText("Passkey added.")).toBeInTheDocument();
+    expect(writes.map(([path]) => path)).toEqual(["/begin", "/finish"]);
+  });
+
+  it("shows the server's field error when the password is wrong", async () => {
+    const credentials = stubPasskeys();
+    renderAt("/settings/account", {}, (url, init) => {
+      if (url === "/api/account/passkeys" && init.method === "GET") return jsonResponse(200, []);
+      if (url === "/api/account/passkeys/begin") return jsonResponse(400, { error: "wrong password", field: "password" });
+      return notFound();
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add a passkey" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a passkey" });
+    await user.type(within(dialog).getByLabelText("Current password"), "not my password");
+    await user.click(within(dialog).getByRole("button", { name: "Continue" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("wrong password");
+    expect(within(dialog).getByLabelText("Current password")).toHaveAttribute("aria-invalid", "true");
+    expect(credentials.create).not.toHaveBeenCalled();
+  });
+
+  it("removes a passkey after the password", async () => {
+    stubPasskeys();
+    const { handler, writes } = world([laptop, phone]);
+    renderAt("/settings/account", {}, handler);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Remove Phone" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove passkey" });
+    const confirm = within(dialog).getByRole("button", { name: "Remove passkey" });
+    expect(confirm).toBeDisabled();
+    await user.type(within(dialog).getByLabelText("Password"), "my current password");
+    await user.click(confirm);
+    expect(await screen.findByText("Passkey removed.")).toBeInTheDocument();
+    expect(writes).toEqual([["/2/remove", { password: "my current password", code: "" }]]);
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Remove Phone" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Remove Work laptop" })).toBeInTheDocument();
+  });
+
+  it("renames a passkey", async () => {
+    stubPasskeys();
+    let sent: unknown;
+    renderAt("/settings/account", {}, (url, init) => {
+      if (url === "/api/account/passkeys" && init.method === "GET") return jsonResponse(200, [phone]);
+      if (url === "/api/account/passkeys/2" && init.method === "PATCH") {
+        sent = body(init);
+        return jsonResponse(200, { ...phone, name: "Pixel" });
+      }
+      return notFound();
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Rename Phone" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename passkey" });
+    await user.clear(within(dialog).getByLabelText("Name"));
+    await user.type(within(dialog).getByLabelText("Name"), "Pixel");
+    await user.click(within(dialog).getByRole("button", { name: "Rename" }));
+    expect(await screen.findByText("Passkey renamed.")).toBeInTheDocument();
+    expect(sent).toEqual({ name: "Pixel" });
+  });
+
+  it("says passkeys need HTTPS instead of offering Add, and keeps the list and Remove", async () => {
+    // No stub: the test browser is not a secure context and has no WebAuthn.
+    renderAt("/settings/account", {}, world([laptop]).handler);
+    expect(await screen.findByRole("button", { name: "Remove Work laptop" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Passkeys need HTTPS. Open BoxShip at its https:// address to add one."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add a passkey" })).not.toBeInTheDocument();
   });
 });

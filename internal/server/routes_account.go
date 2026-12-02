@@ -14,6 +14,7 @@ import "github.com/go-chi/chi/v5"
 func (s *server) accountRoutes(r chi.Router) {
 	r.Post("/auth/login/2fa", s.handleLogin2FA)                                   // public: {challenge, code} or {challenge, recoveryCode}
 	r.Post("/account/password", s.handleChangePassword)                           // {current, new}
+	r.Patch("/account/profile", s.handleAccountProfile)                           // {firstName?, lastName?, email?, password?}
 	r.Post("/account/two-factor/setup", s.handleTwoFactorSetup)                   // {password} → {secret, uri, qr}
 	r.Post("/account/two-factor/enable", s.handleTwoFactorEnable)                 // {code} → {recoveryCodes}
 	r.Post("/account/two-factor/disable", s.handleTwoFactorDisable)               // {password, code}

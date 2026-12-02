@@ -16,6 +16,11 @@ export interface AuthContextValue {
   login: (username: string, password: string) => Promise<TwoFactorChallenge | null>;
   /** Second sign-in step with an authenticator or recovery code. */
   loginSecondStep: (challenge: string, factor: SecondFactor) => Promise<void>;
+  /**
+   * Signs in with a passkey (no password, no code). Rejects with the
+   * browser's error when the user closes its sheet.
+   */
+  loginWithPasskey: () => Promise<void>;
   logout: () => Promise<void>;
   /** Replaces the signed-in user (after a password change). */
   setUser: (user: User) => void;

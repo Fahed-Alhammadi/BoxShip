@@ -107,3 +107,88 @@ func TestServerURL(t *testing.T) {
 		}
 	}
 }
+
+func TestPersonName(t *testing.T) {
+	for _, ok := range []string{"", "Ada", "Jean-Luc", "O'Neil", "فهد", "de la Cruz", strings.Repeat("é", 64)} {
+		if !PersonName(ok) {
+			t.Errorf("PersonName(%q) = false", ok)
+		}
+	}
+	for _, bad := range []string{" Ada", "Ada ", "A\nB", "A\tB", "A\x00", "A B", strings.Repeat("a", 65), "\xff"} {
+		if PersonName(bad) {
+			t.Errorf("PersonName(%q) = true", bad)
+		}
+	}
+}
+
+func TestPasskeyName(t *testing.T) {
+	for _, ok := range []string{"k", "Work laptop", "هاتفي", strings.Repeat("é", 64)} {
+		if !PasskeyName(ok) {
+			t.Errorf("PasskeyName(%q) = false", ok)
+		}
+	}
+	for _, bad := range []string{"", " key", "key ", "a\nb", "a\tb", "a\x00", strings.Repeat("a", 65), "\xff"} {
+		if PasskeyName(bad) {
+			t.Errorf("PasskeyName(%q) = true", bad)
+		}
+	}
+}
+
+func TestEmail(t *testing.T) {
+	for _, ok := range []string{"", "a@b", "ada@example.com", "a.b+c@sub.example.org", "ü@example.com"} {
+		if !Email(ok) {
+			t.Errorf("Email(%q) = false", ok)
+		}
+	}
+	for _, bad := range []string{
+		"a", "@b", "a@", "a@@b", "a@b@c", "a b@c", "a@b\r\nBcc: x@y", "a@b\n", "a\t@b", "<a@b>", "a@b,c@d",
+		`"a"@b`, strings.Repeat("a", 250) + "@b.cd", "a@b\x00", "\xff@b",
+	} {
+		if Email(bad) {
+			t.Errorf("Email(%q) = true", bad)
+		}
+	}
+}
+
+func TestPublicURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                             "",
+		"https://boxship.example.com":  "https://boxship.example.com",
+		"https://boxship.example.com/": "https://boxship.example.com",
+		"http://192.168.1.5:8080":      "http://192.168.1.5:8080",
+		"https://[fd00::1]:8443/":      "https://[fd00::1]:8443",
+		"HTTPS://Boxship.example.com":  "https://Boxship.example.com",
+	} {
+		got, err := PublicURL(in)
+		if err != nil || got != want {
+			t.Errorf("PublicURL(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{
+		"boxship.example.com", "ftp://x", "https://", "https://u:p@x", "https://x/path", "https://x?q=1", "https://x/#f",
+		"https://x#", "https://x y", "https://x\r\n", "javascript:alert(1)", "https://" + strings.Repeat("a", 260),
+	} {
+		if got, err := PublicURL(bad); err == nil {
+			t.Errorf("PublicURL(%q) = %q, want an error", bad, got)
+		}
+	}
+}
+
+func TestMailHostTextAndResetToken(t *testing.T) {
+	for _, ok := range []string{"smtp.example.com", "127.0.0.1", "::1", "mail-1.example"} {
+		if !MailHost(ok) {
+			t.Errorf("MailHost(%q) = false", ok)
+		}
+	}
+	for _, bad := range []string{"", "smtp example", "smtp\r\n", "a/b", "a@b", strings.Repeat("a", 254)} {
+		if MailHost(bad) {
+			t.Errorf("MailHost(%q) = true", bad)
+		}
+	}
+	if !MailText("BoxShip at home", 64) || MailText("a\r\nb", 64) || MailText("abc", 2) {
+		t.Error("MailText")
+	}
+	if !ResetToken(strings.Repeat("A", 43)) || ResetToken(strings.Repeat("A", 42)) || ResetToken(strings.Repeat("A", 42)+"=") {
+		t.Error("ResetToken")
+	}
+}

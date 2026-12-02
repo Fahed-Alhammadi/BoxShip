@@ -121,6 +121,25 @@ await grant(jonas, [nas.id]);
 await grant(lina, ["local"]);
 log("users guest, jonas, lina, omar, sam (admin, 2FA); teams Family, Media crew; grants");
 
+// Names and email addresses (example.com), then the mail server. The relay name does not
+// resolve, so nothing is ever sent; notification emails stay off for the same reason.
+const profile = (u, firstName, lastName) =>
+  c.patch(`/users/${u.id}`, { firstName, lastName, email: `${u.username}@example.com` });
+await profile(jonas, "Jonas", "Berg");
+await profile(lina, "Lina", "Haddad");
+await profile(omar, "Omar", "Saleh");
+await profile(sam, "Sam", "Okafor");
+await c.patch("/account/profile", { firstName: "Mira", lastName: "Haddad", email: "admin@example.com", password: process.env.ADMIN_PASSWORD ?? "Harbor-Light-2026" });
+const mail = await c.get("/settings/email");
+delete mail.hasPassword;
+await c.put("/settings/email", {
+  ...mail, enabled: true, host: "mail.home.arpa", port: 587, security: "starttls", username: "boxship",
+  password: randomBytes(12).toString("hex"), fromAddress: "boxship@example.com", fromName: "BoxShip",
+  publicUrl: "https://boxship.example.com", notifyUpdateFailed: false, notifyUpdateSucceeded: false, notifyHostOffline: false,
+  welcomeEmail: false, forgotPassword: true,
+});
+log("profiles (names, example.com addresses); email: relay mail.home.arpa, forgot password on, notifications off");
+
 // ---------------------------------------------------------------- stacks (atlas)
 const GITEA = `services:
   server:

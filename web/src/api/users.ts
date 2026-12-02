@@ -6,9 +6,15 @@ import { api, send } from "./client";
 export interface AdminUser {
   id: number;
   username: string;
+  /** Optional profile details ("" when unset). */
+  firstName: string;
+  lastName: string;
+  email: string;
   isAdmin: boolean;
   mustChangePassword: boolean;
   twoFactorEnabled: boolean;
+  /** How many passkeys the user has. */
+  passkeys: number;
   createdAt: string;
   /** Teams the user belongs to. */
   teamIds: number[];
@@ -22,6 +28,16 @@ export interface NewUser {
   username: string;
   password: string;
   isAdmin: boolean;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+}
+
+/** The profile details an administrator may set on any user. */
+export interface UserProfile {
+  firstName: string;
+  lastName: string;
+  email: string;
 }
 
 /** Same rule as the server: 1–64 letters, digits, _ . @ -, starting with a letter or digit. */
@@ -84,8 +100,8 @@ export function createUser(u: NewUser) {
   return api.post<AdminUser>("/users", u);
 }
 
-/** Rename and/or change the role (omitted fields stay as they are). */
-export async function updateUser(u: UserRef, patch: { username?: string; isAdmin?: boolean }) {
+/** Rename, change the role and/or the profile details (omitted fields stay as they are). */
+export async function updateUser(u: UserRef, patch: { username?: string; isAdmin?: boolean } & Partial<UserProfile>) {
   const res = await send("PATCH", userPath(u), {
     body: JSON.stringify(patch),
     headers: { "Content-Type": "application/json" },
@@ -101,6 +117,11 @@ export function setUserPassword(u: UserRef, password: string) {
 /** Turns off the user's two-factor sign-in (lost phone); signs them out everywhere. */
 export function resetUserTwoFactor(u: UserRef) {
   return api.del(userPath(u, "/two-factor"));
+}
+
+/** Removes all of the user's passkeys (lost device); signs them out everywhere. */
+export function removeUserPasskeys(u: UserRef) {
+  return api.del(userPath(u, "/passkeys"));
 }
 
 export function deleteUser(u: UserRef) {

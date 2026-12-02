@@ -5,9 +5,12 @@ import { Route, Routes } from "react-router";
 import { AuthProvider } from "../auth/AuthProvider";
 import { BrandingProvider } from "../branding/BrandingProvider";
 import { LoginPage } from "./LoginPage";
-import { jsonResponse, mockFetch, renderWithProviders, type Handler } from "../test-utils";
+import { jsonResponse, mockFetch, renderWithProviders, stubPasskeys, unstubPasskeys, type Handler } from "../test-utils";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  unstubPasskeys();
+});
 
 async function submitCredentials(user = userEvent.setup()) {
   await user.type(await screen.findByLabelText("Username"), "admin");
@@ -46,6 +49,33 @@ const challenge = { twoFactor: { challenge: "ch-1", expiresIn: 300 } };
 function body(init: RequestInit): Record<string, unknown> {
   return JSON.parse(String(init.body)) as Record<string, unknown>;
 }
+
+describe("Forgot password link", () => {
+  function withOptions(options: Response) {
+    return renderLogin((url) => (url === "/api/auth/options" ? options : jsonResponse(404, { error: "not found" })));
+  }
+
+  it("is shown when the server offers it", async () => {
+    withOptions(jsonResponse(200, { forgotPassword: true }));
+    expect(await screen.findByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
+  });
+
+  it("is hidden when the option is off or the server does not know it", async () => {
+    const fetch = withOptions(jsonResponse(200, { forgotPassword: false }));
+    await screen.findByLabelText("Username");
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u) === "/api/auth/options")).toBe(true));
+    await Promise.resolve();
+    expect(screen.queryByRole("link", { name: "Forgot password?" })).not.toBeInTheDocument();
+  });
+
+  it("is hidden when the request fails", async () => {
+    const fetch = withOptions(jsonResponse(404, { error: "not found" }));
+    await screen.findByLabelText("Username");
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u) === "/api/auth/options")).toBe(true));
+    await Promise.resolve();
+    expect(screen.queryByRole("link", { name: "Forgot password?" })).not.toBeInTheDocument();
+  });
+});
 
 describe("LoginPage", () => {
   it("shows BoxShip with the built-in branding", async () => {
@@ -196,5 +226,81 @@ describe("LoginPage branding", () => {
     // A custom name keeps the mark and shows the name as text, never the BoxShip wordmark.
     expect(screen.getByTestId("boxship-logo")).toBeInTheDocument();
     expect(screen.queryByTestId("boxship-wordmark")).toBeNull();
+  });
+});
+
+describe("Passkey sign-in", () => {
+  const begin = { challengeId: "pk-1", publicKey: { challenge: "Y2hhbGxlbmdl", rpId: "boxship.test" } };
+  const assertion = { id: "cred-1", rawId: "cred-1", type: "public-key", response: { signature: "c2ln" } };
+  const credential = { toJSON: () => assertion };
+
+  function renderWith(passkeys: boolean, finish: () => Response = () => jsonResponse(200, session)) {
+    return renderLogin((url) => {
+      if (url === "/api/auth/options") return jsonResponse(200, { forgotPassword: false, passkeys });
+      if (url === "/api/auth/passkey/begin") return jsonResponse(200, begin);
+      if (url === "/api/auth/passkey/finish") return finish();
+      return jsonResponse(404, { error: "not found" });
+    });
+  }
+
+  async function optionsRead(fetch: ReturnType<typeof renderWith>) {
+    await screen.findByLabelText("Username");
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u) === "/api/auth/options")).toBe(true));
+    await Promise.resolve();
+  }
+
+  const called = (fetch: ReturnType<typeof renderWith>, url: string) => fetch.mock.calls.filter(([u]) => String(u) === url);
+
+  it("is not offered when the server option is off", async () => {
+    stubPasskeys();
+    await optionsRead(renderWith(false));
+    expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).not.toBeInTheDocument();
+  });
+
+  it("is not offered when the browser cannot use passkeys", async () => {
+    await optionsRead(renderWith(true));
+    expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).not.toBeInTheDocument();
+  });
+
+  it("signs in: begin, the browser's sheet, finish", async () => {
+    const credentials = stubPasskeys({ get: () => Promise.resolve(credential) });
+    const fetch = renderWith(true);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    expect(await screen.findByText("home page")).toBeInTheDocument();
+
+    const [[, beginInit]] = called(fetch, "/api/auth/passkey/begin");
+    expect(beginInit?.method).toBe("POST");
+    expect(beginInit?.body).toBeUndefined();
+    expect((beginInit?.headers as Record<string, string>)["X-Requested-With"]).toBe("boxship");
+    expect(credentials.get).toHaveBeenCalledWith({ publicKey: begin.publicKey });
+    const [[, finishInit]] = called(fetch, "/api/auth/passkey/finish");
+    expect(body(finishInit!)).toEqual({ challengeId: "pk-1", credential: assertion });
+  });
+
+  it("returns to the form without a message when the sheet is closed", async () => {
+    const credentials = stubPasskeys({ get: () => Promise.reject(new DOMException("cancelled", "NotAllowedError")) });
+    const fetch = renderWith(true);
+    const button = await screen.findByRole("button", { name: "Sign in with a passkey" });
+    await userEvent.setup().click(button);
+    await vi.waitFor(() => expect(credentials.get).toHaveBeenCalled());
+    await vi.waitFor(() => expect(button).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Username")).toBeInTheDocument();
+    expect(called(fetch, "/api/auth/passkey/finish")).toHaveLength(0);
+  });
+
+  it("shows the server's message when the passkey is not accepted", async () => {
+    stubPasskeys({ get: () => Promise.resolve(credential) });
+    renderWith(true, () => jsonResponse(401, { error: "this passkey was not accepted" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("this passkey was not accepted");
+    expect(screen.queryByText("home page")).not.toBeInTheDocument();
+  });
+
+  it("shows one line when the browser fails for another reason", async () => {
+    stubPasskeys({ get: () => Promise.reject(new DOMException("bad rp id", "SecurityError")) });
+    renderWith(true);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Passkeys cannot be used at this address.");
   });
 });

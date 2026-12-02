@@ -218,6 +218,10 @@ func (s *server) runAutoUpdates(hostID string) {
 		return
 	}
 	s.Logger.Info("automatic update started", "host", hostID, "items", n, "job", j.ID())
+	// Items that never started (something else was busy) are tried again
+	// by the next check: the result mail leaves them out.
+	var skippedMu sync.Mutex
+	skipped := map[string]bool{}
 	req := updates.AllRequest{
 		HostID: hostID, User: nobody, RegistryAuth: s.authFor(hostID), Stack: s.prepareStackUpdate(hostID, nobody),
 		LockContainer: func(hostID, containerID string) (func(), bool) { return lockRecreate(hostID + "/" + containerID) },
@@ -230,6 +234,9 @@ func (s *server) runAutoUpdates(hostID string) {
 				kind = store.AutoStack
 			}
 			if updates.NotTried(err) {
+				skippedMu.Lock()
+				skipped[string(it.Kind)+"/"+it.Target] = true
+				skippedMu.Unlock()
 				return // busy or not ready: the next check tries this image again
 			}
 			if err != nil {
@@ -241,6 +248,12 @@ func (s *server) runAutoUpdates(hostID string) {
 		},
 	}
 	s.runJob(ctx, j, nil, func(ctx context.Context) { _ = s.Updater.UpdateAll(ctx, j, req) })
+	go func() {
+		<-j.Done()
+		skippedMu.Lock()
+		defer skippedMu.Unlock()
+		s.mailAutoUpdateResult(h, j.Snapshot(), skipped)
+	}()
 }
 
 // runJob runs fn as job j on its own goroutine, then calls release (if

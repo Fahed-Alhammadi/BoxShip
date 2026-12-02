@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Select several at once**: tick rows in the Containers, Images, Networks, Volumes and Stacks
+  lists (or all of them with the box in the header) and start, stop, restart or remove them
+  together. Each one is done in turn; one that fails does not stop the rest, and the result says
+  which failed and why. BoxShip's own container and the built-in networks are left out.
+- **Email** (Settings → Email): BoxShip sends short plain-text emails through your own mail
+  server (SMTP with STARTTLS, TLS or none), with a "Send test email" button. The mail password
+  is stored encrypted.
+- **Notifications for administrators**: an automatic update failed (or worked, if you switch that
+  on), and an agent host that stays offline for a set time, with one more email when it is back.
+- **Forgot password**: the sign-in page can mail a link to choose a new password. The link works
+  once and for one hour; two-factor sign-in still applies.
+- **Welcome email** for a user an administrator creates, with the user name and the sign-in
+  address (never the password).
+- **Passkeys**: sign in with a fingerprint, face, device PIN or security key instead of a
+  password. Add them under Account (up to 10); a passkey sign-in needs no password and no
+  two-factor code. Passkeys need HTTPS or `localhost`. Administrators can remove a user's
+  passkeys, and so can `boxship users remove-passkeys NAME`.
+- **First name, last name and email address** on users, all optional. Administrators set them
+  under Users and teams; users change their own in Account.
+
 ## 1.4.0 — 2026-12-02
 
 ### Added

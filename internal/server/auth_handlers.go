@@ -25,6 +25,10 @@ type userJSON struct {
 	// RecoveryCodesLeft is the number of unused two-factor recovery codes
 	// (0 when two-factor sign-in is off).
 	RecoveryCodesLeft int `json:"recoveryCodesLeft"`
+	// Optional details, "" when not set.
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
+	Email     string `json:"email"`
 }
 
 type sessionJSON struct {
@@ -34,7 +38,8 @@ type sessionJSON struct {
 
 func newUserJSON(u store.User) userJSON {
 	return userJSON{ID: u.ID, Username: u.Username, IsAdmin: u.IsAdmin,
-		MustChangePassword: u.MustChangePassword, TwoFactorEnabled: u.TwoFactorEnabled}
+		MustChangePassword: u.MustChangePassword, TwoFactorEnabled: u.TwoFactorEnabled,
+		FirstName: u.FirstName, LastName: u.LastName, Email: u.Email}
 }
 
 func newSessionJSON(u store.User, csrf string) sessionJSON {

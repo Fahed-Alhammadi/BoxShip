@@ -8,12 +8,43 @@ import type { RawContainerSpec } from "./spec";
 export interface User {
   id: number;
   username: string;
+  /** Optional profile details ("" when unset). */
+  firstName?: string;
+  lastName?: string;
+  email?: string;
   isAdmin: boolean;
   /** An admin set this password: until it is changed, only the password page works. */
   mustChangePassword?: boolean;
   twoFactorEnabled?: boolean;
   /** Unused two-factor recovery codes (0 when two-factor sign-in is off). */
   recoveryCodesLeft?: number;
+}
+
+/** Longest first or last name, and longest email address, the server accepts. */
+export const MAX_NAME_LENGTH = 64;
+export const MAX_EMAIL_LENGTH = 254;
+
+/** "First Last" when either name is set, else the username. */
+export function displayName(u: { username: string; firstName?: string; lastName?: string }): string {
+  const full = [u.firstName, u.lastName]
+    .map((s) => (s ?? "").trim())
+    .filter(Boolean)
+    .join(" ");
+  return full || u.username;
+}
+
+/** Client-side check of a first or last name; null when valid. */
+export function nameError(name: string): string | null {
+  return [...name.trim()].length > MAX_NAME_LENGTH ? `Use at most ${MAX_NAME_LENGTH} characters.` : null;
+}
+
+/** Client-side check of an optional email address; null when valid. The server has the last word. */
+export function emailError(email: string): string | null {
+  const v = email.trim();
+  if (v === "") return null;
+  if (v.length > MAX_EMAIL_LENGTH) return `Use at most ${MAX_EMAIL_LENGTH} characters.`;
+  if (!/^[^\s@]+@[^\s@]+$/.test(v)) return "Enter an email address like name@example.com.";
+  return null;
 }
 
 export interface Session {
