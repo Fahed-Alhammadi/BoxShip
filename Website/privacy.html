@@ -27,13 +27,14 @@
   <main class="wrap">
     <article class="prose">
       <h1>Privacy policy</h1>
-      <p class="updated">Last updated 1 December 2026</p>
+      <p class="updated">Last updated 3 December 2026</p>
 
       <p>BoxShip is software you run on your own server. Its author does not operate a service, and the app does not send any data to its author or to anyone else.</p>
 
       <h2>What the app stores</h2>
       <p>BoxShip keeps a small database in the data folder you mount (<code>./data</code> by default). It holds user names, password hashes (Argon2id), sign-in sessions, teams and host access, the hosts you add and the server settings you choose. It stays on your server, under your control. Deleting the folder deletes the data.</p>
       <p>If you turn on two-factor sign-in, the secret behind your authenticator codes is stored encrypted (AES-256-GCM) with a key that BoxShip creates in the same data folder (<code>secret.key</code>). Recovery codes are stored only as keyed hashes, never as readable text. Join tokens for new hosts are stored only as hashes too.</p>
+      <p>Users can have a first name, a last name and an email address; all three are optional and stored in the same database. A passkey is stored as its public key and the name you give it; the private key never leaves your device. A password reset link is stored only as a hash, works once and expires after one hour.</p>
       <p>Compose stacks you create are stored in the same database. A stack's <code>.env</code> file, where passwords usually go, is stored encrypted with <code>secret.key</code>; when a stack is deployed, its files are also written to the stacks folder on the host that runs it.</p>
       <p>Registry logins (for Docker Hub, ghcr.io or your own registry) are stored encrypted on your server with <code>secret.key</code>. They are never shown again after you save them, never written to logs, and only sent where they belong: to the Docker host that pulls, builds or deploys with them, for that operation only, and for image update checks to the registry they belong to (a Docker Hub login only to Docker Hub's own sign-in service).</p>
       <p>An agent on a remote host keeps its own key and the ID of its host in that host's data folder. It keeps no registry logins: a login it needs for an operation lives in a temporary folder in memory and is removed when the operation ends.</p>
@@ -45,6 +46,7 @@
       <p>App templates: the built-in templates are part of the app. The server fetches a template list only from the address your administrator sets in Settings, and a stack template's compose file only from its Git repository (for the built-in ones, this project's repository on GitHub), and only when the list is shown or a stack is created from a template. Template logos are never loaded, so your browser does not contact template authors.</p>
       <p>Image update checks: to tell you when a newer image is out, the server asks Docker Hub which image a tag points to now, with <code>HEAD</code> requests that do not download anything or count as pulls, and each of your hosts asks the other registries your containers' images come from (such as ghcr.io or your own registry) through its own Docker engine. Only the image names and tags in use are sent, plus a saved login for that registry when there is one. Your administrator can turn the checks off in Settings.</p>
       <p>BoxShip's own updates use the same check of its own image, and download a new version only from the image repository BoxShip was installed from (normally <code>ghcr.io/fahed-alhammadi/boxship</code>). There is no separate update server, and GitHub is not contacted; the "What's new" link only opens in your browser when you click it.</p>
+      <p>Email: BoxShip sends email only when your administrator sets up a mail server in Settings, and only through that server: password reset links and welcome emails to the address of the user concerned, and notifications (an automatic update failed, a host is offline) to administrators who have an email address. The mail server's password is stored encrypted with <code>secret.key</code>.</p>
       <p>The app has no telemetry, analytics or crash reporting, and nothing is updated without a click unless you switch on automatic updates for a container or stack.</p>
 
       <h2>This website</h2>
