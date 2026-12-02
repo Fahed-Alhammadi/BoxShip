@@ -43,7 +43,7 @@ export function ImportDialog({ hostId, onClose }: { hostId: string; onClose: () 
           <input
             type="file"
             accept=".tar,.tar.gz,.tgz,application/x-tar,application/gzip"
-            className="block w-full text-sm text-muted file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line-strong file:bg-surface file:px-3 file:text-[13px] file:font-medium file:text-fg file:shadow-xs hover:file:bg-surface-2"
+            className="block w-full text-sm text-muted file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line-strong file:bg-surface file:px-3 file:text-sm file:font-medium file:text-fg file:shadow-xs hover:file:bg-surface-2"
             disabled={running}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />

@@ -40,7 +40,7 @@ export function RangePicker({ value, onChange, retentionHours }: { value: Metric
             role="radio"
             aria-checked={on}
             onClick={() => onChange(r.value)}
-            className={`h-7 cursor-pointer rounded-[5px] px-2.5 text-[13px] font-medium tabular-nums transition-colors ${on ? "bg-surface text-fg shadow-xs" : "text-muted hover:text-fg"}`}
+            className={`h-7 cursor-pointer rounded-[5px] px-2.5 text-sm font-medium tabular-nums transition-colors ${on ? "bg-surface text-fg shadow-xs" : "text-muted hover:text-fg"}`}
           >
             {r.label}
           </button>

@@ -11,7 +11,7 @@ export function AccentPill({ children, className = "" }: { children: ReactNode; 
     <span
       className={`inline-flex items-center gap-1 rounded-md bg-accent/12 px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap text-accent ${className}`}
     >
-      <span aria-hidden="true" className="text-[0.7rem] leading-none">
+      <span aria-hidden="true" className="text-xs leading-none">
         ↑
       </span>
       {children}
@@ -46,7 +46,7 @@ export function StatusChip({ status, label }: { status: UpdateStatus; label?: st
     <span
       className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap ${chipTone[tone]}`}
     >
-      <span aria-hidden="true" className="text-[0.7rem] leading-none">
+      <span aria-hidden="true" className="text-xs leading-none">
         {look.glyph}
       </span>
       {label ?? look.label}

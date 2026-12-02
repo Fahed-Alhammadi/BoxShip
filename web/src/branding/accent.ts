@@ -6,7 +6,7 @@ export const DARK_TEXT = "#0b1220";
 export const WHITE = "#ffffff";
 
 /** The surfaces an accent is shown on (index.css --surface). */
-export const SURFACE = { light: "#ffffff", dark: "#181c22" } as const;
+export const SURFACE = { light: "#ffffff", dark: "#161d29" } as const;
 
 /** How far the dark-mode accent moves toward white. */
 export const DARK_MIX = 0.4;

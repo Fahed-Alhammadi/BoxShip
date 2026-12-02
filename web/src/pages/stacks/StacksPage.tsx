@@ -179,7 +179,7 @@ export function StacksPage() {
 
       <div className="space-y-3 pt-2">
         <div className="space-y-0.5">
-          <h3 className="text-[15px] font-semibold">External</h3>
+          <h3 className="text-base font-semibold">External</h3>
           <p className="text-sm text-muted">Compose projects on this host that BoxShip does not manage.</p>
         </div>
         <div className={table.wrap}>

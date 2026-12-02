@@ -71,7 +71,7 @@ export function Layout() {
           >
             <Menu className="size-5" />
           </button>
-          <Link to="/" className="flex min-w-0 items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <Link to="/" className="flex min-w-0 items-center gap-2 text-base font-semibold tracking-tight">
             <BrandMark size={26} />
             <span className="truncate">{appName}</span>
           </Link>

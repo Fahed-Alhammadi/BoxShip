@@ -71,7 +71,7 @@ function buildTheme(cm: CM) {
   const { tags: t } = cm.highlight;
   // Colours follow the app's tokens, so light and dark mode both work.
   const theme = EditorView.theme({
-    "&": { backgroundColor: "var(--surface)", color: "var(--fg)", fontSize: "13px" },
+    "&": { backgroundColor: "var(--surface)", color: "var(--fg)", fontSize: "14px" },
     "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-1px" },
     ".cm-content": { fontFamily: "var(--font-mono)", caretColor: "var(--fg)" },
     ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.5" },
@@ -191,7 +191,7 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
           requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2));
         }}
         style={{ minHeight }}
-        className="block w-full resize-y rounded-md border border-line-strong bg-surface p-3 font-mono text-[13px] leading-6 text-fg focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25"
+        className="block w-full resize-y rounded-md border border-line-strong bg-surface p-3 font-mono text-sm leading-6 text-fg focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25"
       />
     );
   }

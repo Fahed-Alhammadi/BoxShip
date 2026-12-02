@@ -95,7 +95,7 @@ function writeLastHost(id: string) {
 }
 
 const itemClass = ({ isActive }: { isActive: boolean }) =>
-  `group relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors ${
+  `group relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors ${
     isActive ? "bg-nav-active text-white" : "text-nav-fg hover:bg-nav-hover hover:text-white"
   }`;
 
@@ -122,7 +122,7 @@ function NavItem({ to, end, icon: I, children }: { to: string; end?: boolean; ic
 }
 
 function GroupLabel({ children }: { children: ReactNode }) {
-  return <p className="px-2.5 pt-4 pb-1 text-[11px] font-medium tracking-wide text-nav-muted">{children}</p>;
+  return <p className="px-2.5 pt-4 pb-1 text-xs font-medium tracking-wide text-nav-muted">{children}</p>;
 }
 
 const dotColor: Record<HostStatus, string> = {
@@ -182,8 +182,8 @@ function HostSwitcher({ hostId }: { hostId: string | null }) {
       >
         <Server aria-hidden="true" className="size-4 shrink-0 text-nav-muted" strokeWidth={1.75} />
         <span className="min-w-0 flex-1">
-          <span className="block text-[11px] leading-4 text-nav-muted">Host</span>
-          <span className="block truncate text-[13px] leading-5 font-semibold text-white">
+          <span className="block text-xs leading-4 text-nav-muted">Host</span>
+          <span className="block truncate text-sm leading-5 font-semibold text-white">
             {current?.name ?? "Choose a host"}
           </span>
         </span>
@@ -244,7 +244,7 @@ export function HostNav({ hostId }: { hostId: string }) {
                 <NavItem key={i.label} to={i.to ? `${base}/${i.to}` : base} end={i.end} icon={i.icon}>
                   <span className="flex-1">{i.label}</span>
                   {i.to === "updates" && updateCount > 0 && (
-                    <span className="rounded-full bg-nav-rail px-1.5 text-[11px] leading-[18px] font-semibold text-nav-bg">
+                    <span className="rounded-full bg-nav-rail px-1.5 text-xs leading-[18px] font-semibold text-nav-bg">
                       <span className="sr-only">: </span>
                       {updateCount}
                     </span>
@@ -282,7 +282,7 @@ export function Sidebar({ hostId }: { hostId: string | null }) {
     <div className="flex h-full flex-col bg-nav-bg text-nav-fg">
       <Link to="/" className="flex h-14 shrink-0 items-center gap-2.5 px-4">
         <BrandMark size={28} />
-        <span className="truncate text-[15px] font-semibold tracking-tight text-white">{appName}</span>
+        <span className="truncate text-base font-semibold tracking-tight text-white">{appName}</span>
       </Link>
 
       <div className="flex-1 overflow-y-auto px-3 pb-4">
@@ -318,8 +318,8 @@ export function Sidebar({ hostId }: { hostId: string | null }) {
         >
           <Avatar name={user.username} size={28} />
           <span className="min-w-0">
-            <span className="block truncate text-[13px] leading-4 font-medium text-white">{user.username}</span>
-            <span className="block text-[11px] leading-4 text-nav-muted">{user.isAdmin ? "Administrator" : "User"}</span>
+            <span className="block truncate text-sm leading-4 font-medium text-white">{user.username}</span>
+            <span className="block text-xs leading-4 text-nav-muted">{user.isAdmin ? "Administrator" : "User"}</span>
           </span>
         </Link>
         <button

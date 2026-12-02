@@ -44,7 +44,7 @@ export function AboutPage() {
         />
         <div className="relative flex flex-col items-center gap-2.5">
           <Logo size={84} className="shadow-[0_10px_30px_rgba(0,0,0,0.35)]" />
-          <p className="mt-1 text-[28px] leading-tight font-bold tracking-tight">{APP_NAME}</p>
+          <p className="mt-1 text-[30px] leading-tight font-bold tracking-tight">{APP_NAME}</p>
           <p className="text-xs text-white/75">{COPYRIGHT}</p>
           <p className="mt-1 rounded-full bg-[#1ed9ff]/15 px-3 py-1 text-xs font-medium text-[#9fe9ff] tabular-nums ring-1 ring-[#1ed9ff]/25">
             Version {data?.version ?? "…"}

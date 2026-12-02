@@ -13,7 +13,7 @@ export function OutdatedFilter({ count }: { count: number }) {
   return (
     <label
       htmlFor={id}
-      className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border px-2.5 text-[13px] font-medium shadow-xs ${
+      className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border px-2.5 text-sm font-medium shadow-xs ${
         on ? "border-accent bg-accent/10 text-accent" : "border-line-strong bg-surface text-fg hover:bg-surface-2"
       }`}
     >

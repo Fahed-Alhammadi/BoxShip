@@ -15,7 +15,7 @@ const KIND_TILE: Record<RegistryKind, { text: string; className: string }> = {
 /** The kind's tile (text only: no logos are loaded from third parties). */
 export function KindTile({ kind, size = "md" }: { kind: RegistryKind | string; size?: "sm" | "md" }) {
   const tile = KIND_TILE[kind as RegistryKind] ?? KIND_TILE.v2;
-  const box = size === "sm" ? "size-7 text-[10px]" : "size-9 text-xs";
+  const box = size === "sm" ? "size-7 text-[11px]" : "size-9 text-xs";
   return (
     <span
       aria-hidden="true"

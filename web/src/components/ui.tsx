@@ -43,7 +43,7 @@ const variants: Record<Variant, string> = {
 
 /** Shared look of buttons and button-styled links. */
 export function buttonClass(variant: Variant = "default", className = ""): string {
-  return `inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 text-[13px] font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${className}`;
+  return `inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${className}`;
 }
 
 export function Button({
@@ -221,7 +221,7 @@ export function Segmented<T extends string>({
           type="button"
           aria-pressed={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`h-7 cursor-pointer rounded-[5px] px-2.5 text-[13px] font-medium transition-colors ${
+          className={`h-7 cursor-pointer rounded-[5px] px-2.5 text-sm font-medium transition-colors ${
             value === o.id ? "bg-surface text-fg shadow-xs" : "text-muted hover:text-fg"
           }`}
         >
@@ -235,7 +235,7 @@ export function Segmented<T extends string>({
 /** "‹ Containers": the way back from a detail page to its list. */
 export function BackLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="inline-flex items-center gap-0.5 text-[13px] text-muted hover:text-accent">
+    <Link to={to} className="inline-flex items-center gap-0.5 text-sm text-muted hover:text-accent">
       <ChevronLeft aria-hidden="true" className="size-4" />
       {children}
     </Link>
