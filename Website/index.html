@@ -46,7 +46,7 @@
     <section class="hero">
       <div class="wrap">
         <div>
-          <p class="eyebrow">BoxShip 1.6 · free and open source</p>
+          <p class="eyebrow">BoxShip 1.7 · free and open source</p>
           <h1>Run Docker on all your hosts from one browser tab.</h1>
           <p class="lede">BoxShip is a small, self-hosted web app for your servers. See every container, run Compose stacks, watch CPU and memory, and update images with one click and an automatic rollback, on every host, without SSH.</p>
           <div class="actions">
@@ -108,6 +108,19 @@ BOXSHIP_ADMIN_USERNAME=admin
     </section>
 
     <section class="block" id="new">
+      <div class="wrap">
+        <h2>New in 1.7: see how far an update is</h2>
+        <p class="intro">An update no longer leaves you guessing. The update window shows what is done and what is left.</p>
+        <ul class="features">
+          <li><h3>A progress bar</h3><p>One percentage for the whole update, moving as the new image downloads and the container is replaced.</p></li>
+          <li><h3>The current step</h3><p>"Step 1 of 3 · Downloading the new image", then replacing the container, then checking that it runs, with the amount downloaded so far.</p></li>
+          <li><h3>Stacks and update all</h3><p>A stack counts all its images together, and "update all" says which item is running, such as "Item 2 of 5".</p></li>
+        </ul>
+        <p><a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.7.0">Read the 1.7.0 release notes</a></p>
+      </div>
+    </section>
+
+    <section class="block" id="new-1-6" style="padding-top:0">
       <div class="wrap">
         <h2>New in 1.6: from the list to the service</h2>
         <p class="intro">Open a running service straight from its port, remove a container in one step, and find things faster in tidier lists and settings.</p>
