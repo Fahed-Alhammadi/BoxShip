@@ -880,9 +880,18 @@ func target(t *testing.T, hu updates.HostUpdates, ref, imageID string) updates.T
 // checkNow runs Check now on a host and waits until it has finished.
 func (e *upEnv) checkNow(b *browser, hostID string) updates.HostUpdates {
 	e.t.Helper()
-	e.clock.Advance(2 * time.Minute)
 	before := hostUpdates(e.t, b, hostID).Summary.LastRun
-	if code := b.json("POST", "/api/hosts/"+hostID+"/updates/check", nil, nil); code != http.StatusAccepted {
+	// A job that just ended re-checks its host in the background. When that
+	// lands between the clock step and the request, the once-a-minute limit
+	// answers 429: step the clock again and retry.
+	code := 0
+	for range 5 {
+		e.clock.Advance(2 * time.Minute)
+		if code = b.json("POST", "/api/hosts/"+hostID+"/updates/check", nil, nil); code != http.StatusTooManyRequests {
+			break
+		}
+	}
+	if code != http.StatusAccepted {
 		e.t.Fatalf("check %s: %d", hostID, code)
 	}
 	var hu updates.HostUpdates
