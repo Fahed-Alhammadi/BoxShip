@@ -26,7 +26,7 @@ function api(sys: SystemUpdate, job: UpdateJob = b4Job({ kind: "agent", target: 
     if (url === "/api/settings/server") return jsonResponse(200, { values: { selfUpdateHealthSeconds: 120 } });
     if (url === `/api/updates/jobs/${B4_JOB}`) return jsonResponse(200, job);
     if (url === "/api/health") return jsonResponse(200, { status: "ok", version: sys.current.version });
-    if (url === "/api/system/update/check") return jsonResponse(202);
+    if (url === "/api/system/update/check") return jsonResponse(200, { status: "checked" });
     if (method === "POST") return jsonResponse(202, { jobId: B4_JOB });
     return jsonResponse(404, { error: "not found" });
   });
@@ -71,6 +71,39 @@ describe("BoxShipUpdatesPage", () => {
     await user.click(screen.getByRole("button", { name: "Check now" }));
     expect(await screen.findByText("Checked just now.")).toBeInTheDocument();
     expect(b4Calls(fetch, "POST", "/api/system/update/check")).toHaveLength(1);
+  });
+
+  it("shows a version found by the check after one click", async () => {
+    let found = false;
+    mockFetch((url, init) => {
+      const method = init.method ?? "GET";
+      if (url === "/api/system/update" && method === "GET") return jsonResponse(200, b4System(found ? { available } : {}));
+      if (url === "/api/settings/server") return jsonResponse(200, { values: {} });
+      if (url === "/api/system/update/check") {
+        found = true;
+        return jsonResponse(200, { status: "checked" });
+      }
+      return jsonResponse(404, { error: "not found" });
+    });
+    renderPage();
+    expect(await screen.findByText("Up to date")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Check now" }));
+    expect(await screen.findByText("BoxShip 1.1.0 is available.")).toBeInTheDocument();
+    expect(screen.queryByText("Checked just now.")).not.toBeInTheDocument();
+  });
+
+  it("says why when the check got no answer", async () => {
+    mockFetch((url, init) => {
+      const method = init.method ?? "GET";
+      if (url === "/api/system/update" && method === "GET") return jsonResponse(200, b4System());
+      if (url === "/api/settings/server") return jsonResponse(200, { values: {} });
+      if (url === "/api/system/update/check") return jsonResponse(200, { status: "failed", error: "registry unreachable" });
+      return jsonResponse(404, { error: "not found" });
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Check now" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not check for a new version: registry unreachable");
+    expect(screen.queryByText("Checked just now.")).not.toBeInTheDocument();
   });
 
   it("offers a downloaded version with its changelog and updates the server", async () => {

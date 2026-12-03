@@ -568,7 +568,8 @@ snapshot() { # NAME → the settings that must survive an update
 }
 snapshot "$SERVER" >"$WORK/server-before.json"
 call POST /system/update/check
-want 202 "check for a new BoxShip version"
+# 200 once the registry answered, 202 when the answer takes long.
+[ "$CODE" = 200 ] || want 202 "check for a new BoxShip version"
 for _ in $(seq 1 120); do
   call GET /system/update
   jq -e --arg d "$DP999" '.available.digest == $d and .available.downloaded == true and .available.version == "9.9.9"' <<<"$BODY" >/dev/null && break
@@ -615,7 +616,8 @@ compose_up
 step "a broken 9.9.10 rolls back to the same 9.9.9 container"
 reg_latest "$PREFIX/boxship" 9.9.10
 call POST /system/update/check
-want 202 "check for 9.9.10"
+# 200 once the registry answered, 202 when the answer takes long.
+[ "$CODE" = 200 ] || want 202 "check for 9.9.10"
 for _ in $(seq 1 120); do
   call GET /system/update
   jq -e --arg d "$DP9910" '.available.digest == $d and .available.downloaded == true' <<<"$BODY" >/dev/null && break

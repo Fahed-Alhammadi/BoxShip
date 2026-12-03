@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/distribution/reference"
@@ -77,9 +78,9 @@ func (o *Orchestrator) onCheckResult(hostID string, checks []updates.Check) {
 			}
 			switch {
 			case c.Status == updates.StatusCurrent:
-				o.consider(ctx, si, si.digest)
+				o.consider(ctx, si, si.digest, nil)
 			case c.Status.HasUpdate() && validate.Digest(c.RemoteDigest):
-				o.consider(ctx, si, c.RemoteDigest)
+				o.consider(ctx, si, c.RemoteDigest, nil)
 			}
 		}
 	}()
@@ -88,24 +89,76 @@ func (o *Orchestrator) onCheckResult(hostID string, checks []updates.Check) {
 // Check checks BoxShip's own image now (and downloads a newer one
 // when that setting is on). A Check that runs already is waited for.
 func (o *Orchestrator) Check(ctx context.Context) error {
-	o.mu.Lock()
-	if wait := o.checking; wait != nil {
-		o.mu.Unlock()
+	run, owner := o.beginCheck()
+	if !owner {
 		select {
-		case <-wait:
+		case <-run.done:
 			return nil
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
-	done := make(chan struct{})
-	o.checking = done
-	o.mu.Unlock()
+	return o.runCheck(ctx, run)
+}
+
+// checkRun is one running Check. answered closes when the registry's
+// answer is recorded (before any download) or the check failed; done
+// closes when the whole check, download included, ended.
+type checkRun struct {
+	answered, done chan struct{}
+	once           sync.Once
+	err            error // why there is no answer; set before answered closes
+}
+
+// answer records the outcome of the question "is there a newer image?".
+func (r *checkRun) answer(err error) {
+	r.once.Do(func() {
+		r.err = err
+		close(r.answered)
+	})
+}
+
+// Answered closes once the registry's answer is in Status, or the check failed.
+func (r *checkRun) Answered() <-chan struct{} { return r.answered }
+
+// Err is why the check gave no answer; valid after Answered closed.
+func (r *checkRun) Err() error { return r.err }
+
+// beginCheck registers a new check, or returns the one already running.
+func (o *Orchestrator) beginCheck() (run *checkRun, owner bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.checking != nil {
+		return o.checking, false
+	}
+	o.checking = &checkRun{answered: make(chan struct{}), done: make(chan struct{})}
+	return o.checking, true
+}
+
+// StartCheck starts a check in the background (or joins the running one)
+// and returns at once. The caller waits on Answered for the registry's
+// answer; a download of the new image goes on after it. ctx bounds the
+// whole check, so it must outlive the request that asked.
+func (o *Orchestrator) StartCheck(ctx context.Context, finished func(error)) *checkRun {
+	run, owner := o.beginCheck()
+	if owner {
+		go func() {
+			err := o.runCheck(ctx, run)
+			if finished != nil {
+				finished(err)
+			}
+		}()
+	}
+	return run
+}
+
+func (o *Orchestrator) runCheck(ctx context.Context, run *checkRun) (err error) {
 	defer func() {
+		run.answer(err)
 		o.mu.Lock()
 		o.checking = nil
 		o.mu.Unlock()
-		close(done)
+		close(run.done)
 	}()
 
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
@@ -121,7 +174,7 @@ func (o *Orchestrator) Check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	o.consider(ctx, si, remote)
+	o.consider(ctx, si, remote, func() { run.answer(nil) })
 	return nil
 }
 
@@ -169,7 +222,10 @@ func (o *Orchestrator) remoteDigest(ctx context.Context, si selfInfo) (string, e
 // consider records the registry's digest remote for the server's tag:
 // the same digest as the running image means up to date; another one is
 // an offer, downloaded in the background when the setting is on.
-func (o *Orchestrator) consider(ctx context.Context, si selfInfo, remote string) {
+func (o *Orchestrator) consider(ctx context.Context, si selfInfo, remote string, recorded func()) {
+	if recorded == nil {
+		recorded = func() {}
+	}
 	o.dlMu.Lock()
 	defer o.dlMu.Unlock()
 	o.mu.Lock()
@@ -177,6 +233,7 @@ func (o *Orchestrator) consider(ctx context.Context, si selfInfo, remote string)
 	if remote == si.digest {
 		o.offer = nil
 		o.mu.Unlock()
+		recorded()
 		o.dropDownload(ctx, si, prev, "")
 		return
 	}
@@ -187,6 +244,7 @@ func (o *Orchestrator) consider(ctx context.Context, si selfInfo, remote string)
 	tried := o.tried[remote]
 	downloaded := o.offer.downloaded
 	o.mu.Unlock()
+	recorded()
 	if downloaded || tried || !o.cfg.Settings().SelfUpdateDownload {
 		return
 	}

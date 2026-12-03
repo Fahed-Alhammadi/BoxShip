@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **"Check now" on the BoxShip updates page shows the result after one click.** The page used to
+  reload before the registry had answered, so a new version appeared only on the second click.
+  A check that gets no answer now says why instead of "Up to date".
+
 ## 1.6.0 — 2026-12-03
 
 ### Added
