@@ -79,6 +79,33 @@ describe("HostSettingsPage", () => {
     expect(screen.getByText(/amy/)).toBeInTheDocument();
   });
 
+  it("saves the address published ports are opened at", async () => {
+    const fetch = renderAt("aaaaaaaaaaaa", (url, init) =>
+      init.method === "PUT" && url.endsWith("/address") ? jsonResponse(200, { ...nas, address: "nas.example.com" }) : undefined,
+    );
+    const input = await screen.findByRole("textbox", { name: "IP address or domain name" });
+    expect(screen.getByText(/ports on this host are not links/)).toBeInTheDocument();
+    await userEvent.type(input, "NAS.example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const call = fetch.mock.calls.find(([, i]) => i?.method === "PUT");
+    expect(String(call?.[0])).toBe("/api/hosts/aaaaaaaaaaaa/address");
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ address: "NAS.example.com" });
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(input).toHaveValue("nas.example.com");
+  });
+
+  it("shows the server's reason when the address is refused", async () => {
+    renderAt("local", (url, init) =>
+      init.method === "PUT" && url.endsWith("/address")
+        ? jsonResponse(400, { error: "use an IP address or a domain name, without http://, a port or a path", field: "address" })
+        : undefined,
+    );
+    await userEvent.type(await screen.findByRole("textbox", { name: "IP address or domain name" }), "http://x");
+    expect(screen.getByText(/the address you opened BoxShip with is used/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/without http:\/\//);
+  });
+
   it("renames the host", async () => {
     const fetch = renderAt("aaaaaaaaaaaa", (_url, init) =>
       init.method === "PATCH" ? jsonResponse(200, { ...nas, name: "storage" }) : undefined,

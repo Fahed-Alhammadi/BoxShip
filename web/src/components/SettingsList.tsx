@@ -153,3 +153,80 @@ export function FormSection({
   );
 }
 
+
+/** Anchor id of a settings group, for the "On this page" list. */
+export function groupAnchor(title: string): string {
+  return `group-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
+
+/**
+ * A titled group of settings: the title and a one-line description above one
+ * panel of rows (`SettingRow`). It is a fieldset named by its title.
+ */
+export function SettingsGroup({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <fieldset aria-labelledby={id} id={groupAnchor(title)} className="min-w-0 scroll-mt-20">
+      <div className="mb-2 px-1">
+        <h2 id={id} className="font-wide text-base font-semibold">
+          {title}
+        </h2>
+        {description && <p className="text-sm text-muted">{description}</p>}
+      </div>
+      <div className="divide-y divide-line rounded-md border border-line bg-surface">{children}</div>
+    </fieldset>
+  );
+}
+
+/**
+ * One setting: its name and a line of help on the left, the control on the
+ * right (under the text on a phone). `htmlFor` ties the name to the control;
+ * `hintId` is the id the control names in `aria-describedby`. `wide` puts the
+ * control on its own line (for an address field); `nested` indents a setting
+ * that belongs to the switch above it.
+ */
+export function SettingRow({
+  label,
+  htmlFor,
+  hint,
+  hintId,
+  error,
+  wide = false,
+  nested = false,
+  control,
+  children,
+}: {
+  label: ReactNode;
+  htmlFor?: string;
+  hint?: ReactNode;
+  hintId?: string;
+  error?: string;
+  wide?: boolean;
+  nested?: boolean;
+  control: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={`px-4 py-3 ${nested ? "bg-surface-2 sm:pl-8" : ""}`}>
+      <div className={wide ? "space-y-2" : "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6"}>
+        <div className="min-w-0">
+          {htmlFor ? (
+            <label htmlFor={htmlFor} className="block cursor-pointer text-sm font-medium">
+              {label}
+            </label>
+          ) : (
+            <p className="text-sm font-medium">{label}</p>
+          )}
+          {hint && (
+            <p id={hintId} className="max-w-prose text-xs text-muted">
+              {hint}
+            </p>
+          )}
+          {error && <p className="text-xs font-medium text-bad">{error}</p>}
+        </div>
+        <div className="shrink-0">{control}</div>
+      </div>
+      {children}
+    </div>
+  );
+}

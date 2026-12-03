@@ -54,6 +54,10 @@ is lost, re-pair the host. The agent runs hardened like the server (read-only ro
 capability dropped, `PUID`/`PGID`), and reports its version, hostname and key fingerprint on the
 host's **Host settings** page, so an unexpected enrolment is easy to see.
 
+- **Address** (Host settings) is the IP or domain name the host is reached at. With it, a
+  published TCP port of a running container is a link that opens `http://address:port` in a new
+  tab (https for 443, 8443 and 9443). The host BoxShip runs on uses the address you opened
+  BoxShip with when the field is empty.
 - **Re-pair** (Host settings) issues a new join token and revokes the agent's current key: the
   old agent is disconnected at once. Put the new token in that host's `.env` and restart the agent;
   it then creates a new key. Use it when the agent's data folder was lost, or when an agent you do
@@ -150,7 +154,8 @@ really running.
 ## App templates
 
 The **Templates** tab of each host lists ready-made apps. BoxShip ships a small
-built-in list (web servers, monitoring, a password manager, Git, databases, WordPress, Nextcloud)
+built-in list (web servers, monitoring, a password manager, Git, databases, WordPress, Nextcloud, and the
+author's own SubGen, Cloudy and PassAuth)
 with safe defaults: databases listen on `127.0.0.1` only, sign-ups are off where the app has a
 switch, and apps whose first visitor becomes the administrator say so.
 
@@ -198,7 +203,7 @@ With rows ticked, a bar above the list shows the actions that fit them:
 
 | List | Actions |
 | --- | --- |
-| Containers | Start, Stop, Restart, Remove (with "Also remove anonymous volumes" and "Force") |
+| Containers | Start, Stop, Restart, Remove (with "Also remove anonymous volumes"; running ones are stopped first) |
 | Images | Remove (with "Force") |
 | Networks | Remove |
 | Volumes | Remove (with "Force") |

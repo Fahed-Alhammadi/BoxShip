@@ -40,20 +40,20 @@ describe("ImagesPage", () => {
     expect(within(rowOf("busybox:latest")).getByText("Unused")).toBeInTheDocument();
     expect(within(rowOf("<none>")).getByText("Dangling")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "In use" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter images" }), "inUse");
     expect(screen.getByText("nginx:1.27")).toBeInTheDocument();
     expect(screen.queryByText("busybox:latest")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Unused" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter images" }), "unused");
     expect(screen.queryByText("nginx:1.27")).not.toBeInTheDocument();
     expect(screen.getByText("busybox:latest")).toBeInTheDocument();
     expect(screen.getByText("<none>")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Dangling" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter images" }), "dangling");
     expect(screen.queryByText("busybox:latest")).not.toBeInTheDocument();
     expect(screen.getByText("<none>")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "All" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter images" }), "all");
     await user.type(screen.getByRole("searchbox", { name: "Search images" }), "busy");
     expect(screen.queryByText("nginx:1.27")).not.toBeInTheDocument();
     expect(screen.getByText("busybox:latest")).toBeInTheDocument();

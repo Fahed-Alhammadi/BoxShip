@@ -7,7 +7,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { Plus, Trash2 } from "lucide-react";
-import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, SearchField, Segmented } from "../../components/ui";
+import { Badge, Button, ErrorBanner, inputClass, IconButton, FilterSelect, PageHeader, SearchField } from "../../components/ui";
 import { formatBytes, formatDate } from "../../format";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
@@ -213,9 +213,9 @@ export function VolumesPage() {
       />
       <div className="flex flex-wrap items-center gap-3">
         <SearchField label="Search volumes" placeholder="Search name, driver, container…" value={search} onChange={setSearch} />
-        <Segmented
+        <FilterSelect
           label="Filter by use"
-          options={USE_FILTERS.map((f) => ({ id: f, label: f === "all" ? "All" : f === "used" ? "In use" : "Unused" }))}
+          options={USE_FILTERS.map((f) => ({ id: f, label: f === "all" ? "All volumes" : f === "used" ? "In use" : "Unused" }))}
           value={useFilter}
           onChange={setUse}
         />

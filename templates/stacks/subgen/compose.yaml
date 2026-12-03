@@ -1,0 +1,26 @@
+# SubGen (BoxShip built-in stack template).
+# Values come from the stack's .env: ADMIN_USERNAME, ADMIN_PASSWORD, PUID, PGID, MEDIA_DIR, HTTP_PORT.
+services:
+  subgen:
+    image: ghcr.io/fahed-alhammadi/subgen:latest
+    restart: unless-stopped
+    # gpus: all                     # remove the "#" if the host has an NVIDIA GPU
+    ports:
+      - "${HTTP_PORT:-8085}:8080"
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      SUBGEN_ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      SUBGEN_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+    volumes:
+      - config:/config              # database, settings and Studio uploads
+      - models:/models              # Whisper and translation models
+      # Your media folder. Add more lines for more folders; each becomes a library in SubGen.
+      - ${MEDIA_DIR:?set MEDIA_DIR in .env}:/media/library
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]  # used only at startup to switch to PUID/PGID
+
+volumes:
+  config:
+  models:

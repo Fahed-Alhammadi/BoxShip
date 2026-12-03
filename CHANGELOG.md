@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Three more app templates**: SubGen (subtitle generation), Cloudy (files and photos) and
+  PassAuth (password manager), each saved as a stack with its admin sign-in, user and group ID
+  and host port as fields.
+
+- **Open a service from its port**: Host settings has a new "Address" field (an IP or a domain
+  name). A published TCP port of a running container is then a link, in the Containers list and
+  on the container's page, that opens `http://address:port` in a new tab (https for ports 443,
+  8443 and 9443). The host BoxShip runs on uses the address you opened BoxShip with when the
+  field is empty. Ports bound to 127.0.0.1 and UDP ports are not links.
+
+### Changed
+
+- **App templates show a symbol** for what the app is (database, cloud, password manager, …)
+  instead of two letters. Logos are still never loaded from other sites.
+
+- **Removing a running container works in one step**: Remove now stops the container the normal
+  way and then deletes it, instead of ending in "stop the container before removing". The
+  "Force" box is gone from the dialogs (list, selection bar and container page).
+- **Filters are a drop-down list** on the Images and Volumes pages ("All images", "In use",
+  "Unused", "Dangling"), with the number of items next to each choice, instead of a row of
+  buttons.
+- **Containers and Images lists are tighter**: one line per container (state and uptime side by
+  side, the image name cut with "…" instead of wrapping, two ports shown and the rest behind
+  "+N"); project headings show how many are running. Images show the short ID under the name,
+  the day they were created and a small bar comparing sizes.
+- **Settings → Server** is laid out as rows: each setting's name and help on the left, its value
+  or switch on the right, with a list of the sections at the side on wide screens.
+
 ## 1.5.0 — 2026-12-02
 
 ### Added

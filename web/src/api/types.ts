@@ -99,6 +99,8 @@ export interface Host {
   /** Ids of other hosts that are the same Docker engine. */
   sameEngineAs?: string[];
   agent?: AgentInfo;
+  /** IP or domain name the host's published ports are reached at (Host settings); absent when not set. */
+  address?: string;
 }
 
 export interface Port {

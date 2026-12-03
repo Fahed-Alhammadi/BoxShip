@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -76,7 +77,18 @@ func (s *server) handleRemoveContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	if err := api.RemoveContainer(r.Context(), id, truthy(q.Get("force")), truthy(q.Get("volumes"))); err != nil {
+	force := truthy(q.Get("force"))
+	// stop=1: shut a running container down the normal way first, then remove
+	// it. If the stop fails (other than "no such container"), the removal
+	// still goes ahead with force, so Remove never ends in "stop it first".
+	if truthy(q.Get("stop")) {
+		if err := api.ContainerAction(r.Context(), id, docker.Stop); errors.Is(err, docker.ErrNotFound) {
+			writeDockerError(w, err, "container")
+			return
+		}
+		force = true
+	}
+	if err := api.RemoveContainer(r.Context(), id, force, truthy(q.Get("volumes"))); err != nil {
 		writeDockerError(w, err, "container")
 		return
 	}

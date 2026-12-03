@@ -90,7 +90,7 @@ describe("ContainersPage", () => {
 
     await vi.waitFor(() =>
       expect(fetchFn).toHaveBeenCalledWith(
-        "/api/hosts/local/containers/b2?volumes=1",
+        "/api/hosts/local/containers/b2?stop=1&volumes=1",
         expect.objectContaining({ method: "DELETE" }),
       ),
     );

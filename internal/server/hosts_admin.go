@@ -92,6 +92,10 @@ func adminHostParam(w http.ResponseWriter, r *http.Request) (string, bool) {
 // hostView returns the host as GET /hosts shows it to an admin, falling
 // back to the bare row when the registry does not know it.
 func (s *server) hostView(ctx context.Context, row store.HostRow) hosts.Host {
+	return s.withAddresses(ctx, []hosts.Host{s.hostViewBare(ctx, row)})[0]
+}
+
+func (s *server) hostViewBare(ctx context.Context, row store.HostRow) hosts.Host {
 	if s.Hosts != nil {
 		if h, _, err := s.Hosts.Get(ctx, row.ID); err == nil {
 			return h
@@ -102,6 +106,62 @@ func (s *server) hostView(ctx context.Context, row store.HostRow) hosts.Host {
 		h.Status = hosts.Online
 	}
 	return h
+}
+
+// withAddresses fills in each host's address (Host settings) on a copy of
+// list. A read error leaves the addresses empty: the list still works,
+// only the port links are missing.
+func (s *server) withAddresses(ctx context.Context, list []hosts.Host) []hosts.Host {
+	addrs, err := s.Store.HostAddresses(ctx)
+	if err != nil {
+		s.Logger.Error("read host addresses", "err", err)
+		return list
+	}
+	out := make([]hosts.Host, len(list))
+	for i, h := range list {
+		h.Address = addrs[h.ID]
+		out[i] = h
+	}
+	return out
+}
+
+type hostAddressBody struct {
+	Address string `json:"address"`
+}
+
+// handleHostAddress sets the address a host's published ports are reached
+// at (an IP or a domain name; "" clears it).
+func (s *server) handleHostAddress(w http.ResponseWriter, r *http.Request) {
+	id, ok := adminHostParam(w, r)
+	if !ok {
+		return
+	}
+	var body hostAddressBody
+	if !decodeJSON(w, r, maxSmallBody, &body) {
+		return
+	}
+	addr := strings.ToLower(strings.TrimSpace(body.Address))
+	if addr != "" && !validate.HostAddress(addr) {
+		writeFieldError(w, "address", "use an IP address or a domain name, without http://, a port or a path")
+		return
+	}
+	err := s.Store.SetHostAddress(r.Context(), id, addr)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "unknown host")
+		return
+	}
+	if err != nil {
+		s.Logger.Error("set host address", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	row, err := s.Store.HostByID(r.Context(), id)
+	if err != nil {
+		s.Logger.Error("read host", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.hostView(r.Context(), row))
 }
 
 // issueToken stores a new join token for hostID and returns it.

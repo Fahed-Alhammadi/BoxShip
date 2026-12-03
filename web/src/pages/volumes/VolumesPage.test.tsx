@@ -35,14 +35,14 @@ describe("VolumesPage", () => {
     expect(within(anonRow).getByText("Anonymous")).toBeInTheDocument();
     expect(screen.getAllByText("Unused", { selector: "span" })).toHaveLength(2);
 
-    await user.click(screen.getByRole("button", { name: "In use" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by use" }), "used");
     expect(screen.getByText("data")).toBeInTheDocument();
     expect(screen.queryByText("spare")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Unused" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by use" }), "unused");
     expect(screen.queryByText("data")).not.toBeInTheDocument();
     expect(screen.getByText("spare")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Unused" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("combobox", { name: "Filter by use" })).toHaveValue("unused");
   });
 
   it("prune dialog explains anonymous vs all and sends the choice", async () => {

@@ -55,6 +55,9 @@ if (!nas) {
 }
 if (!hostsNow.find((h) => h.name === "edge-vps")) await c.post("/hosts", { name: "edge-vps" });
 const edge = (await c.get("/hosts")).find((h) => h.name === "edge-vps");
+// Addresses the published ports open at (documentation names only).
+await c.put("/hosts/local/address", { address: "atlas.home.arpa" });
+await c.put(`/hosts/${nas.id}/address`, { address: "192.0.2.20" });
 for (let i = 0; i < 100; i++) {
   const h = (await c.get("/hosts")).find((x) => x.id === nas.id);
   if (h.status === "online") break;

@@ -184,6 +184,67 @@
         { "name": "DB_ROOT_PASSWORD", "label": "Database root password" },
         { "name": "NC_PORT", "label": "Host port", "default": "8090" }
       ]
+    },
+    {
+      "id": 104,
+      "type": 3,
+      "title": "SubGen",
+      "description": "Private, local subtitle generation for your media libraries. The site answers on host port 8085.",
+      "note": "Saved as a stack for you to review before deploying. Set the media folder below to a folder on the host; add more folders in the stack file. On first start SubGen downloads its default models (about 3 GB). With an NVIDIA GPU, remove the # before gpus: all in the stack file.",
+      "categories": ["Media", "AI"],
+      "platform": "linux",
+      "repository": {
+        "url": "https://github.com/Fahed-Alhammadi/BoxShip",
+        "stackfile": "templates/stacks/subgen/compose.yaml"
+      },
+      "env": [
+        { "name": "ADMIN_USERNAME", "label": "Admin username", "default": "admin" },
+        { "name": "ADMIN_PASSWORD", "label": "Admin password", "description": "At least 12 characters." },
+        { "name": "PUID", "label": "User ID", "description": "The user that owns the data on the host (find it with: id -u).", "default": "1000" },
+        { "name": "PGID", "label": "Group ID", "default": "1000" },
+        { "name": "HTTP_PORT", "label": "Host port", "default": "8085" },
+        { "name": "MEDIA_DIR", "label": "Media folder on the host", "description": "Full path of the folder with your films or series.", "default": "/srv/media" }
+      ]
+    },
+    {
+      "id": 105,
+      "type": 3,
+      "title": "Cloudy",
+      "description": "A cloud you host yourself: your files and photos on your own server, with apps for phone and computer. The site answers on host port 8086.",
+      "note": "Saved as a stack for you to review before deploying. The files and the database are kept in two volumes of this stack. For access from outside your network, put Cloudy behind a reverse proxy with a certificate.",
+      "categories": ["Storage", "Productivity"],
+      "platform": "linux",
+      "repository": {
+        "url": "https://github.com/Fahed-Alhammadi/BoxShip",
+        "stackfile": "templates/stacks/cloudy/compose.yaml"
+      },
+      "env": [
+        { "name": "ADMIN_USERNAME", "label": "Admin username", "default": "admin" },
+        { "name": "ADMIN_PASSWORD", "label": "Admin password", "description": "At least 12 characters." },
+        { "name": "PUID", "label": "User ID", "description": "The user that owns the data on the host (find it with: id -u).", "default": "1000" },
+        { "name": "PGID", "label": "Group ID", "default": "1000" },
+        { "name": "HTTP_PORT", "label": "Host port", "default": "8086" }
+      ]
+    },
+    {
+      "id": 106,
+      "type": 3,
+      "title": "PassAuth",
+      "description": "A password manager you host yourself: logins, verification codes and passkeys, encrypted on your devices and synced through your own server. The site answers on host port 8087.",
+      "note": "Saved as a stack for you to review before deploying. The apps need HTTPS: put PassAuth behind a reverse proxy with a certificate and never expose the plain HTTP port to the internet.",
+      "categories": ["Security"],
+      "platform": "linux",
+      "repository": {
+        "url": "https://github.com/Fahed-Alhammadi/BoxShip",
+        "stackfile": "templates/stacks/passauth/compose.yaml"
+      },
+      "env": [
+        { "name": "ADMIN_USERNAME", "label": "Admin username", "default": "admin" },
+        { "name": "ADMIN_PASSWORD", "label": "Admin password", "description": "At least 12 characters." },
+        { "name": "PUID", "label": "User ID", "description": "The user that owns the data on the host (find it with: id -u).", "default": "1000" },
+        { "name": "PGID", "label": "Group ID", "default": "1000" },
+        { "name": "HTTP_PORT", "label": "Host port", "default": "8087" }
+      ]
     }
   ]
 }
