@@ -1,7 +1,7 @@
 // New recovery codes, shown once: copy, download as .txt, then "I saved them".
 import { useState } from "react";
 import { APP_NAME } from "../../config";
-import { Button } from "../../components/ui";
+import { Button, panelClass } from "../../components/ui";
 
 export function RecoveryCodesPanel({ codes, username, onDone }: { codes: string[]; username: string; onDone: () => void }) {
   const [copied, setCopied] = useState(false);
@@ -28,7 +28,7 @@ export function RecoveryCodesPanel({ codes, username, onDone }: { codes: string[
   }
 
   return (
-    <div className="space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm" aria-labelledby="recovery-codes-title" role="region">
+    <div className={`space-y-4 p-5 ${panelClass}`} aria-labelledby="recovery-codes-title" role="region">
       <div className="space-y-1">
         <h2 id="recovery-codes-title" className="font-semibold">
           Save your recovery codes

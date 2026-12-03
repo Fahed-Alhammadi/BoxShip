@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { brandingKey, fetchBranding } from "../api/branding";
 import type { Branding } from "../api/types";
+import { setTabApp } from "../tabTitle";
 import { accentCss } from "./accent";
 import { BUILTIN_BRANDING, BrandingContext, BrandingQueryClientContext, normalizeBranding } from "./useBranding";
 
@@ -16,7 +17,7 @@ const STYLE_ID = "bs-branding-accent";
  * puts every default back.
  */
 export function applyBranding(b: Branding): void {
-  document.title = b.appName;
+  setTabApp(b.appName);
 
   // index.html has one icon link per size (favicon-32, favicon-16). A
   // custom favicon replaces every one; the built-in branding puts each

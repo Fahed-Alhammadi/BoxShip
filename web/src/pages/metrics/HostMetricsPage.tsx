@@ -81,7 +81,7 @@ function LiveTiles({ live, disks }: { live: HostLiveState; disks: Disk[] }) {
       ? [{ label: "Docker data", ...liveDisk }]
       : [];
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <Tile title="CPU" value={formatPercent(s?.cpu)} detail={s?.load1 != null ? `Load ${formatNumber(s.load1)} (1 min)` : ""}>
         <Sparkline values={liveValues(samples, (x) => x.cpu)} max={100} capacity={LIVE_WINDOW} label="Live CPU use" />
       </Tile>
@@ -145,7 +145,7 @@ function HistoryCharts({ data, range, nowSec }: { data: HostMetrics; range: Metr
   const memTotal = [...points].reverse().find((p) => p.memTotal)?.memTotal ?? undefined;
   const diskTotal = [...points].reverse().find((p) => p.diskTotal)?.diskTotal ?? undefined;
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       <LazyTimeSeriesChart {...common} title="CPU" unit="percent" top={100} detail="of all CPUs" series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]} />
       <LazyTimeSeriesChart
         {...common}

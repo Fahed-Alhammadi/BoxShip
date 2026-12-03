@@ -32,7 +32,7 @@ import { GpuSection, gpuSummary } from "../../components/GpuSection";
 import { KeyValueEditor, fromRecord, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { ListEditor } from "../../components/ListEditor";
 import { ChevronDown, ChevronRight, Plus, X } from "lucide-react";
-import { Button, ButtonLink, DetailHeader, ErrorBanner, IconButton, inputClass, stickyBar } from "../../components/ui";
+import { Button, ButtonLink, DetailHeader, ErrorBanner, IconButton, inputClass, stickyBar, Loading } from "../../components/ui";
 
 export type ContainerFormMode = "create" | "edit" | "duplicate";
 
@@ -1097,7 +1097,7 @@ export function ContainerFormPage({ mode }: { mode: ContainerFormMode }) {
   } else if (q.error) {
     body = <ErrorBanner>{q.error.message}</ErrorBanner>;
   } else if (!q.data) {
-    body = <p className="text-muted">Loading…</p>;
+    body = <Loading />;
   } else if (mode === "duplicate") {
     const d = duplicateSpec(q.data);
     body = <ContainerForm mode={mode} hostId={hostId} containerId={id} initial={d.spec} notices={d.notices} />;

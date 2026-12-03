@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { matchesTemplate, refreshTemplates, templateCategories, templatesKey, useTemplates } from "../../api/templates";
 import { AuthContext } from "../../auth/context";
 import { RefreshCw } from "lucide-react";
-import { Badge, Button, ErrorBanner, PageHeader, SearchField, Segmented } from "../../components/ui";
+import { Badge, Button, ErrorBanner, PageHeader, SearchField, Segmented, Loading } from "../../components/ui";
 import { TemplateIconTile, TypeBadge } from "./TemplateTile";
 
 type TypeFilter = "all" | "container" | "stack";
@@ -105,7 +105,7 @@ export function TemplatesPage() {
         </div>
       )}
 
-      {list.isPending && <p className="text-sm text-muted">Loading…</p>}
+      {list.isPending && <Loading />}
       <ul className="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {shown.map((t) => (
           <li key={t.id} className="min-w-0">

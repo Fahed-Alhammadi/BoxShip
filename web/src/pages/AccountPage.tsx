@@ -8,8 +8,8 @@ import { ApiError } from "../api/client";
 import { displayName, emailError, nameError, type User } from "../api/types";
 import { useAuth } from "../auth/context";
 import { Avatar } from "../components/Avatar";
-import { ActionRow, FormSection, NavRow, RowGroup, Tile } from "../components/SettingsList";
-import { BackLink, Button, ErrorBanner } from "../components/ui";
+import { ActionRow, FormSection, NavRow, RowGroup, Tile, settingsPage } from "../components/SettingsList";
+import { BackLink, Button, ErrorBanner, Notice } from "../components/ui";
 import { DeleteAccountDialog } from "./account/DeleteAccountDialog";
 import { Field } from "./account/Field";
 import { PasskeysSection } from "./account/PasskeysSection";
@@ -138,7 +138,7 @@ export function AccountPage() {
   ];
 
   return (
-    <section className="mx-auto max-w-xl space-y-5">
+    <section className={settingsPage.narrow}>
       <BackLink to="/settings">Settings</BackLink>
       <div className="flex flex-col items-center gap-2 pt-1 text-center">
         <Avatar name={displayName(user)} size={76} />
@@ -146,9 +146,9 @@ export function AccountPage() {
         <p className="text-sm text-muted">{user.isAdmin ? "Administrator" : "User"} account</p>
       </div>
       {notice && (
-        <p role="status" className="rounded-md border border-ok/30 bg-ok-bg px-3 py-2 text-sm text-ok">
+        <Notice>
           {notice}
-        </p>
+        </Notice>
       )}
       <ProfileForm user={user} onSaved={setUser} />
 

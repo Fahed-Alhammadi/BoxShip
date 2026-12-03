@@ -108,7 +108,7 @@ function renderPage(route = "/hosts/local/updates", admin = false) {
 const rows = () =>
   within(screen.getByRole("table"))
     .getAllByRole("row")
-    .filter((r) => r.querySelector("td"));
+    .filter((r) => r.hasAttribute("data-image-row"));
 
 describe("HostUpdatesPage", () => {
   it("lists every target, outdated first, with status, users and digests", async () => {
@@ -140,15 +140,17 @@ describe("HostUpdatesPage", () => {
     renderPage();
     await screen.findByText("nginx:1.27");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /^Not checkable/ }));
+    const filter = screen.getByRole("combobox", { name: "Filter images" });
+    expect(within(filter).getByRole("option", { name: "Update ready (3)" })).toBeInTheDocument();
+    await user.selectOptions(filter, "not-checkable");
     expect(screen.getByLabelText("search")).toHaveTextContent("?show=not-checkable");
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toHaveTextContent("pinned by digest");
-    await user.click(screen.getByRole("button", { name: /^Errors/ }));
+    await user.selectOptions(filter, "errors");
     expect(rows()[0]).toHaveTextContent("registry.example.com/app:2");
-    await user.click(screen.getByRole("button", { name: /^Updates/ }));
+    await user.selectOptions(filter, "updates");
     expect(rows()).toHaveLength(3);
-    await user.click(screen.getByRole("button", { name: /^All/ }));
+    await user.selectOptions(filter, "all");
     expect(screen.getByLabelText("search")).toBeEmptyDOMElement();
   });
 
@@ -157,7 +159,7 @@ describe("HostUpdatesPage", () => {
     renderPage("/hosts/local/updates?show=errors");
     expect(await screen.findByText("sign-in needed")).toBeInTheDocument();
     expect(rows()).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /^Errors/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("combobox", { name: "Filter images" })).toHaveValue("errors");
   });
 
   it("updates a container and a stack with the digest shown", async () => {
@@ -222,7 +224,10 @@ describe("HostUpdatesPage", () => {
   it("shows other users which updates are automatic, without the switch", async () => {
     api({ targets: [b4Target({ containers: [{ ...web.containers[0], auto: true }] }), blog] });
     renderPage();
-    expect(await screen.findByText("Automatic")).toBeInTheDocument();
+    await screen.findByText("nginx:1.27");
+    expect(screen.getByRole("columnheader", { name: "Automatic" })).toBeInTheDocument();
+    expect(within(rows()[0]).getByText("On")).toBeInTheDocument();
+    expect(within(rows()[1]).getByText("Off")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /automatically/ })).not.toBeInTheDocument();
   });
 

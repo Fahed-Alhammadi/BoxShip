@@ -22,8 +22,8 @@ import {
 import { Avatar } from "../../components/Avatar";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HostPicker } from "../../components/HostPicker";
-import { SettingsHeader } from "../../components/SettingsList";
-import { Badge, Button, ErrorBanner } from "../../components/ui";
+import { SettingsHeader, settingsPage } from "../../components/SettingsList";
+import { Badge, Button, ErrorBanner, Loading } from "../../components/ui";
 import {
   AdminOnlyNote,
   errorMessage,
@@ -461,7 +461,7 @@ export function UserDetailPage() {
   const user = users.data?.find((u) => String(u.id) === userId);
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4">
+    <section className={settingsPage.wide}>
       <SettingsHeader
         parent={PARENT}
         title={
@@ -486,7 +486,7 @@ export function UserDetailPage() {
       ) : (
         <>
           {users.error && <ErrorBanner>{users.error.message}</ErrorBanner>}
-          {users.isPending && !users.error && <p className="text-muted">Loading…</p>}
+          {users.isPending && !users.error && <Loading />}
           {users.data && !user && <p className="text-sm text-muted">This user does not exist (any more).</p>}
           {users.data && user && <UserDetail key={user.id} user={user} users={users.data} selfId={selfId} />}
         </>

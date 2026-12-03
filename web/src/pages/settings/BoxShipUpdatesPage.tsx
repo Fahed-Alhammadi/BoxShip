@@ -1,3 +1,4 @@
+import { HostStatusBadge } from "../../components/HostStatusBadge";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -18,21 +19,15 @@ import {
 } from "../../api/updates";
 import type {
   AgentUpdate,
+  HostStatus,
   SystemUpdate,
   UpdateJob,
   UpdateJobStarted,
 } from "../../api/types";
 import { useAuth } from "../../auth/context";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { SettingsHeader } from "../../components/SettingsList";
-import {
-  Badge,
-  Button,
-  Card,
-  ErrorBanner,
-  Facts,
-  table,
-} from "../../components/ui";
+import { FormSection, SettingsHeader, settingsPage } from "../../components/SettingsList";
+import { Badge, Button, ErrorBanner, Facts, table, Loading, Notice, WrappingRef } from "../../components/ui";
 import {
   RestartOverlay,
   SELF_UPDATE_JOB_KEY,
@@ -43,7 +38,7 @@ import {
   jobTitle,
 } from "../../components/updates/shared";
 import { UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
-import { formatDate } from "../../format";
+import { formatDate, sentenceCase } from "../../format";
 
 /** Used when the server settings cannot be read: the default health wait (120 s) + 120 s. */
 const DEFAULT_RESTART_TIMEOUT = 240;
@@ -84,20 +79,7 @@ function RestartResult({
     );
   if (job.status === "done")
     return (
-      <p
-        role="status"
-        className="flex items-start justify-between gap-3 rounded-md bg-ok-bg px-3 py-2 text-sm text-ok"
-      >
-        <span>Updated to BoxShip {version}.</span>
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label="Dismiss"
-          className="cursor-pointer font-bold"
-        >
-          ×
-        </button>
-      </p>
+<Notice onDismiss={onDismiss}>Updated to BoxShip {version}.</Notice>
     );
   return (
     <div
@@ -152,9 +134,9 @@ function AgentsTable({
   onOpen: (id: string) => void;
 }) {
   if (agents.length === 0)
-    return <p className="px-4 pb-4 text-sm text-muted">No agent hosts.</p>;
+    return <p className="p-4 text-sm text-muted">No agent hosts.</p>;
   return (
-    <div className="overflow-x-auto border-t border-line">
+    <div className="overflow-x-auto">
       <table className={`${table.table} min-w-[32rem]`}>
         <caption className="sr-only">
           Agent hosts and their BoxShip version
@@ -195,9 +177,7 @@ function AgentsTable({
                 </td>
                 <td className={table.td}>
                   <div className="flex flex-wrap items-center gap-1">
-                    <Badge tone={a.status === "online" ? "ok" : "idle"}>
-                      {a.status}
-                    </Badge>
+                    <HostStatusBadge status={a.status as HostStatus} />
                     {upToDate && <Badge tone="ok">Up to date</Badge>}
                     {job && (
                       <button
@@ -212,8 +192,9 @@ function AgentsTable({
                       </button>
                     )}
                   </div>
-                  {a.reason && (
-                    <p className="mt-1 text-xs text-muted">{a.reason}</p>
+                  {/* A reason that only repeats the badge ("offline") is left out. */}
+                  {a.reason && a.reason.toLowerCase() !== a.status && (
+                    <p className="mt-1 text-xs text-muted">{sentenceCase(a.reason)}</p>
                   )}
                 </td>
                 <td className={`${table.td} text-right`}>
@@ -324,9 +305,9 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
         </ErrorBanner>
       )}
 
-      <Card
-        as="h2"
+      <FormSection
         title="This server"
+        description="The version this installation runs."
         actions={
           sys.supported && (
             <Button onClick={() => check.mutate()} disabled={check.isPending}>
@@ -347,8 +328,8 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
               [
                 "Image",
                 sys.current.imageRef && (
-                  <span className="font-mono text-code">
-                    {sys.current.imageRef}
+                  <span className="font-mono text-code [overflow-wrap:anywhere]">
+                    <WrappingRef text={sys.current.imageRef} />
                   </span>
                 ),
               ],
@@ -437,12 +418,16 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
           )}
           {sys.lastJob && <JobLine job={sys.lastJob} onOpen={setJobId} />}
         </div>
-      </Card>
+      </FormSection>
 
-      <Card
-        as="h2"
+      <FormSection
         flush
         title="Agents"
+        description={
+          avail && updatable.length > 0
+            ? "Update the server first; the agents then follow its version."
+            : "The agents on your other hosts follow the server's version."
+        }
         actions={
           showAllAgents && (
             <Button
@@ -455,18 +440,13 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
           )
         }
       >
-        {avail && updatable.length > 0 && (
-          <p className="px-4 pb-3 text-xs text-muted">
-            Update the server first; the agents then follow its version.
-          </p>
-        )}
         <AgentsTable
           agents={sys.agents}
           canAct={canAct}
           onUpdate={(a) => setPending({ kind: "agent", agent: a })}
           onOpen={setJobId}
         />
-      </Card>
+      </FormSection>
 
       {pending?.kind === "server" && avail && (
         <ConfirmDialog
@@ -539,12 +519,11 @@ function CheckAllHosts() {
   });
   const err = m.error;
   return (
-    <Card as="h2" title="Image updates on all hosts">
-      <p className="text-sm text-muted">
-        Hosts are checked on the schedule in Settings → Server. Check every
-        online host now; results appear on each host's Updates tab.
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+    <FormSection
+      title="Image updates on all hosts"
+      description="Hosts are checked on the schedule in Settings → Server. Check every online host now; results appear on each host's Updates page."
+    >
+      <div className="flex flex-wrap items-center gap-3">
         <Button onClick={() => m.mutate()} disabled={m.isPending}>
           {m.isPending ? "Starting…" : "Check all hosts now"}
         </Button>
@@ -560,7 +539,7 @@ function CheckAllHosts() {
           <ErrorBanner>{err.message}</ErrorBanner>
         </div>
       )}
-    </Card>
+    </FormSection>
   );
 }
 
@@ -571,7 +550,7 @@ export function BoxShipUpdatesPage() {
   const q = useSystemUpdate(isAdmin);
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4">
+    <section className={settingsPage.wide}>
       <SettingsHeader
         title="BoxShip updates"
         description="New versions for this installation and its agents. Nothing is updated without a click."
@@ -583,7 +562,7 @@ export function BoxShipUpdatesPage() {
       ) : (
         <>
           {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
-          {q.isPending && <p className="text-sm text-muted">Loading…</p>}
+          {q.isPending && <Loading />}
           {q.data && <UpdatesBody sys={q.data} />}
           <CheckAllHosts />
         </>

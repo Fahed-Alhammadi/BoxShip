@@ -13,8 +13,8 @@ import {
 } from "../api/settings";
 import { useAuth } from "../auth/context";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { SettingRow, SettingsGroup, SettingsHeader, groupAnchor } from "../components/SettingsList";
-import { Button, ErrorBanner, Switch, inputClass, stickyBar } from "../components/ui";
+import { SettingRow, SettingsGroup, SettingsHeader, groupAnchor, settingsPage } from "../components/SettingsList";
+import { Button, ErrorBanner, Switch, inputClass, stickyBar, Loading } from "../components/ui";
 import { formatBytes } from "../format";
 
 type Form = Record<NumericSetting, string> & {
@@ -590,7 +590,7 @@ export function ServerSettingsPage() {
   const q = useServerSettings(isAdmin);
 
   return (
-    <section className="mx-auto max-w-5xl space-y-6">
+    <section className={settingsPage.wide}>
       <SettingsHeader
         title="Server"
         description="Applied right away, without a restart."
@@ -615,7 +615,7 @@ export function ServerSettingsPage() {
           </nav>
           <div className="min-w-0 space-y-4">
             {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
-            {q.isPending && !q.error && <p className="text-muted">Loading…</p>}
+            {q.isPending && !q.error && <Loading />}
             {q.data && <SettingsForm data={q.data} />}
           </div>
         </div>

@@ -21,8 +21,8 @@ import type {
   RegistryTestResult,
 } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { SettingsHeader } from "../../components/SettingsList";
-import { Badge, Button, ErrorBanner, inputClass } from "../../components/ui";
+import { SettingsHeader, settingsPage } from "../../components/SettingsList";
+import { Badge, Button, ErrorBanner, inputClass, Loading } from "../../components/ui";
 import {
   errorMessage,
   Field,
@@ -103,7 +103,7 @@ export function RegistryDetailPage() {
   } else if (registries.error) {
     body = <ErrorBanner>{registries.error.message}</ErrorBanner>;
   } else if (registries.isPending) {
-    body = <p className="text-muted">Loading…</p>;
+    body = <Loading />;
   } else if (!reg) {
     body = (
       <p className="text-sm text-muted">
@@ -115,7 +115,7 @@ export function RegistryDetailPage() {
   }
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4">
+    <section className={settingsPage.wide}>
       <SettingsHeader
         title={title}
         parent={PARENT}

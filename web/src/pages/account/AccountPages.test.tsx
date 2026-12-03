@@ -1,3 +1,4 @@
+import { formatDay } from "../../format";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -325,8 +326,8 @@ describe("Passkeys on the Account page", () => {
     const rows = within(await screen.findByRole("list", { name: "Your passkeys" })).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Work laptop");
-    expect(rows[0]).toHaveTextContent(`Added ${new Date(laptop.createdAt).toLocaleDateString()}`);
-    expect(rows[0]).toHaveTextContent(`Last used ${new Date(laptop.lastUsedAt).toLocaleDateString()}`);
+    expect(rows[0]).toHaveTextContent(`Added ${formatDay(laptop.createdAt)}`);
+    expect(rows[0]).toHaveTextContent(`Last used ${formatDay(laptop.lastUsedAt)}`);
     expect(rows[1]).toHaveTextContent("Never used");
     expect(within(rows[1]).getByRole("button", { name: "Rename Phone" })).toBeInTheDocument();
     expect(screen.getByText(/needs no password or code/)).toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { sentenceCase } from "../../format";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
@@ -5,7 +6,7 @@ import { stackApi, stacksKey, externalKey, useExternalStack, type ExternalResult
 import { normalizeContainer } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Play, Square, Trash2 } from "lucide-react";
-import { Badge, Button, ButtonLink, Card, DetailHeader, ErrorBanner, Facts, inputClass, table } from "../../components/ui";
+import { Badge, Button, ButtonLink, Card, DetailHeader, ErrorBanner, Facts, inputClass, table, TableMessage } from "../../components/ui";
 import { ProtectedBadge, StackStatusBadge } from "./shared";
 
 function failures(r: ExternalResult): string | null {
@@ -158,7 +159,7 @@ export function ExternalStackPage() {
       )}
 
       {d && (
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Card title="Containers" flush className="min-w-0">
             <div className="overflow-x-auto border-t border-line">
               <table className={`${table.table} min-w-[36rem]`}>
@@ -184,17 +185,15 @@ export function ExternalStackPage() {
                       </td>
                       <td className={table.td}>{c.labels["com.docker.compose.service"] ?? "—"}</td>
                       <td className={table.td}>
-                        <Badge tone={c.state === "running" ? "ok" : "idle"}>{c.state}</Badge>
+                        <Badge tone={c.state === "running" ? "ok" : "idle"}>{sentenceCase(c.state)}</Badge>
                       </td>
                       <td className={`${table.td} font-mono text-code break-all`}>{c.image}</td>
                     </tr>
                   ))}
                   {containers.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="px-3 py-8 text-center text-muted">
-                        No containers.
-                      </td>
-                    </tr>
+                    <TableMessage cols={4}>
+No containers.
+</TableMessage>
                   )}
                 </tbody>
               </table>

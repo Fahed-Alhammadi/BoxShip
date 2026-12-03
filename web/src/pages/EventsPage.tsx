@@ -9,8 +9,9 @@ import {
   type EngineEvent,
   type EventType,
 } from "../api/events";
-import { ChevronDown, Eraser, Pause, Play } from "lucide-react";
-import { Badge, Button, ErrorBanner, inputClass, PageHeader, type Tone } from "../components/ui";
+import { Box, ChevronDown, Eraser, HardDrive, Network, Package, Pause, Play, Server } from "lucide-react";
+import { formatExact, sentenceCase } from "../format";
+import { Badge, Button, ErrorBanner, inputClass, PageHeader, panelClass, type Tone } from "../components/ui";
 
 /** The page keeps at most this many events (newest first). */
 export const MAX_EVENTS = 1000;
@@ -23,7 +24,8 @@ interface Row extends EngineEvent {
 
 type Status = "connecting" | "live" | "reconnecting";
 
-const typeTone: Record<string, Tone> = { container: "ok", image: "idle", network: "warn", volume: "idle", daemon: "bad" };
+/** A symbol per kind of object: the kind is a label, not a state, so it carries no status colour. */
+const typeIcon: Record<string, typeof Box> = { container: Box, image: Package, network: Network, volume: HardDrive, daemon: Server };
 
 /** In-app link to the event's object, unless the event says it is gone. */
 function objectLink(hostId: string, e: EngineEvent): string | null {
@@ -49,14 +51,16 @@ function EventRow({ hostId, e }: { hostId: string; e: Row }) {
   const link = objectLink(hostId, e);
   const name = e.actorName || e.actorId.replace(/^sha256:/, "").slice(0, 12) || "—";
   const attrs = Object.entries(e.attributes ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  const TypeIcon = typeIcon[e.type] ?? Box;
   return (
     <li className="px-4 py-2 hover:bg-surface-2">
-      <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[5.5rem_6.5rem_minmax(0,2fr)_minmax(0,1fr)_auto]">
-        <time dateTime={e.time} className="font-mono text-code text-muted tabular-nums">
+      <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[7rem_7rem_minmax(0,2fr)_minmax(0,1fr)_6.75rem]">
+        <time dateTime={e.time} title={formatExact(e.time)} className="font-mono text-code whitespace-nowrap text-muted tabular-nums">
           {new Date(e.time).toLocaleTimeString()}
         </time>
-        <span>
-          <Badge tone={typeTone[e.type] ?? "idle"}>{e.type}</Badge>
+        <span className="inline-flex items-center gap-1.5 text-muted">
+          <TypeIcon aria-hidden="true" className="size-4 shrink-0" />
+          {sentenceCase(e.type)}
         </span>
         <span className="font-medium">{e.action}</span>
         {link ? (
@@ -218,14 +222,14 @@ export function EventsPage() {
         </span>
       </PageHeader>
 
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-xs">
+      <div className={`flex flex-wrap items-end gap-x-6 gap-y-3 px-4 py-3 ${panelClass}`}>
         <fieldset className="space-y-1.5">
           <legend className="text-xs font-medium text-muted">Types</legend>
           <div className="flex h-8 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             {EVENT_TYPES.map((t) => (
               <label key={t} className="flex items-center gap-1.5">
                 <input type="checkbox" className="accent-[var(--accent)]" checked={types.includes(t)} onChange={() => toggleType(t)} />
-                {t}
+                {sentenceCase(t)}
               </label>
             ))}
           </div>
@@ -266,10 +270,10 @@ export function EventsPage() {
 
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
 
-      <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-xs">
+      <div className={`overflow-hidden ${panelClass}`}>
         <div
           aria-hidden="true"
-          className="hidden border-b border-line bg-surface-2 px-4 py-2 text-xs font-medium text-muted sm:grid sm:grid-cols-[5.5rem_6.5rem_minmax(0,2fr)_minmax(0,1fr)_auto] sm:gap-x-3"
+          className="hidden border-b border-line bg-surface-2 px-4 py-2 text-xs font-semibold text-muted sm:grid sm:grid-cols-[7rem_7rem_minmax(0,2fr)_minmax(0,1fr)_6.75rem] sm:gap-x-3"
         >
           <span>Time</span>
           <span>Type</span>

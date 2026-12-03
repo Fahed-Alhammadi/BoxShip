@@ -7,8 +7,8 @@ import { displayName } from "../../api/types";
 import { usersKey, useUsers, type AdminUser } from "../../api/users";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HostPicker } from "../../components/HostPicker";
-import { SettingsHeader } from "../../components/SettingsList";
-import { Button, ErrorBanner } from "../../components/ui";
+import { SettingsHeader, settingsPage } from "../../components/SettingsList";
+import { Button, ErrorBanner, Loading, Notice } from "../../components/ui";
 import {
   AdminOnlyNote,
   errorMessage,
@@ -130,9 +130,9 @@ function TeamDetail({ team }: { team: Team }) {
     <>
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {notice && (
-        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+        <Notice>
           {notice}
-        </p>
+        </Notice>
       )}
 
       <Section title="Name">
@@ -210,7 +210,7 @@ export function TeamDetailPage() {
   const team = teams.data?.find((t) => String(t.id) === teamId);
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4">
+    <section className={settingsPage.wide}>
       <SettingsHeader
         title={team?.name ?? "Team"}
         parent={PARENT}
@@ -224,7 +224,7 @@ export function TeamDetailPage() {
       ) : (
         <>
           {teams.error && <ErrorBanner>{teams.error.message}</ErrorBanner>}
-          {teams.isPending && !teams.error && <p className="text-muted">Loading…</p>}
+          {teams.isPending && !teams.error && <Loading />}
           {teams.data && !team && <p className="text-sm text-muted">This team does not exist (any more).</p>}
           {team && <TeamDetail key={team.id} team={team} />}
         </>

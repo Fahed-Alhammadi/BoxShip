@@ -12,7 +12,7 @@ import { HistoryOffNote } from "../components/metrics/common";
 import { HostUpdatesBadge } from "../components/updates/HostUpdatesBadge";
 import { UpdatesHeaderCount } from "../components/updates/UpdatesHeaderCount";
 import { Network, Plus, Server } from "lucide-react";
-import { Button, ErrorBanner } from "../components/ui";
+import { Button, ErrorBanner, Loading } from "../components/ui";
 import { AddHostDialog } from "./hosts/AddHostDialog";
 
 function sameEngineNote(h: Host, all: Host[]): string {
@@ -149,7 +149,7 @@ export function HostsPage() {
       </div>
       {historyOff && <HistoryOffNote compact />}
       {error && <ErrorBanner>{error.message}</ErrorBanner>}
-      {isPending && !error && <p className="text-muted">Loading…</p>}
+      {isPending && !error && <Loading />}
       {data && data.length === 0 && (
         <p className="rounded-lg border border-dashed border-line-strong py-10 text-center text-sm text-muted">
           No hosts yet. An admin can give you access to one.

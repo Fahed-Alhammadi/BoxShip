@@ -1,9 +1,9 @@
 import { Link } from "react-router";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus, KeyRound } from "lucide-react";
 import { kindLabel, useRegistries } from "../../api/registries";
 import type { Registry, RegistryKind } from "../../api/types";
-import { SettingsHeader } from "../../components/SettingsList";
-import { Badge, ButtonLink, ErrorBanner, table, IconLink } from "../../components/ui";
+import { SettingsHeader, settingsPage } from "../../components/SettingsList";
+import { Badge, ButtonLink, ErrorBanner, table, IconLink, TableMessage } from "../../components/ui";
 import { useAdminId } from "../users/shared";
 
 const KIND_TILE: Record<RegistryKind, { text: string; className: string }> = {
@@ -72,7 +72,7 @@ export function RegistriesPage() {
   const cols = isAdmin ? 4 : 3;
 
   return (
-    <section className="mx-auto max-w-4xl space-y-4">
+    <section className={settingsPage.wide}>
       <SettingsHeader
         title="Registries"
         description={
@@ -109,18 +109,12 @@ export function RegistriesPage() {
               <RegistryRow key={r.id} r={r} isAdmin={isAdmin} />
             ))}
             {registries.isPending && !registries.error && (
-              <tr>
-                <td colSpan={cols} className="px-3 py-6 text-center text-muted">
-                  Loading…
-                </td>
-              </tr>
+              <TableMessage cols={cols} loading />
             )}
             {registries.isSuccess && list.length === 0 && (
-              <tr>
-                <td colSpan={cols} className="px-3 py-6 text-center text-muted">
-                  {isAdmin ? "No registries yet. Pulls are anonymous until you add one." : "No shared registries."}
-                </td>
-              </tr>
+              <TableMessage cols={cols} icon={<KeyRound />}>
+{isAdmin ? "No registries yet. Pulls are anonymous until you add one." : "No shared registries."}
+</TableMessage>
             )}
           </tbody>
         </table>

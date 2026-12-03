@@ -1,12 +1,12 @@
 import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
-import { DetailHeader } from "./ui";
+import { DetailHeader, panelClass } from "./ui";
 
 /** A group of rows without a header label, like the iOS Settings app. */
 export function RowGroup({ children }: { children: ReactNode }) {
   return (
-    <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface shadow-xs">{children}</ul>
+    <ul className={`divide-y divide-line overflow-hidden ${panelClass}`}>{children}</ul>
   );
 }
 
@@ -119,40 +119,77 @@ export function SettingsHeader({
 }
 
 /**
- * A titled part of a settings form: a card with the title and a one-line
- * description, then its fields. `columns` puts the intro on the left and the
- * fields on the right on wide screens. It is a fieldset named by its title.
+ * The column of a page under Settings or Administration. Two widths only, so
+ * the back link and the title stand in the same place from page to page:
+ * `narrow` for the Settings list, the account pages and About, `wide` for
+ * lists and forms.
+ */
+export const settingsPage = {
+  narrow: "mx-auto w-full max-w-xl space-y-5",
+  wide: "mx-auto w-full max-w-4xl space-y-5",
+} as const;
+
+/** Title, one line of description and optional buttons above a settings panel. */
+function GroupHeader({
+  id,
+  title,
+  description,
+  actions,
+  danger = false,
+}: {
+  id: string;
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  danger?: boolean;
+}) {
+  return (
+    <div className="mb-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
+      <div className="min-w-0">
+        <h2 id={id} className={`font-wide text-base font-semibold ${danger ? "text-bad" : ""}`}>
+          {title}
+        </h2>
+        {description && <p className="text-sm text-muted">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/**
+ * A titled part of a settings page: the title and a one-line description
+ * above one panel that holds its fields (or anything else). It is a fieldset
+ * named by its title. `flush` drops the padding, for a table that runs edge
+ * to edge; `actions` sit at the right of the title.
  */
 export function FormSection({
   title,
   description,
-  columns = false,
+  actions,
+  flush = false,
   tone = "default",
   children,
 }: {
   title: string;
   description?: ReactNode;
-  columns?: boolean;
+  actions?: ReactNode;
+  flush?: boolean;
   tone?: "default" | "danger";
   children: ReactNode;
 }) {
   const id = useId();
-  const border = tone === "danger" ? "border-bad/30" : "border-line";
+  const danger = tone === "danger";
   return (
-    <fieldset aria-labelledby={id} className={`min-w-0 rounded-lg border bg-surface shadow-xs ${border}`}>
-      <div className={columns ? "md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]" : ""}>
-        <div className={columns ? `px-4 pt-4 md:border-r md:pb-4 ${border}` : "px-4 pt-3.5"}>
-          <h2 id={id} className={`text-sm font-semibold ${tone === "danger" ? "text-bad" : ""}`}>
-            {title}
-          </h2>
-          {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
-        </div>
-        <div className="min-w-0 space-y-4 p-4">{children}</div>
+    <fieldset aria-labelledby={id} className="min-w-0">
+      <GroupHeader id={id} title={title} description={description} actions={actions} danger={danger} />
+      <div
+        className={`min-w-0 ${danger ? "rounded-md border border-bad/30 bg-surface shadow-xs" : panelClass} ${flush ? "overflow-hidden" : "space-y-4 p-4"}`}
+      >
+        {children}
       </div>
     </fieldset>
   );
 }
-
 
 /** Anchor id of a settings group, for the "On this page" list. */
 export function groupAnchor(title: string): string {
@@ -163,17 +200,22 @@ export function groupAnchor(title: string): string {
  * A titled group of settings: the title and a one-line description above one
  * panel of rows (`SettingRow`). It is a fieldset named by its title.
  */
-export function SettingsGroup({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+export function SettingsGroup({
+  title,
+  description,
+  actions,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
     <fieldset aria-labelledby={id} id={groupAnchor(title)} className="min-w-0 scroll-mt-20">
-      <div className="mb-2 px-1">
-        <h2 id={id} className="font-wide text-base font-semibold">
-          {title}
-        </h2>
-        {description && <p className="text-sm text-muted">{description}</p>}
-      </div>
-      <div className="divide-y divide-line rounded-md border border-line bg-surface">{children}</div>
+      <GroupHeader id={id} title={title} description={description} actions={actions} />
+      <div className={`divide-y divide-line ${panelClass}`}>{children}</div>
     </fieldset>
   );
 }

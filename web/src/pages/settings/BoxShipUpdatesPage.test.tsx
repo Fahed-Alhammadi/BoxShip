@@ -141,7 +141,8 @@ describe("BoxShipUpdatesPage", () => {
     renderPage();
     const table = await screen.findByRole("table", { name: "Agent hosts and their BoxShip version" });
     expect(within(table).getByRole("button", { name: "Update agent on nas" })).toBeEnabled();
-    expect(within(table).getAllByRole("row")[2]).toHaveTextContent("offline");
+    // The badge says it; the same word is not repeated as the reason.
+    expect(within(table).getAllByRole("row")[2]).toHaveTextContent(/^pi0\.9\.0Offline$/);
     expect(within(table).queryByRole("button", { name: "Update agent on pi" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Update all agents" })).not.toBeInTheDocument();
     expect(screen.getByText(/Update the server first/)).toBeInTheDocument();

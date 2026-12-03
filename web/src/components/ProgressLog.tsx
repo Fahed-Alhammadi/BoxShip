@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProgressLine } from "../api/types";
 import { formatBytes } from "../format";
 import { Check, Copy } from "lucide-react";
-import { Button, ErrorBanner } from "./ui";
+import { Button, ErrorBanner, Notice } from "./ui";
 
 export interface LayerProgress {
   id: string;
@@ -133,10 +133,10 @@ export function ProgressLog({ state, doneText }: { state: ProgressState; doneTex
       )}
       {state.error && <ErrorBanner>{state.error}</ErrorBanner>}
       {state.done && (
-        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+        <Notice>
           {doneText ?? "Done."}
           {state.done.tags && state.done.tags.length > 0 && <> Tagged {state.done.tags.join(", ")}.</>}
-        </p>
+        </Notice>
       )}
     </div>
   );

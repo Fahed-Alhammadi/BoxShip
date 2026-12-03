@@ -5,7 +5,7 @@ import type { ContainerRow } from "../../api/types";
 import { formatBytes } from "../../format";
 import { formatPercent, formatRate } from "../../components/charts/scale";
 import { Sparkline } from "../../components/Sparkline";
-import { table } from "../../components/ui";
+import { table, Loading } from "../../components/ui";
 
 export type SortKey = "name" | "cpu" | "mem" | "net";
 export interface Sort {
@@ -58,7 +58,7 @@ export function ContainerTable({ hostId }: { hostId: string }) {
       <h3 id="metrics-containers" className="px-4 pt-3.5 pb-3 text-sm font-semibold">
         Containers
       </h3>
-      {q.isPending && <p className="px-4 pb-4 text-sm text-muted">Loading…</p>}
+      {q.isPending && <Loading className="px-4 pb-4" />}
       {q.error && <p className="px-4 pb-4 text-sm text-muted">Container metrics are not available: {q.error.message}</p>}
       {q.data !== undefined && !q.error && rows.length === 0 && (
         <p className="px-4 pb-4 text-sm text-muted">No container samples yet. Running containers show up after the next sample.</p>

@@ -1,5 +1,5 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
-import { inputClass } from "../../components/ui";
+import { inputClass, panelClass } from "../../components/ui";
 
 export { BackLink } from "../../components/ui";
 
@@ -59,7 +59,7 @@ export function CodeField({
 
 /** Card around an account form, styled like the sign-in card. */
 export function Card({ children }: { children: ReactNode }) {
-  return <div className="space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm">{children}</div>;
+  return <div className={`space-y-4 p-5 ${panelClass}`}>{children}</div>;
 }
 
 /** Centred top of an account screen: a symbol on a soft accent disc, the title (h1) and a line under it. */

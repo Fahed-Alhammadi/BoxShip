@@ -19,9 +19,9 @@ import { normalizeContainer } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ProgressLog, useProgress } from "../../components/ProgressLog";
 import { CloudDownload, Play, RotateCw, Square, Trash2 } from "lucide-react";
-import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts, inputClass } from "../../components/ui";
+import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts, inputClass, Loading } from "../../components/ui";
 import { StackUpdateBanner } from "../../components/updates/StackUpdateBanner";
-import { formatDate } from "../../format";
+import { formatDate, sentenceCase } from "../../format";
 import { RunnerBanner } from "./StacksPage";
 import { StackFiles, StackStatusBadge, useComposeValidation } from "./shared";
 
@@ -302,8 +302,8 @@ function StackEditor() {
         </p>
       )}
 
-      <div className={`grid items-start gap-5 ${side ? "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}`}>
-        <div className="grid min-w-0 gap-5">
+      <div className={`grid grid-cols-1 items-start gap-5 ${side ? "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}`}>
+        <div className="grid min-w-0 grid-cols-1 gap-5">
           <Card
             title="Files"
             actions={
@@ -354,7 +354,7 @@ function StackEditor() {
                   saveIssues={saveIssues}
                 />
               )}
-              {!isNew && !loaded && <p className="text-sm text-muted">Loading…</p>}
+              {!isNew && !loaded && <Loading />}
             </div>
           </Card>
 
@@ -366,7 +366,7 @@ function StackEditor() {
         </div>
 
         {side && s && (
-          <div className="grid min-w-0 gap-5">
+          <div className="grid min-w-0 grid-cols-1 gap-5">
             <Card title="Details">
               <Facts
                 rows={[
@@ -398,7 +398,7 @@ function StackEditor() {
                               >
                                 {c.name}
                               </Link>
-                              <Badge tone={c.state === "running" ? "ok" : "idle"}>{c.state}</Badge>
+                              <Badge tone={c.state === "running" ? "ok" : "idle"}>{sentenceCase(c.state)}</Badge>
                               <span className="w-full font-mono text-code break-all text-muted">{c.image}</span>
                             </li>
                           ))}

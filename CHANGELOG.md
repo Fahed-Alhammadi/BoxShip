@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The Updates list is tidier.** The "Automatic" switch has its own column, so the switches line
+  up, and Update, Roll back and the ignore button sit together on the right. The digest moved
+  under the image name (old → new when an update is ready), an image used by several containers
+  has one line for each, and long image names wrap after "/" and ":".
+- **One look across the whole app.** Every screen was reviewed and the parts that differed from
+  page to page now match:
+  - **Settings pages** use two widths instead of five, so the back link and the title stay in the
+    same place from page to page, and every section has the same shape: its title and one line of
+    description above one panel (Email, Branding, BoxShip updates, Account, users, teams,
+    registries).
+  - **Dates** read "Dec 3, 2026, 3:38 PM" everywhere, without seconds; hover a date in a list or
+    on a detail page for the time to the second.
+  - **States are written as labels**: "Running", "Exited", "Online", not the engine's lower-case
+    words. On the Events page the kind of object has a symbol instead of a status colour, because
+    green and red there did not mean good and bad.
+  - **Filters** are the same control in every list: a drop-down with counts (now also on Updates)
+    and matching chips for "Show stopped" and "Only outdated".
+  - **Waiting and empty lists**: a turning ring replaces the bare "Loading…" text, and an empty
+    list says so under a symbol. Messages that something worked or failed have a symbol and a
+    proper close button.
+  - **Drop-down lists and tick boxes** look the same in every form and in both themes (tick
+    boxes were grey in the dark theme); the Networks and Volumes lists use the same headers and
+    spacing as the other lists; the name in a list is always dark and medium, and links to other
+    things are in the accent colour.
+  - **Events**: the time stays on one line and the column headings sit over their columns.
+  - **Volumes**: a named volume is written like a network or container name; only an anonymous
+    volume keeps the code font of an ID.
+
+### Fixed
+
+- **Detail pages on a phone.** The cards on a container's, image's, network's and volume's page,
+  on the host overview and on Metrics ran off the right edge of a narrow screen; they now fit.
+- **Text no longer breaks in the middle of a word**: the line under a page title, and image names
+  in the Images list and on the BoxShip updates page (they wrap after "/" and ":"). Names and
+  addresses in the Users list keep a readable width on a narrow screen.
+- **The browser tab names the page**: "Containers · atlas · BoxShip" instead of only "BoxShip",
+  so tabs, history and bookmarks say where they lead.
+
 ## 1.7.1 — 2026-12-03
 
 ### Fixed

@@ -9,9 +9,9 @@ import { PullDialog } from "../../components/PullDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { RollbackImageChip } from "../../components/updates/RollbackImageChip";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Download, FileDown, Hammer, Tag, Trash2, Upload } from "lucide-react";
-import { Badge, Button, ButtonLink, ErrorBanner, IconButton, PageHeader, FilterSelect, SearchField, inputClass, iconButtonClass, table } from "../../components/ui";
-import { formatBytes, formatDate, shortId } from "../../format";
+import { Download, FileDown, Hammer, Tag, Trash2, Upload, Package } from "lucide-react";
+import { Badge, Button, ButtonLink, ErrorBanner, IconButton, PageHeader, FilterSelect, SearchField, inputClass, iconButtonClass, table, TableMessage, Notice, When, WrappingRef } from "../../components/ui";
+import { formatBytes, shortId } from "../../format";
 
 const FILTERS = [
   { id: "all", label: "All images" },
@@ -38,12 +38,6 @@ function matches(img: ImageSummary, f: Filter): boolean {
 /** First tag, or "<none>" for a dangling image. */
 function imageName(img: Pick<ImageSummary, "repoTags">): string {
   return img.repoTags[0] ?? "<none>";
-}
-
-/** The day only; the full date and time are in the cell's tooltip. */
-function formatDay(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function UsageBadge({ img }: { img: ImageSummary }) {
@@ -169,9 +163,9 @@ export function ImagesPage() {
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {notice && (
-        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+        <Notice>
           {notice}
-        </p>
+        </Notice>
       )}
 
       <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
@@ -201,12 +195,12 @@ export function ImagesPage() {
                 <tr key={img.id} className={`${table.row} ${selection.has(img.id) ? "bg-accent-soft/50" : ""}`}>
                   <SelectCell selection={selection} id={img.id} name={name === "<none>" ? shortId(img.id) : name} />
                   <td className="max-w-[26rem] px-4 py-2">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <div className="flex min-w-56 flex-wrap items-center gap-x-2 gap-y-0.5">
                       <Link
                         to={detail}
-                        className={`font-mono text-code font-medium break-all hover:text-accent hover:underline ${img.repoTags.length ? "text-fg" : "text-muted"}`}
+                        className={`font-mono text-code font-medium [overflow-wrap:anywhere] hover:text-accent hover:underline ${img.repoTags.length ? "text-fg" : "text-muted"}`}
                       >
-                        {name}
+                        <WrappingRef text={name} />
                       </Link>
                       {img.repoTags.length > 1 && (
                         <span
@@ -224,8 +218,8 @@ export function ImagesPage() {
                   <td className="px-4 py-2 whitespace-nowrap">
                     <UsageBadge img={img} />
                   </td>
-                  <td className="px-4 py-2 whitespace-nowrap text-muted" title={formatDate(img.created)}>
-                    {formatDay(img.created)}
+                  <td className="px-4 py-2 whitespace-nowrap text-muted">
+                    <When iso={img.created} day />
                   </td>
                   <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
                     {formatBytes(img.size)}
@@ -262,18 +256,12 @@ export function ImagesPage() {
               );
             })}
             {list.isSuccess && visible.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-3 py-10 text-center text-muted">
-                  {list.data.length === 0 ? "No images on this host yet." : "No images match. Clear the search or the filter."}
-                </td>
-              </tr>
+              <TableMessage cols={6} icon={<Package />}>
+{list.data.length === 0 ? "No images on this host yet." : "No images match. Clear the search or the filter."}
+</TableMessage>
             )}
             {list.isPending && (
-              <tr>
-                <td colSpan={6} className="px-3 py-10 text-center text-muted">
-                  Loading…
-                </td>
-              </tr>
+              <TableMessage cols={6} loading />
             )}
           </tbody>
         </table>

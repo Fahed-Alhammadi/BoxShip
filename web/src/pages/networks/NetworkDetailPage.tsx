@@ -9,8 +9,8 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { JsonView } from "../../components/JsonView";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
 import { Link2, Trash2 } from "lucide-react";
-import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts, inputClass, table } from "../../components/ui";
-import { formatDate, shortId } from "../../format";
+import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts, inputClass, table, When } from "../../components/ui";
+import { shortId } from "../../format";
 
 const TABS = [
   { id: "info", label: "Info" },
@@ -237,7 +237,7 @@ export function NetworkDetailPage() {
           <Tabs tabs={TABS} active={tab} onChange={setTab} label="Network sections" />
           <TabPanel active={tab}>
             {tab === "info" ? (
-              <div className="grid items-start gap-4 xl:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                 <Card title="Network">
                   <Facts
                     rows={[
@@ -247,7 +247,7 @@ export function NetworkDetailPage() {
                       ["Internal", n.internal ? "Yes" : "No"],
                       ["Attachable", n.attachable ? "Yes" : "No"],
                       ["IPv6", n.enableIPv6 ? "Yes" : "No"],
-                      ["Created", formatDate(n.created)],
+                      ["Created", <When iso={n.created} />],
                     ]}
                   />
                 </Card>

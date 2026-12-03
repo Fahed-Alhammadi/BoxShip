@@ -13,8 +13,8 @@ import {
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { JsonView } from "../../components/JsonView";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Button, Card, DetailHeader, ErrorBanner, Facts, buttonClass, table } from "../../components/ui";
-import { formatBytes, formatDate, shortId } from "../../format";
+import { Button, Card, DetailHeader, ErrorBanner, Facts, buttonClass, table, Loading, When } from "../../components/ui";
+import { formatBytes, shortId } from "../../format";
 
 const TAB_IDS = ["info", "history", "inspect"] as const;
 const TABS = [
@@ -46,7 +46,7 @@ function Info({ img, onUntag }: { img: ImageInspect; onUntag: (tag: string) => v
   const labels = Object.entries(c.Labels ?? {}).map(([k, v]) => `${k}=${v}`);
   const mono = "font-mono text-code break-all";
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
       <Card title="Image">
         <Facts
           rows={[
@@ -72,7 +72,7 @@ function Info({ img, onUntag }: { img: ImageInspect; onUntag: (tag: string) => v
             ],
             ["Digests", <Mono items={img.RepoDigests} />],
             ["Size", img.Size !== undefined ? formatBytes(img.Size) : ""],
-            ["Created", formatDate(img.Created)],
+            ["Created", <When iso={img.Created} />],
             ["Platform", [img.Os, img.Architecture, img.Variant].filter(Boolean).join("/")],
           ]}
         />
@@ -102,7 +102,7 @@ function Info({ img, onUntag }: { img: ImageInspect; onUntag: (tag: string) => v
 function History({ hostId, imageId }: { hostId: string; imageId: string }) {
   const q = useImageHistory(hostId, imageId);
   if (q.error) return <ErrorBanner>{q.error.message}</ErrorBanner>;
-  if (!q.data) return <p className="text-sm text-muted">Loading…</p>;
+  if (!q.data) return <Loading />;
   return (
     <div className={table.wrap}>
       <table className={`${table.table} min-w-[40rem]`}>
@@ -118,7 +118,9 @@ function History({ hostId, imageId }: { hostId: string; imageId: string }) {
           {q.data.map((h, i) => (
             <tr key={`${h.id}-${i}`} className={`${table.row} align-top`}>
               <td className={`${table.td} font-mono text-code`}>{h.id === "<missing>" ? "—" : shortId(h.id)}</td>
-              <td className={`${table.td} whitespace-nowrap text-muted`}>{formatDate(h.created)}</td>
+              <td className={`${table.td} whitespace-nowrap text-muted`}>
+                <When iso={h.created} />
+              </td>
               <td className={`${table.td} whitespace-nowrap tabular-nums`}>{formatBytes(h.size)}</td>
               <td className={`${table.td} font-mono text-code break-all`}>
                 {h.createdBy || "—"}
@@ -171,7 +173,7 @@ export function ImageDetailPage() {
 
       <Tabs tabs={TABS} active={tab} onChange={setTab} label="Image sections" idPrefix="image-tab" />
       <TabPanel active={tab} idPrefix="image-tab">
-        {tab === "info" && (img ? <Info img={img} onUntag={setUntag} /> : !inspect.error && <p className="text-sm text-muted">Loading…</p>)}
+        {tab === "info" && (img ? <Info img={img} onUntag={setUntag} /> : !inspect.error && <Loading />)}
         {tab === "history" && <History hostId={hostId} imageId={imageId} />}
         {tab === "inspect" && img && (
           <Card>

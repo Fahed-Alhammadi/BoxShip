@@ -1,5 +1,6 @@
 // Forgot password (public): asks for a reset link by email. The answer is
 // the same for every username, so it never says whether an account exists.
+import { useTabTitle } from "../tabTitle";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { KeyRound, MailCheck } from "lucide-react";
@@ -38,6 +39,7 @@ export function BackToSignIn({ label = "Back to sign in" }: { label?: string }) 
 }
 
 export function ForgotPasswordPage() {
+  useTabTitle("Forgot password");
   const [username, setUsername] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
