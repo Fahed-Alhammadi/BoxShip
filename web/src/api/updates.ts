@@ -368,8 +368,18 @@ export function updateAllOnHost(hostId: string) {
 }
 
 /** POST /api/system/update/check (admins). */
-export function checkSystemUpdate(): Promise<void> {
-  return sendJSON("POST", "/system/update/check");
+export function checkSystemUpdate() {
+  return api.post<SystemCheckResult>("/system/update/check", {});
+}
+
+/**
+ * The server waits for the registry's answer: "checked" = GET /system/update
+ * now shows it, "failed" = no answer (error says why), "checking" = the
+ * answer is taking long and will show up later.
+ */
+export interface SystemCheckResult {
+  status: "checked" | "failed" | "checking";
+  error?: string;
 }
 
 /** POST /api/system/update: the server restarts. */

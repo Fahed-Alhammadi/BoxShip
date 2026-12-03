@@ -71,7 +71,9 @@ func TestSystemUpdateStatusAPI(t *testing.T) {
 
 func TestSystemUpdateCheckAPI(t *testing.T) {
 	e, _ := m6b3SelfEnv(t)
-	if rec := e.admin.do(e.h, "POST", "/api/system/update/check", ""); rec.Code != 202 {
+	// The reply waits for the check; here it has no answer (not in a container).
+	rec := e.admin.do(e.h, "POST", "/api/system/update/check", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"status":"failed"`) || !strings.Contains(rec.Body.String(), `"error":"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	if rec := e.admin.do(e.h, "POST", "/api/system/update/check", `{"x":1}`); rec.Code != 400 {

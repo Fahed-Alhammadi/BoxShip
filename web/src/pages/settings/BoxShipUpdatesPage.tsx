@@ -248,7 +248,8 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
   const [jobId, setJobId] = useState<string | null>(null);
   const [restartJob, setRestartJob] = useState<string | null>(null);
   const [restarted, setRestarted] = useState<string | null>(takeRestartedJob);
-  const [checked, setChecked] = useState(false);
+  const [checked, setChecked] = useState<"" | "checked" | "checking">("");
+  const [checkFailed, setCheckFailed] = useState("");
 
   const health = settings.data?.values?.selfUpdateHealthSeconds;
   const timeout =
@@ -260,9 +261,16 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
 
   const check = useMutation({
     mutationFn: checkSystemUpdate,
-    onSuccess: () => {
-      setChecked(true);
-      void refresh();
+    onMutate: () => {
+      setChecked("");
+      setCheckFailed("");
+    },
+    // The reply comes after the registry answered, so the reload shows the result.
+    onSuccess: async (res) => {
+      await refresh();
+      if (res?.status === "failed")
+        setCheckFailed(res.error || "The check did not get an answer.");
+      else setChecked(res?.status === "checking" ? "checking" : "checked");
     },
   });
 
@@ -303,6 +311,11 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
       {act.error && (
         <ErrorBanner onDismiss={() => act.reset()}>
           {actionError(act.error)}
+        </ErrorBanner>
+      )}
+      {checkFailed && (
+        <ErrorBanner onDismiss={() => setCheckFailed("")}>
+          Could not check for a new version: {checkFailed}
         </ErrorBanner>
       )}
       {check.error && (
@@ -412,7 +425,14 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
           ) : (
             <p className="flex items-center gap-2 text-sm">
               <Badge tone="ok">Up to date</Badge>
-              {checked && <span className="text-muted">Checked just now.</span>}
+              {checked === "checked" && (
+                <span className="text-muted">Checked just now.</span>
+              )}
+              {checked === "checking" && (
+                <span className="text-muted">
+                  Still checking. The result will appear here.
+                </span>
+              )}
             </p>
           )}
           {sys.lastJob && <JobLine job={sys.lastJob} onOpen={setJobId} />}

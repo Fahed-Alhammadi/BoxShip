@@ -69,9 +69,16 @@ func (s *server) handleSystemUpdateStatus(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, s.SelfUpdate.Status(r.Context()))
 }
 
+// selfUpdateCheckWait is how long POST /api/system/update/check waits for
+// the registry's answer before it replies "checking".
+var selfUpdateCheckWait = 20 * time.Second
+
 // handleSystemUpdateCheck is POST /api/system/update/check: checks BoxShip's
-// own image now (and downloads a newer one when that setting is
-// on). 202; GET /api/system/update shows the result.
+// own image now (and downloads a newer one when that setting is on). It
+// waits for the registry's answer, so the GET /api/system/update that
+// follows shows it: 200 {status:"checked"}, or {status:"failed", error}
+// when the check gave no answer. 202 {status:"checking"} when the answer
+// takes longer than selfUpdateCheckWait. The download goes on afterwards.
 func (s *server) handleSystemUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	if s.selfUpdateUnavailable(w, false) {
 		return
@@ -79,15 +86,26 @@ func (s *server) handleSystemUpdateCheck(w http.ResponseWriter, r *http.Request)
 	if !decodeOptionalJSON(w, r, maxSmallBody, &struct{}{}) {
 		return
 	}
-	o := s.SelfUpdate
-	go func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), selfUpdateCheckTimeout)
-		defer cancel()
-		if err := o.Check(ctx); err != nil {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), selfUpdateCheckTimeout)
+	run := s.SelfUpdate.StartCheck(ctx, func(err error) {
+		cancel()
+		if err != nil {
 			s.Logger.Info("check for a new BoxShip version", "err", err)
 		}
-	}()
-	writeJSON(w, http.StatusAccepted, map[string]string{"status": "checking"})
+	})
+	wait := time.NewTimer(selfUpdateCheckWait)
+	defer wait.Stop()
+	select {
+	case <-run.Answered():
+		if err := run.Err(); err != nil {
+			writeJSON(w, http.StatusOK, map[string]string{"status": "failed", "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "checked"})
+	case <-wait.C:
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "checking"})
+	case <-r.Context().Done():
+	}
 }
 
 // handleSystemUpdate is POST /api/system/update ({digest}): the server

@@ -908,7 +908,7 @@ func TestSelfUpdateEndToEnd(t *testing.T) {
 	// offered checks for a new version and waits until it is downloaded.
 	offered := func(t *testing.T, version, digest string) {
 		t.Helper()
-		if code := e.admin.json("POST", "/api/system/update/check", nil, nil); code != http.StatusAccepted {
+		if code := e.admin.json("POST", "/api/system/update/check", nil, nil); code != http.StatusOK && code != http.StatusAccepted {
 			t.Fatalf("check for a new version: %d", code)
 		}
 		eventually(t, 30*time.Second, "version "+version+" downloaded", func() bool {

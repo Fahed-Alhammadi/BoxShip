@@ -94,6 +94,38 @@ func TestStatusReasons(t *testing.T) {
 	}
 }
 
+// StartCheck's Answered closes only once Status shows the registry's
+// answer, so one click on "Check now" is enough.
+func TestStartCheckAnswersWithTheResult(t *testing.T) {
+	f := b3Bare(t, "1.1.0")
+	e := newB3Env(t, f, nil)
+	ctx := context.Background()
+	finished := make(chan error, 1)
+	run := e.o.StartCheck(ctx, func(err error) { finished <- err })
+	select {
+	case <-run.Answered():
+	case <-time.After(10 * time.Second):
+		t.Fatal("no answer")
+	}
+	if err := run.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.o.Status(ctx); st.Available == nil || st.Available.Digest != b3NewDigest {
+		t.Fatalf("available %+v", st.Available)
+	}
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+
+	// A check that cannot run answers with the reason.
+	f.Distribution[b3Ref] = dockertest.DistributionResult{Err: errors.New("registry unreachable")}
+	run = e.o.StartCheck(ctx, nil)
+	<-run.Answered()
+	if run.Err() == nil {
+		t.Fatal("want the check's error")
+	}
+}
+
 func TestCheckDownloadsOncePerDigest(t *testing.T) {
 	f := b3Bare(t, "1.1.0")
 	e := newB3Env(t, f, nil)

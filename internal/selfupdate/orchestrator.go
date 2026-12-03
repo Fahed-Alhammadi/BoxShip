@@ -63,7 +63,7 @@ type Orchestrator struct {
 	tried map[string]bool // digests whose download was tried
 
 	dlMu     sync.Mutex    // one check or download at a time
-	checking chan struct{} // closed when the running Check ends; nil when none
+	checking *checkRun     // the running Check; nil when none
 	kick     chan struct{} // asks Collect to look again soon
 }
 
