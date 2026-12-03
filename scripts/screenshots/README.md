@@ -13,7 +13,7 @@ Playwright install (`npm i -g playwright && npx playwright install chromium`; se
 ## Retake everything
 
 ```bash
-scripts/screenshots/retake.sh          # build, up, seed, all 58 shots into screenshots/web, down
+scripts/screenshots/retake.sh          # build, up, seed, all 59 shots into screenshots/web, down
 ```
 
 Then look at every shot before committing (`node tools/sheet.mjs <dir> <out.png> [01,02,…]`
@@ -148,11 +148,12 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | 56 | account-passkeys | `/settings/account` scrolled to Passkeys (none added: a passkey needs a real authenticator). |
 | 57 | settings-email | `/settings/email` (relay `mail.home.arpa`, which does not resolve, so nothing is sent; notifications off). |
 | 58 | forgot-password | signed out: `/login` → **Forgot password?** (shown because the seed switches it on). |
+| 59 | update-progress | taken inside 52, while the image downloads: the progress bar with "Step 1 of 3 · Downloading the new image" (the fake engine slows pulls by digest for this). |
 
 ## Not capturable / caveats
 
 - **Running server self-update** (after clicking Update server): needs a real engine to run the helper container. Not captured before either.
-- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 58 shots and not checked in the UI.
+- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 59 shots and not checked in the UI.
 - Live tiles' sparklines start empty and fill over the first minutes; wait ~1-2 min after seeding before shooting 02, 08, 43.
 - The first scheduled update check runs ~2 min after start (the "next" time on 03/50 is then 6 h later).
 - **39** and Gitea "Create stack" need internet (GitHub raw). Everything else is offline (`updatesHubThroughEngine=true`).

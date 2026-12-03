@@ -239,8 +239,10 @@ func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest,
 	pctx, pcancel := pullContext(ctx, u.settings().UpdatesHealth()+u.settings().StackDeployTimeout()+verifyMargin)
 	newIDs := map[string]string{}
 	skipped := map[string]bool{}
-	for _, ref := range refs {
+	j.Stage(1, 3, "Downloading the new images")
+	for i, ref := range refs {
 		p := plans[ref]
+		j.Portion(i, len(refs))
 		newID, err := pullDigest(pctx, j, api, p.named, p.digest, auths[ref])
 		if err != nil {
 			pcancel()
@@ -339,12 +341,19 @@ func (u *Updater) applyMoves(ctx context.Context, j *JobHandle, api docker.API, 
 // and the error says what is left to do.
 func (u *Updater) deploy(ctx context.Context, j *JobHandle, api docker.API, stack string, moves []tagMove,
 	want map[string]string, running map[string]bool, redeploy RedeployFunc, isRollback bool) (JobStatus, error) {
+	// An update downloads first (stage 1 of 3); a rollback has the images.
+	stage, stages := 2, 3
+	if isRollback {
+		stage, stages = 1, 2
+	}
+	j.Stage(stage, stages, "Deploying the stack")
 	j.Log(LevelInfo, "Deploying %s without pull", stack)
 	dctx := context.WithoutCancel(ctx) // the redeploy bounds itself (deploy timeout)
 	err := redeploy(dctx, jobWriter(j))
 	if err != nil {
 		err = fmt.Errorf("deploy: %w", err)
 	} else {
+		j.Stage(stage+1, stages, "Checking that the services run")
 		err = u.waitServices(ctx, j, api, stack, want, running)
 	}
 	if err == nil {
@@ -356,6 +365,7 @@ func (u *Updater) deploy(ctx context.Context, j *JobHandle, api docker.API, stac
 		what = "the rollback"
 	}
 	j.Log(LevelInfo, "Undoing %s: the tags go back and the stack is deployed again", what)
+	j.Stage(stages, stages, "Putting the previous version back")
 
 	var problems []string
 	uctx, cancel := detached(ctx, undoTimeout)

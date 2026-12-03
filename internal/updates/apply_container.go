@@ -120,6 +120,7 @@ func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r Container
 		u.unpin(ctx, j, api, pe, prev)
 		return JobFailed, err
 	}
+	j.Stage(1, 3, "Downloading the new image")
 	pctx, pcancel := pullContext(ctx, u.settings().UpdatesHealth()+verifyMargin)
 	newID, err := pullDigest(pctx, j, api, named, r.Digest, auth)
 	pcancel()
@@ -157,7 +158,7 @@ func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r Container
 	}
 	j.Log(LevelInfo, "%s now points to %s", t.Ref, shortDigest(newID))
 
-	newCID, status, err := u.recreate(ctx, j, api, t, d, newID, r.Force)
+	newCID, status, err := u.recreate(ctx, j, api, t, d, newID, r.Force, 2, 3)
 	if err != nil {
 		status, err = u.undoTag(ctx, j, api, te, status, err)
 		u.unpin(ctx, j, api, pe, prev)
@@ -184,7 +185,7 @@ func isRunning(d docker.ContainerDetails) bool {
 // t.Ref, which must now point to imageID, and waits for it to be healthy.
 // On failure the status says whether the old container was restored
 // (rolled-back), or the error says where it is kept (failed).
-func (u *Updater) recreate(ctx context.Context, j *JobHandle, api docker.API, t ContainerTarget, d docker.ContainerDetails, imageID string, force bool) (string, JobStatus, error) {
+func (u *Updater) recreate(ctx context.Context, j *JobHandle, api docker.API, t ContainerTarget, d docker.ContainerDetails, imageID string, force bool, stage, stages int) (string, JobStatus, error) {
 	base, _, err := docker.CurrentRequest(ctx, api, t.ID)
 	if err != nil {
 		return "", JobFailed, fmt.Errorf("read the container's configuration: %w", err)
@@ -204,9 +205,11 @@ func (u *Updater) recreate(ctx context.Context, j *JobHandle, api docker.API, t 
 		if nd.Summary.ImageID != imageID {
 			return fmt.Errorf("the new container runs %s, not the pulled image %s", shortDigest(nd.Summary.ImageID), shortDigest(imageID))
 		}
+		j.Stage(stage+1, stages, "Checking that the new container runs")
 		j.Log(LevelInfo, "Waiting up to %s for the new container to run and be healthy", wait.Timeout)
 		return docker.WaitHealthy(ctx, api, newCID, wait)
 	}
+	j.Stage(stage, stages, "Replacing the container")
 	j.Log(LevelInfo, "Recreating %s (the old container stays until the new one is verified)", t.Name)
 	newCID, warnings, err := docker.Recreate(ctx, api, t.ID, spec, docker.RecreateOptions{Force: force, Verify: verify})
 	for _, w := range warnings {

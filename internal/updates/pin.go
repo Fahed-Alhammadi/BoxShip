@@ -262,6 +262,7 @@ func pullDigest(ctx context.Context, j *JobHandle, api docker.API, repo referenc
 	}
 	defer rc.Close()
 	steps, layers := 0, map[string]bool{}
+	var dl pullMeter
 	for p, err := range docker.DecodeProgress(rc) {
 		if err != nil {
 			return "", fmt.Errorf("pull %s: %w", ref, err)
@@ -272,6 +273,9 @@ func pullDigest(ctx context.Context, j *JobHandle, api docker.API, repo referenc
 		switch {
 		case p.ID != "" && p.Status != "":
 			layers[p.ID] = true // per-layer progress: counted, not logged
+			if dl.add(p) {
+				j.StageProgress(dl.fraction(), dl.done, dl.total)
+			}
 		case p.Status != "" && steps < maxPullSteps-1:
 			j.Log(LevelInfo, "%s", strings.TrimSpace(p.Status))
 			steps++
@@ -294,6 +298,68 @@ func pullDigest(ctx context.Context, j *JobHandle, api docker.API, repo referenc
 		return "", fmt.Errorf("the engine reported an invalid image ID for %s", ref)
 	}
 	return meta.ID, nil
+}
+
+// pullMeter turns the engine's per-layer pull messages into one fraction.
+// Every layer counts the same (the engine names all layers first but
+// tells a layer's size only when its download starts), so the fraction
+// does not jump back when a large layer begins.
+type pullMeter struct {
+	layers      map[string]float64 // layer ID → 0-1 downloaded
+	sizes       map[string][2]int64
+	done, total int64 // bytes, over the layers whose size is known
+}
+
+// maxPullLayers bounds what a hostile progress stream can make us keep.
+const maxPullLayers = 4096
+
+// add records one per-layer message; false when nothing changed.
+func (m *pullMeter) add(p docker.Progress) bool {
+	if m.layers == nil {
+		m.layers, m.sizes = map[string]float64{}, map[string][2]int64{}
+	}
+	old, known := m.layers[p.ID]
+	if !known && len(m.layers) >= maxPullLayers {
+		return false
+	}
+	f := old
+	switch p.Status {
+	case "Downloading":
+		if p.Total > 0 && p.Current >= 0 {
+			f = min(float64(p.Current)/float64(p.Total), 1)
+			m.sizes[p.ID] = [2]int64{min(p.Current, p.Total), p.Total}
+		}
+	case "Download complete", "Verifying Checksum", "Extracting", "Pull complete", "Already exists":
+		f = 1
+		if sz, ok := m.sizes[p.ID]; ok {
+			m.sizes[p.ID] = [2]int64{sz[1], sz[1]}
+		}
+	}
+	if f < old {
+		f = old
+	}
+	if known && f == old && p.Status != "Downloading" {
+		return false
+	}
+	m.layers[p.ID] = f
+	m.done, m.total = 0, 0
+	for _, sz := range m.sizes {
+		m.done += sz[0]
+		m.total += sz[1]
+	}
+	return true
+}
+
+// fraction is the downloaded share of the image, 0-1.
+func (m *pullMeter) fraction() float64 {
+	if len(m.layers) == 0 {
+		return 0
+	}
+	var sum float64
+	for _, f := range m.layers {
+		sum += f
+	}
+	return sum / float64(len(m.layers))
 }
 
 // hasRepoDigest reports whether one of an image's repo digests is

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Update progress.** While a container, a stack or "update all" is updating, the update window
+  shows a progress bar with the percentage done, the current step ("Step 1 of 3 · Downloading the
+  new image") and how much has been downloaded. For "update all" it also says which item
+  is running ("Item 2 of 5").
+
 ## 1.6.1 — 2026-12-03
 
 ### Fixed
