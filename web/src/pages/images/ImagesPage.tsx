@@ -10,11 +10,11 @@ import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../..
 import { RollbackImageChip } from "../../components/updates/RollbackImageChip";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { Download, FileDown, Hammer, Tag, Trash2, Upload } from "lucide-react";
-import { Badge, Button, ButtonLink, ErrorBanner, IconButton, PageHeader, SearchField, Segmented, inputClass, iconButtonClass } from "../../components/ui";
+import { Badge, Button, ButtonLink, ErrorBanner, IconButton, PageHeader, FilterSelect, SearchField, inputClass, iconButtonClass, table } from "../../components/ui";
 import { formatBytes, formatDate, shortId } from "../../format";
 
 const FILTERS = [
-  { id: "all", label: "All" },
+  { id: "all", label: "All images" },
   { id: "inUse", label: "In use" },
   { id: "unused", label: "Unused" },
   { id: "dangling", label: "Dangling" },
@@ -38,6 +38,12 @@ function matches(img: ImageSummary, f: Filter): boolean {
 /** First tag, or "<none>" for a dangling image. */
 function imageName(img: Pick<ImageSummary, "repoTags">): string {
   return img.repoTags[0] ?? "<none>";
+}
+
+/** The day only; the full date and time are in the cell's tooltip. */
+function formatDay(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function UsageBadge({ img }: { img: ImageSummary }) {
@@ -107,6 +113,7 @@ export function ImagesPage() {
     );
   }, [list.data, filter, search]);
 
+  const largest = Math.max(1, ...visible.map((i) => i.size));
   const selection = useSelection(useMemo(() => visible.map((i) => i.id), [visible]));
   const bulk = useBulk(
     selection,
@@ -151,7 +158,12 @@ export function ImagesPage() {
       />
       <div className="flex flex-wrap items-center gap-3">
         <SearchField label="Search images" placeholder="Search tag or ID…" value={search} onChange={setSearch} />
-        <Segmented label="Filter images" options={FILTERS} value={filter} onChange={setFilter} />
+        <FilterSelect
+          label="Filter images"
+          options={FILTERS.map((f) => ({ ...f, count: (list.data ?? []).filter((img) => matches(img, f.id)).length }))}
+          value={filter}
+          onChange={setFilter}
+        />
       </div>
 
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
@@ -169,17 +181,16 @@ export function ImagesPage() {
         </Button>
       </BulkBar>
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-xs">
-        <table className="w-full min-w-[48rem] text-left text-sm">
-          <thead className="border-b border-line bg-surface-2 text-xs text-muted">
+      <div className={table.wrap}>
+        <table className={`${table.table} min-w-[44rem]`}>
+          <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="images" disabled={bulk.busy} />
-              <th className="px-3 py-2 font-medium">Tags</th>
-              <th className="px-3 py-2 font-medium">ID</th>
-              <th className="px-3 py-2 font-medium">Size</th>
-              <th className="px-3 py-2 font-medium">Created</th>
-              <th className="px-3 py-2 font-medium">Usage</th>
-              <th className="px-3 py-2 text-right font-medium">Actions</th>
+              <th className={table.th}>Image</th>
+              <th className={table.th}>Usage</th>
+              <th className={table.th}>Created</th>
+              <th className={`${table.th} text-right`}>Size</th>
+              <th className={`${table.th} text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -187,30 +198,43 @@ export function ImagesPage() {
               const detail = `${page}/${encodeURIComponent(img.id)}`;
               const name = imageName(img);
               return (
-                <tr
-                  key={img.id}
-                  className={`border-b border-line last:border-0 hover:bg-surface-2 ${selection.has(img.id) ? "bg-accent-soft/50" : ""}`}
-                >
+                <tr key={img.id} className={`${table.row} ${selection.has(img.id) ? "bg-accent-soft/50" : ""}`}>
                   <SelectCell selection={selection} id={img.id} name={name === "<none>" ? shortId(img.id) : name} />
-                  <td className="px-3 py-2 font-mono text-code break-all">
-                    <Link to={detail} className="hover:text-accent hover:underline">
-                      {name}
-                    </Link>
-                    {img.repoTags.length > 1 && (
-                      <span className="ml-1.5 text-muted" title={img.repoTags.slice(1).join("\n")}>
-                        +{img.repoTags.length - 1}
-                      </span>
-                    )}
-                    <UpdateBadge hostId={hostId} targets={updateIndex.byImage.get(img.id)} />
-                    <RollbackImageChip repoTags={img.repoTags} />
+                  <td className="max-w-[26rem] px-4 py-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <Link
+                        to={detail}
+                        className={`font-mono text-code font-medium break-all hover:text-accent hover:underline ${img.repoTags.length ? "text-fg" : "text-muted"}`}
+                      >
+                        {name}
+                      </Link>
+                      {img.repoTags.length > 1 && (
+                        <span
+                          className="rounded border border-line bg-surface-2 px-1.5 text-xs text-muted"
+                          title={img.repoTags.slice(1).join("\n")}
+                        >
+                          +{img.repoTags.length - 1}
+                        </span>
+                      )}
+                      <UpdateBadge hostId={hostId} targets={updateIndex.byImage.get(img.id)} />
+                      <RollbackImageChip repoTags={img.repoTags} />
+                    </div>
+                    <div className="font-mono text-xs text-muted">{shortId(img.id)}</div>
                   </td>
-                  <td className="px-3 py-2 font-mono text-code">{shortId(img.id)}</td>
-                  <td className="px-3 py-2 tabular-nums">{formatBytes(img.size)}</td>
-                  <td className="px-3 py-2 text-muted">{formatDate(img.created)}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-4 py-2 whitespace-nowrap">
                     <UsageBadge img={img} />
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-4 py-2 whitespace-nowrap text-muted" title={formatDate(img.created)}>
+                    {formatDay(img.created)}
+                  </td>
+                  <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
+                    {formatBytes(img.size)}
+                    {/* How big this image is next to the largest one listed. */}
+                    <div aria-hidden="true" className="mt-1 ml-auto h-1 w-20 overflow-hidden rounded-full bg-line">
+                      <div className="ml-auto h-full rounded-full bg-accent/60" style={{ width: `${Math.max(3, Math.round((img.size / largest) * 100))}%` }} />
+                    </div>
+                  </td>
+                  <td className="px-4 py-1">
                     <div className="flex items-center justify-end gap-0.5">
                       <IconButton label={`Tag ${name}`} onClick={() => setDialog({ kind: "tag", image: img, ref: "" })}>
                         <Tag aria-hidden="true" />
@@ -239,14 +263,14 @@ export function ImagesPage() {
             })}
             {list.isSuccess && visible.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-muted">
-                  No images to show.
+                <td colSpan={6} className="px-3 py-10 text-center text-muted">
+                  {list.data.length === 0 ? "No images on this host yet." : "No images match. Clear the search or the filter."}
                 </td>
               </tr>
             )}
             {list.isPending && (
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-muted">
+                <td colSpan={6} className="px-3 py-10 text-center text-muted">
                   Loading…
                 </td>
               </tr>

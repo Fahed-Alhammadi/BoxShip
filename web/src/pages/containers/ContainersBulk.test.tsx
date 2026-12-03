@@ -67,12 +67,12 @@ describe("ContainersPage multi-select", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Remove 2 containers?");
     expect(fetchFn).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: "DELETE" }));
-    await user.click(within(dialog).getByRole("checkbox", { name: /Force/ }));
+    expect(within(dialog).queryByRole("checkbox", { name: /Force/ })).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
 
     expect(await screen.findByText("Removed 2 containers.")).toBeInTheDocument();
-    expect(fetchFn).toHaveBeenCalledWith("/api/hosts/local/containers/a1?force=1", expect.objectContaining({ method: "DELETE" }));
-    expect(fetchFn).toHaveBeenCalledWith("/api/hosts/local/containers/b2?force=1", expect.objectContaining({ method: "DELETE" }));
-    expect(fetchFn).not.toHaveBeenCalledWith("/api/hosts/local/containers/c3?force=1", expect.anything());
+    expect(fetchFn).toHaveBeenCalledWith("/api/hosts/local/containers/a1?stop=1", expect.objectContaining({ method: "DELETE" }));
+    expect(fetchFn).toHaveBeenCalledWith("/api/hosts/local/containers/b2?stop=1", expect.objectContaining({ method: "DELETE" }));
+    expect(fetchFn).not.toHaveBeenCalledWith("/api/hosts/local/containers/c3?stop=1", expect.anything());
   });
 });

@@ -98,6 +98,37 @@ func TestRenameHost(t *testing.T) {
 	}
 }
 
+// An admin sets the address a host's published ports are reached at; the
+// host list then carries it for the port links.
+func TestHostAddress(t *testing.T) {
+	e := b2NewEnv(t, nil)
+	id, _ := e.addHost(t, "nas")
+	rec := e.admin.do(e.h, "PUT", "/api/hosts/"+id+"/address", `{"address":" NAS.example.com "}`)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"address":"nas.example.com"`) {
+		t.Fatalf("set: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.admin.do(e.h, "PUT", "/api/hosts/local/address", `{"address":"192.168.1.10"}`); rec.Code != 200 {
+		t.Fatalf("set local: %d %s", rec.Code, rec.Body)
+	}
+	list := e.admin.do(e.h, "GET", "/api/hosts", "").Body.String()
+	if !strings.Contains(list, `"address":"nas.example.com"`) || !strings.Contains(list, `"address":"192.168.1.10"`) {
+		t.Fatalf("list: %s", list)
+	}
+	for _, bad := range []string{"http://nas", "nas:8080", "nas/x", "a b"} {
+		if rec := e.admin.do(e.h, "PUT", "/api/hosts/"+id+"/address", `{"address":"`+bad+`"}`); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%q: %d", bad, rec.Code)
+		}
+	}
+	// Empty clears it.
+	rec = e.admin.do(e.h, "PUT", "/api/hosts/"+id+"/address", `{"address":""}`)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), `"address"`) {
+		t.Fatalf("clear: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.admin.do(e.h, "PUT", "/api/hosts/zzzzzzzzzzzz/address", `{"address":"nas"}`); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown: %d", rec.Code)
+	}
+}
+
 func TestLocalHostRefusals(t *testing.T) {
 	e := b2NewEnv(t, nil)
 	if rec := e.admin.do(e.h, "POST", "/api/hosts/local/token", ""); rec.Code != http.StatusConflict {

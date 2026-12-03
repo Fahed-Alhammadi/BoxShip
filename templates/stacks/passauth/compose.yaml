@@ -1,0 +1,23 @@
+# PassAuth (BoxShip built-in stack template).
+# Values come from the stack's .env: ADMIN_USERNAME, ADMIN_PASSWORD, PUID, PGID, HTTP_PORT.
+services:
+  passauth:
+    image: ghcr.io/fahed-alhammadi/passauth:latest
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8087}:8080"
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      PASSAUTH_ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      PASSAUTH_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+    volumes:
+      - data:/data                  # PassAuth's database, icon cache and attachments
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]  # used only at startup to switch to PUID/PGID
+
+volumes:
+  data:

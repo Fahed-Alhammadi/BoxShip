@@ -8,6 +8,7 @@ import {
   removeHost,
   renameHost,
   repairHost,
+  setHostAddress,
   useHostAccess,
   type JoinToken,
 } from "../../api/hostsAdmin";
@@ -76,6 +77,79 @@ function RenameForm({ host }: { host: Host }) {
       )}
       {saved && (
         <p role="status" className="text-sm text-ok sm:basis-full">
+          Saved.
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** The IP or domain name published ports are opened at, e.g. 192.168.1.10 or nas.example.com. */
+function AddressForm({ host }: { host: Host }) {
+  const qc = useQueryClient();
+  const current = host.address ?? "";
+  const [address, setAddress] = useState(current);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const id = useId();
+  const hintId = useId();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      const h = await setHostAddress(host.id, address);
+      setAddress(h.address ?? "");
+      await qc.invalidateQueries({ queryKey: ["hosts"] });
+      setSaved(true);
+    } catch (ex) {
+      setError(ex instanceof Error ? ex.message : "Saving the address failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <label htmlFor={id} className="flex flex-1 flex-col gap-1 text-sm">
+          <span className="text-xs font-medium">IP address or domain name</span>
+          <input
+            id={id}
+            className={`${inputClass} font-mono text-code`}
+            placeholder="192.168.1.10"
+            value={address}
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={hintId}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              setSaved(false);
+            }}
+          />
+        </label>
+        <Button type="submit" variant="primary" disabled={busy || address.trim().toLowerCase() === current}>
+          Save
+        </Button>
+      </div>
+      <p id={hintId} className="text-xs text-muted">
+        A published port of a running container becomes a link to this address and the port, such as
+        http://192.168.1.10:8080. Without http://, a port or a path.{" "}
+        {host.kind === "local"
+          ? "Left empty, the address you opened BoxShip with is used."
+          : "Left empty, ports on this host are not links."}
+      </p>
+      {error && (
+        <p role="alert" className="text-sm text-bad">
+          {error}
+        </p>
+      )}
+      {saved && (
+        <p role="status" className="text-sm text-ok">
           Saved.
         </p>
       )}
@@ -278,7 +352,7 @@ function WhoHasAccess({ host }: { host: Host }) {
   );
 }
 
-/** /hosts/:hostId/settings (admin): rename, agent details, re-pair, remove, who has access. */
+/** /hosts/:hostId/settings (admin): rename, address, agent details, re-pair, remove, who has access. */
 export function HostSettingsPage() {
   const { hostId = "" } = useParams();
   const { host, isPending } = useHost(hostId);
@@ -291,11 +365,14 @@ export function HostSettingsPage() {
   const agent = host.kind === "agent";
   return (
     <div className="space-y-5">
-      <PageHeader title="Host settings" description="The host's name, its agent connection and who can use it." />
+      <PageHeader title="Host settings" description="The host's name and address, its agent connection and who can use it." />
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <div className="grid min-w-0 gap-5">
           <Card title="Name">
             <RenameForm host={host} />
+          </Card>
+          <Card title="Address">
+            <AddressForm host={host} />
           </Card>
           {agent && (
             <Card title="Agent">

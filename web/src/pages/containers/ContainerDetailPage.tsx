@@ -10,6 +10,7 @@ import {
   type ContainerInspect,
 } from "../../api/containers";
 import { useHost } from "../../api/hosts";
+import { hostLinkAddress, portUrl } from "./portLink";
 import { isSelfContainer, type ContainerAction } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ConsolePanel } from "../../components/ConsolePanel";
@@ -65,7 +66,7 @@ export function ContainerDetailPage() {
     mutationFn: (req: { action: ContainerAction } | { remove: true }) =>
       "action" in req
         ? api.post<void>(`${containerPath(hostId, id)}/${req.action}`)
-        : api.del(`${containerPath(hostId, id)}?force=1`),
+        : api.del(`${containerPath(hostId, id)}?stop=1`),
     onMutate: () => setActionError(null),
     onError: (err) => setActionError(err.message),
     onSuccess: (_d, req) => {
@@ -161,7 +162,7 @@ export function ContainerDetailPage() {
 
       <Tabs tabs={TABS} active={tab} onChange={setTab} label="Container sections" idPrefix="container-tab" />
       <TabPanel active={tab} idPrefix="container-tab">
-        {tab === "info" && <InfoTab c={c} hostId={hostId} />}
+        {tab === "info" && <InfoTab c={c} hostId={hostId} address={hostLinkAddress(host)} />}
         {tab === "logs" && <LogsTab hostId={hostId} container={{ id: c.Id, name }} />}
         {tab === "console" && (
           <Card>
@@ -231,12 +232,27 @@ function argv(a: string[] | null | undefined): string {
   return a?.length ? JSON.stringify(a) : "";
 }
 
-function InfoTab({ c, hostId }: { c: ContainerInspect; hostId: string }) {
+const publishedPort =
+  "inline-flex items-center gap-1 rounded border border-accent/40 bg-accent/10 px-1.5 font-mono text-code leading-6 text-accent";
+
+function InfoTab({ c, hostId, address }: { c: ContainerInspect; hostId: string; address: string }) {
   const st = c.State ?? {};
   const ports = Object.entries(c.NetworkSettings?.Ports ?? {}).flatMap(([port, binds]) =>
     binds?.length
-      ? binds.map((b) => ({ text: `${b.HostIp ? `${b.HostIp}:` : ""}${b.HostPort} → ${port}`, published: true }))
-      : [{ text: `${port} (not published)`, published: false }],
+      ? binds.map((b) => ({
+          text: `${b.HostIp ? `${b.HostIp}:` : ""}${b.HostPort} → ${port}`,
+          published: true,
+          // Wildcard binds (0.0.0.0, ::) are reached at the host's address; a specific one only at that IP.
+          url: st.Running
+            ? portUrl(
+                b.HostIp && b.HostIp !== "0.0.0.0" && b.HostIp !== "::" ? b.HostIp : address,
+                Number(b.HostPort),
+                b.HostIp,
+                port.split("/")[1] ?? "tcp",
+              )
+            : null,
+        }))
+      : [{ text: `${port} (not published)`, published: false, url: null }],
   );
   const networks = Object.entries(c.NetworkSettings?.Networks ?? {});
   const mounts = c.Mounts ?? [];
@@ -291,13 +307,25 @@ function InfoTab({ c, hostId }: { c: ContainerInspect; hostId: string }) {
           <ul className="flex flex-wrap gap-1.5">
             {ports.map((p) =>
               p.published ? (
-                <li
-                  key={p.text}
-                  title="Published on the host"
-                  className="inline-flex items-center gap-1 rounded border border-accent/40 bg-accent/10 px-1.5 font-mono text-code leading-6 text-accent"
-                >
-                  <Globe aria-hidden className="size-3.5 shrink-0" />
-                  {p.text}
+                <li key={p.text}>
+                  {p.url ? (
+                    <a
+                      href={p.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Open ${p.url}`}
+                      className={`${publishedPort} hover:border-accent hover:bg-accent/20 hover:underline`}
+                    >
+                      <Globe aria-hidden className="size-3.5 shrink-0" />
+                      {p.text}
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  ) : (
+                    <span title="Published on the host" className={publishedPort}>
+                      <Globe aria-hidden className="size-3.5 shrink-0" />
+                      {p.text}
+                    </span>
+                  )}
                 </li>
               ) : (
                 <li key={p.text} className="rounded border border-line bg-surface-2 px-1.5 font-mono text-code leading-6 text-muted">

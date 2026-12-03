@@ -167,6 +167,27 @@ func TestRemoveContainer(t *testing.T) {
 	wantError(t, e.req("DELETE", "/api/hosts/local/containers/abc"), 404, "container not found")
 }
 
+// stop=1 stops the container first and then removes it, so removing a running
+// container does not end in the engine's "stop it first" error.
+func TestRemoveContainerStopsFirst(t *testing.T) {
+	e := newEnv(t, nil)
+	rec := e.req("DELETE", "/api/hosts/local/containers/abc?stop=1&volumes=1")
+	if rec.Code != 204 {
+		t.Fatalf("code %d: %s", rec.Code, rec.Body)
+	}
+	calls := e.fake.Recorded()
+	if n := len(calls); n < 2 || calls[n-2] != "action abc stop" || calls[n-1] != "remove abc force=true volumes=true" {
+		t.Fatalf("calls %v", calls)
+	}
+	// A stop that fails for another reason does not block the removal.
+	e.fake.ActionErr = errors.New("cannot stop")
+	if rec := e.req("DELETE", "/api/hosts/local/containers/abc?stop=1"); rec.Code != 204 {
+		t.Fatalf("code %d: %s", rec.Code, rec.Body)
+	}
+	e.fake.ActionErr = docker.ErrNotFound
+	wantError(t, e.req("DELETE", "/api/hosts/local/containers/abc?stop=1"), 404, "container not found")
+}
+
 func TestUnreachableHost503(t *testing.T) {
 	e := newEnv(t, func(f *dockertest.FakeAPI) { f.PingErr = errors.New("permission denied on /var/run/docker.sock") })
 	wantError(t, e.req("GET", "/api/hosts/local/containers"), 503, "permission denied on /var/run/docker.sock")

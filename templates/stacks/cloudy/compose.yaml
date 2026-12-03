@@ -1,0 +1,24 @@
+# Cloudy (BoxShip built-in stack template).
+# Values come from the stack's .env: ADMIN_USERNAME, ADMIN_PASSWORD, PUID, PGID, HTTP_PORT.
+services:
+  cloudy:
+    image: ghcr.io/fahed-alhammadi/cloudy:latest
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "${HTTP_PORT:-8086}:8080"
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      CLOUDY_ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      CLOUDY_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+    volumes:
+      - app-data:/data              # your files; or a host folder, e.g. /mnt/cloudy:/data (NFS is fine)
+      - db-data:/var/lib/cloudy/db  # the database; or a host folder on a local disk (not NFS)
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]  # used only at startup to switch to PUID/PGID
+
+volumes:
+  app-data:
+  db-data:

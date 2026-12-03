@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router";
-import { ChevronLeft, Search } from "lucide-react";
+import { ChevronDown, ChevronLeft, ListFilter, Search } from "lucide-react";
 
 const tones = {
   ok: "bg-ok-bg text-ok",
@@ -199,6 +199,46 @@ export function SearchField({
         className={`${inputClass} w-full pl-9`}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
+
+/** A filter as a drop-down list; `label` is its accessible name. An option's `count` shows after its label. */
+export function FilterSelect<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { id: T; label: string; count?: number }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  // The list is marked (accent border) while it hides rows, so a short list is not mistaken for all of it.
+  const active = value !== options[0]?.id;
+  return (
+    <div className="relative">
+      <ListFilter
+        aria-hidden="true"
+        className={`pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 ${active ? "text-accent" : "text-muted"}`}
+      />
+      <select
+        aria-label={label}
+        className={`${inputClass} cursor-pointer appearance-none pr-9 pl-9 font-medium ${active ? "border-accent" : ""}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+      >
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.count === undefined ? o.label : `${o.label} (${o.count})`}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted"
       />
     </div>
   );

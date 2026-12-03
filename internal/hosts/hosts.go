@@ -73,6 +73,9 @@ type Host struct {
 	ProtectedContainerIDs []string `json:"protectedContainerIds,omitempty"`
 	// SameEngineAs lists the ids of other hosts that are the same engine.
 	SameEngineAs []string `json:"sameEngineAs,omitempty"`
+	// Address is the IP or domain name people reach this host's published
+	// ports at, set by an admin ("" = not set). Filled in by the server.
+	Address string `json:"address,omitempty"`
 	// Agent is set for agent hosts.
 	Agent *AgentInfo `json:"agent,omitempty"`
 }

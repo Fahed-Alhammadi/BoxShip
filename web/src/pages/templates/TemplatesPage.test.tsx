@@ -3,7 +3,8 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { TemplatesPage } from "./TemplatesPage";
-import { monogram } from "./TemplateTile";
+import { Box, Cloud, Database, Layers, Newspaper, ShieldCheck } from "lucide-react";
+import { templateIcon } from "./TemplateTile";
 import { nginxTemplate, redisTemplate, templatesResponse, wordpressTemplate } from "./fixtures";
 import { AuthContext, type AuthContextValue } from "../../auth/context";
 import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
@@ -112,11 +113,14 @@ describe("TemplatesPage list address", () => {
   });
 });
 
-describe("monogram", () => {
-  it.each([
-    ["Uptime Kuma", "UK"],
-    ["nginx", "NG"],
-    ["WordPress with MariaDB", "WW"],
-    ["", "?"],
-  ])("%s → %s", (title, want) => expect(monogram(title)).toBe(want));
+describe("templateIcon", () => {
+  const t = (title: string, categories: string[] | null, type: "container" | "stack" = "container") => ({ title, categories, type });
+  it("picks a symbol by a known word in the title, then by category, then by kind", () => {
+    expect(templateIcon(t("PostgreSQL", ["Tools"]))).toBe(Database);
+    expect(templateIcon(t("WordPress with MariaDB", ["CMS"], "stack"))).toBe(Newspaper);
+    expect(templateIcon(t("Nextcloud", ["Storage"], "stack"))).toBe(Cloud);
+    expect(templateIcon(t("My app", ["Unknown", "Security"]))).toBe(ShieldCheck);
+    expect(templateIcon(t("My app", null))).toBe(Box);
+    expect(templateIcon(t("My app", [], "stack"))).toBe(Layers);
+  });
 });

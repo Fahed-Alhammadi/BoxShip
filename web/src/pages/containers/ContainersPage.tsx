@@ -10,6 +10,7 @@ import {
   normalizeContainer,
   type Container,
   type ContainerAction,
+  type Port,
   type RawContainer,
 } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -19,7 +20,7 @@ import { RenameDialog } from "../../components/RenameDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
+import { Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
 import {
   Badge,
   Button,
@@ -38,6 +39,7 @@ import { formatPercent } from "../../components/charts/scale";
 import { formatBytes } from "../../format";
 import { SELF_REFUSED, STOPPED_STATES, actionsFor, formatPort, stateTone } from "./containerState";
 import { PortChip } from "./PortChip";
+import { hostLinkAddress } from "./portLink";
 
 const REFRESH_MS = 5000;
 const GROUPED_KEY = "boxship-containers-grouped";
@@ -58,10 +60,44 @@ function matchesState(c: Container, f: StateFilter): boolean {
   return f === "stopped" ? STOPPED_STATES.has(c.state) : c.state === f;
 }
 
+/** Row cells: tighter than the shared table so a host's containers fit on one screen. */
+const cell = "px-3 py-2";
+const th = "px-3 py-2.5 font-semibold whitespace-nowrap";
+/** Room for the name and image, so the actions stay in view at a laptop width. */
+const nameWidth = "max-w-[15rem] 2xl:max-w-[26rem]";
+/** Ports shown in a row before the rest fold into "+N". */
+const PORTS_SHOWN = 2;
+
+/** A container's ports on one line: published ones first, the rest behind "+N" (listed in its tooltip). */
+function PortList({ ports, address }: { ports: Port[]; address: string }) {
+  if (ports.length === 0) return <span className="text-muted">—</span>;
+  // Docker lists a published port once per address family (0.0.0.0 and ::): show it once.
+  const unique = [...new Map(ports.map((p) => [formatPort(p), p])).values()].sort(
+    (a, b) => Number(!!b.public) - Number(!!a.public),
+  );
+  const rest = unique.slice(PORTS_SHOWN);
+  return (
+    <div className="flex max-w-[14rem] flex-wrap items-center gap-1 2xl:max-w-none">
+      {unique.slice(0, PORTS_SHOWN).map((p) => (
+        <PortChip key={formatPort(p)} port={p} address={address} />
+      ))}
+      {rest.length > 0 && (
+        <span className="text-xs text-muted" title={rest.map(formatPort).join("\n")}>
+          +{rest.length}
+        </span>
+      )}
+    </div>
+  );
+}
+
 interface RemoveTarget {
   container: Container;
   volumes: boolean;
-  force: boolean;
+}
+
+/** Remove always stops a running container first (`stop=1`), so it never ends in "stop it first". */
+function removeQuery(volumes: boolean): string {
+  return volumes ? "?stop=1&volumes=1" : "?stop=1";
 }
 
 export function ContainersPage() {
@@ -84,7 +120,7 @@ export function ContainersPage() {
   };
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [bulkRemove, setBulkRemove] = useState<{ volumes: boolean; force: boolean } | null>(null);
+  const [bulkRemove, setBulkRemove] = useState<{ volumes: boolean } | null>(null);
   const [killTarget, setKillTarget] = useState<Container | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
   const [logsFor, setLogsFor] = useState<Container | null>(null);
@@ -108,11 +144,7 @@ export function ContainersPage() {
   const mutation = useMutation({
     mutationFn: (req: { id: string; action: ContainerAction } | { id: string; remove: RemoveTarget }) => {
       if ("action" in req) return api.post<void>(`${base}/${encodeURIComponent(req.id)}/${req.action}`);
-      const q = new URLSearchParams();
-      if (req.remove.force) q.set("force", "1");
-      if (req.remove.volumes) q.set("volumes", "1");
-      const qs = q.size ? `?${q}` : "";
-      return api.del(`${base}/${encodeURIComponent(req.id)}${qs}`);
+      return api.del(`${base}/${encodeURIComponent(req.id)}${removeQuery(req.remove.volumes)}`);
     },
     onMutate: () => setActionError(null),
     onError: (err) => setActionError(err.message),
@@ -142,6 +174,7 @@ export function ContainersPage() {
   const showUsage = usage.size > 0;
   const columns = 5 + (showUsage ? 2 : 0) + (grouped ? 0 : 1);
 
+  const linkAddress = hostLinkAddress(host);
   const boxes = useMemo(() => yardBoxes(list.data ?? [], updateIndex, host), [list.data, updateIndex, host]);
   // Rows in the order shown: piled by project like the yard, or as the engine lists them.
   const groups: [string, Container[]][] = useMemo(() => {
@@ -269,7 +302,7 @@ export function ContainersPage() {
           <RotateCw aria-hidden="true" />
           Restart
         </Button>
-        <Button variant="danger" disabled={canRemove.length === 0} onClick={() => setBulkRemove({ volumes: false, force: false })}>
+        <Button variant="danger" disabled={canRemove.length === 0} onClick={() => setBulkRemove({ volumes: false })}>
           <Trash2 aria-hidden="true" />
           Remove
         </Button>
@@ -280,13 +313,13 @@ export function ContainersPage() {
           <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="containers" disabled={bulk.busy} />
-              <th className={table.th}>Container</th>
-              <th className={table.th}>State</th>
-              {showUsage && <th className={`${table.th} text-right`}>CPU</th>}
-              {showUsage && <th className={`${table.th} text-right`}>Memory</th>}
-              <th className={table.th}>Ports</th>
-              {!grouped && <th className={table.th}>Project</th>}
-              <th className={`${table.th} text-right`}>Actions</th>
+              <th className={th}>Container</th>
+              <th className={th}>State</th>
+              {showUsage && <th className={`${th} text-right`}>CPU</th>}
+              {showUsage && <th className={`${th} text-right`}>Memory</th>}
+              <th className={th}>Ports</th>
+              {!grouped && <th className={th}>Project</th>}
+              <th className={`${th} text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -294,10 +327,15 @@ export function ContainersPage() {
               <Fragment key={group || "all"}>
                 {grouped && (
                   <tr className="border-b border-line bg-surface-2">
-                    <th scope="colgroup" colSpan={columns} className="px-4 py-2 text-left text-sm font-semibold">
-                      {group || "No project"}
-                      <span className="ml-2 font-normal text-muted">
-                        {rows.length} {rows.length === 1 ? "container" : "containers"}
+                    <th scope="colgroup" colSpan={columns} className="px-4 py-1.5 text-left text-xs font-semibold">
+                      <span className="inline-flex items-center gap-2">
+                        <Layers aria-hidden="true" className="size-3.5 text-muted" />
+                        <span className="text-sm">{group || "No project"}</span>
+                        <span className="font-normal text-muted">
+                          {rows.length} {rows.length === 1 ? "container" : "containers"}
+                          {rows.some((c) => c.state !== "running") &&
+                            `, ${rows.filter((c) => c.state === "running").length} running`}
+                        </span>
                       </span>
                     </th>
                   </tr>
@@ -312,15 +350,16 @@ export function ContainersPage() {
                   return (
                     <tr key={c.id} className={`${table.row} ${selection.has(c.id) ? "bg-accent-soft/50" : ""}`}>
                       <SelectCell selection={selection} id={c.id} name={c.name} />
-                      <td className={`${table.td} max-w-[30rem]`}>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link to={detail} className="text-base font-semibold text-fg hover:text-accent hover:underline">
+                      <td className={cell}>
+                        {/* The width limit sits on the blocks: a table cell ignores max-width. */}
+                        <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 ${nameWidth}`}>
+                          <Link to={detail} className="font-semibold text-fg hover:text-accent hover:underline">
                             {c.name}
                           </Link>
                           {self && <Badge tone="idle">BoxShip</Badge>}
                           <UpdateBadge hostId={hostId} targets={update ? [update] : undefined} />
                         </div>
-                        <div className="font-mono text-code break-all text-muted">
+                        <div className={`truncate font-mono text-xs text-muted ${nameWidth}`} title={c.image}>
                           {c.imageId ? (
                             <Link
                               to={`${hostPage}/images/${encodeURIComponent(c.imageId)}`}
@@ -333,19 +372,19 @@ export function ContainersPage() {
                           )}
                         </div>
                       </td>
-                      <td className={table.td}>
-                        <div className="flex flex-col items-start gap-0.5">
+                      <td className={`${cell} whitespace-nowrap`}>
+                        <div className="flex items-center gap-2">
                           <Badge tone={stateTone(c.state)}>{c.state}</Badge>
                           <span className="text-xs text-muted">{c.status}</span>
                         </div>
                       </td>
                       {showUsage && (
-                        <td className={`${table.td} text-right whitespace-nowrap tabular-nums`}>
+                        <td className={`${cell} text-right whitespace-nowrap tabular-nums`}>
                           {c.state === "running" ? formatPercent(usage.get(c.name)?.cpu) : <span className="text-muted">—</span>}
                         </td>
                       )}
                       {showUsage && (
-                        <td className={`${table.td} text-right whitespace-nowrap tabular-nums`}>
+                        <td className={`${cell} text-right whitespace-nowrap tabular-nums`}>
                           {c.state === "running" && usage.get(c.name)?.memUsed != null ? (
                             formatBytes(usage.get(c.name)!.memUsed!)
                           ) : (
@@ -353,22 +392,13 @@ export function ContainersPage() {
                           )}
                         </td>
                       )}
-                      <td className={table.td}>
-                        {c.ports.length === 0 ? (
-                          <span className="text-muted">—</span>
-                        ) : (
-                          <div className="flex max-w-[16rem] flex-wrap gap-1">
-                            {/* Docker lists a published port once per address family (0.0.0.0 and ::): show it once. */}
-                            {[...new Map(c.ports.map((p) => [formatPort(p), p])).values()].map((p) => (
-                              <PortChip key={formatPort(p)} port={p} />
-                            ))}
-                          </div>
-                        )}
+                      <td className={cell}>
+                        <PortList ports={c.ports} address={c.state === "running" ? linkAddress : ""} />
                       </td>
                       {!grouped && (
-                        <td className={table.td}>{c.composeProject || <span className="text-muted">—</span>}</td>
+                        <td className={cell}>{c.composeProject || <span className="text-muted">—</span>}</td>
                       )}
-                      <td className={`${table.td} py-1.5`}>
+                      <td className="px-3 py-1">
                         <div className="flex items-center justify-end gap-0.5">
                           {inline.map((a) => {
                             const I = iconFor[a.action as keyof typeof iconFor];
@@ -422,7 +452,6 @@ export function ContainersPage() {
                                     setRemoveTarget({
                                       container: c,
                                       volumes: false,
-                                      force: false,
                                     })
                                   }
                                 >
@@ -497,7 +526,11 @@ export function ContainersPage() {
             setRemoveTarget(null);
           }}
         >
-          <p>The container is deleted and cannot be recovered.</p>
+          <p>
+            {STOPPED_STATES.has(removeTarget.container.state)
+              ? "The container is deleted and cannot be recovered."
+              : "The container is stopped, then deleted. It cannot be recovered."}
+          </p>
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -505,14 +538,6 @@ export function ContainersPage() {
               onChange={(e) => setRemoveTarget({ ...removeTarget, volumes: e.target.checked })}
             />
             Also remove anonymous volumes
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={removeTarget.force}
-              onChange={(e) => setRemoveTarget({ ...removeTarget, force: e.target.checked })}
-            />
-            Force (kill first if running)
           </label>
         </ConfirmDialog>
       )}
@@ -524,15 +549,12 @@ export function ContainersPage() {
           danger
           onCancel={() => setBulkRemove(null)}
           onConfirm={() => {
-            const q = new URLSearchParams();
-            if (bulkRemove.force) q.set("force", "1");
-            if (bulkRemove.volumes) q.set("volumes", "1");
-            const qs = q.size ? `?${q}` : "";
+            const qs = removeQuery(bulkRemove.volumes);
             setBulkRemove(null);
             void bulk.run("Removing", "Removed", canRemove, (c) => c.name, (c) => api.del(`${base}/${encodeURIComponent(c.id)}${qs}`));
           }}
         >
-          <p>These containers are deleted and cannot be recovered:</p>
+          <p>These containers are deleted and cannot be recovered. Running ones are stopped first:</p>
           <p className="font-mono text-code break-all text-fg">{canRemove.map((c) => c.name).join(", ")}</p>
           {canRemove.length < chosen.length && <p>BoxShip's own container is left out.</p>}
           <label className="flex items-center gap-2">
@@ -542,14 +564,6 @@ export function ContainersPage() {
               onChange={(e) => setBulkRemove({ ...bulkRemove, volumes: e.target.checked })}
             />
             Also remove anonymous volumes
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={bulkRemove.force}
-              onChange={(e) => setBulkRemove({ ...bulkRemove, force: e.target.checked })}
-            />
-            Force (kill first if running)
           </label>
         </ConfirmDialog>
       )}

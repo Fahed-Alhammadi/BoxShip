@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
@@ -13,8 +13,8 @@ import {
 } from "../api/settings";
 import { useAuth } from "../auth/context";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { FormSection, SettingsHeader } from "../components/SettingsList";
-import { Button, ErrorBanner, inputClass, stickyBar } from "../components/ui";
+import { SettingRow, SettingsGroup, SettingsHeader, groupAnchor } from "../components/SettingsList";
+import { Button, ErrorBanner, Switch, inputClass, stickyBar } from "../components/ui";
 import { formatBytes } from "../format";
 
 type Form = Record<NumericSetting, string> & {
@@ -234,43 +234,83 @@ function NumberField({
   value,
   bounds,
   error,
+  nested,
   onChange,
 }: {
   def: FieldDef;
   value: string;
   bounds: [number, number];
   error?: string;
+  nested?: boolean;
   onChange: (v: string) => void;
 }) {
   const id = useId();
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-sm font-medium">
-        {def.label}
-      </label>
-      <div className="flex items-center gap-2">
-        <input
-          id={id}
-          type="number"
-          inputMode="numeric"
-          min={bounds[0]}
-          max={bounds[1]}
-          step={1}
-          className={`${inputClass} w-32`}
-          value={value}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={`${id}-hint`}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <span className="text-sm text-muted">{def.unit}</span>
-      </div>
-      <p id={`${id}-hint`} className="text-xs text-muted">
-        {bounds[0]}–{bounds[1]} {def.unit}.{def.hint ? ` ${def.hint}` : ""}
-      </p>
-      {error && <p className="text-xs text-bad">{error}</p>}
-    </div>
+    <SettingRow
+      label={def.label}
+      htmlFor={id}
+      hintId={`${id}-hint`}
+      hint={
+        <>
+          {def.hint ? `${def.hint} ` : ""}
+          {bounds[0]}–{bounds[1]} {def.unit}.
+        </>
+      }
+      error={error}
+      nested={nested}
+      control={
+        <div className="flex items-center gap-2">
+          <input
+            id={id}
+            type="number"
+            inputMode="numeric"
+            min={bounds[0]}
+            max={bounds[1]}
+            step={1}
+            className={`${inputClass} w-24 text-right tabular-nums ${error ? "border-bad" : ""}`}
+            value={value}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={`${id}-hint`}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <span className="w-20 text-sm text-muted">{def.unit}</span>
+        </div>
+      }
+    />
   );
 }
+
+/** An on/off setting: the name and help on the left, the switch on the right. */
+function SwitchField({
+  label,
+  hint,
+  checked,
+  onChange,
+  children,
+}: {
+  label: string;
+  hint: ReactNode;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <SettingRow
+      label={label}
+      htmlFor={id}
+      hintId={`${id}-hint`}
+      hint={hint}
+      control={<Switch id={id} checked={checked} aria-describedby={`${id}-hint`} onChange={(e) => onChange(e.target.checked)} />}
+    >
+      {children}
+    </SettingRow>
+  );
+}
+
+/** Group titles in page order, for the "On this page" list. */
+const GROUP_TITLES = [...groups.map((g) => g.title), "App templates", "Metrics", "Image updates", "BoxShip updates", "Logging"];
+
 
 function SettingsForm({ data }: { data: ServerSettingsResponse }) {
   const queryClient = useQueryClient();
@@ -280,12 +320,6 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
   const [toast, setToast] = useState(false);
   const levelId = useId();
   const urlId = useId();
-  const privateId = useId();
-  const metricsId = useId();
-  const updatesId = useId();
-  const hubId = useId();
-  const downloadId = useId();
-  const keepId = useId();
   const keepPrevious = form.updatesKeepRollbackDays.trim() !== "0";
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
@@ -363,117 +397,89 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
   const errorFor = (k: string) => (fieldError?.field === k ? fieldError.message : undefined);
   const generalError = mutation.error && !(mutation.error instanceof ApiError && mutation.error.field) ? mutation.error.message : null;
 
+  const num = (f: FieldDef, nested = false) => (
+    <NumberField
+      key={f.name}
+      def={f}
+      value={form[f.name]}
+      bounds={f.name === "updatesKeepRollbackDays" ? [1, data.bounds[f.name][1]] : data.bounds[f.name]}
+      error={errorFor(f.name)}
+      nested={nested}
+      onChange={(v) => set(f.name, v)}
+    />
+  );
+
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
+    <form onSubmit={submit} className="space-y-8" noValidate>
       {generalError && <ErrorBanner>{generalError}</ErrorBanner>}
       {groups.map((g) => (
-        <FormSection key={g.title} title={g.title} description={g.description} columns>
-          {g.fields.map((f) => (
-            <NumberField
-              key={f.name}
-              def={f}
-              value={form[f.name]}
-              bounds={data.bounds[f.name]}
-              error={errorFor(f.name)}
-              onChange={(v) => set(f.name, v)}
-            />
-          ))}
-        </FormSection>
+        <SettingsGroup key={g.title} title={g.title} description={g.description}>
+          {g.fields.map((f) => num(f))}
+        </SettingsGroup>
       ))}
-      <FormSection title="App templates" description="An extra template list and how long it is kept." columns>
-        <div className="space-y-1">
-          <label htmlFor={urlId} className="block text-sm font-medium">
-            Template list address
-          </label>
-          <input
-            id={urlId}
-            type="url"
-            inputMode="url"
-            placeholder="https://example.com/templates.json"
-            className={`${inputClass} w-full`}
-            value={form.templatesUrl}
-            aria-invalid={errorFor("templatesUrl") ? true : undefined}
-            aria-describedby={`${urlId}-hint`}
-            onChange={(e) => set("templatesUrl", e.target.value)}
-          />
-          <p id={`${urlId}-hint`} className="text-xs text-muted">
-            A v2/v3 app-template JSON list, added to the built-in templates. Leave empty for the built-in list only.
-          </p>
-          {errorFor("templatesUrl") && <p className="text-xs text-bad">{errorFor("templatesUrl")}</p>}
-        </div>
-        <NumberField
-          def={templateCacheField}
-          value={form.templateCacheMinutes}
-          bounds={data.bounds.templateCacheMinutes}
-          error={errorFor("templateCacheMinutes")}
-          onChange={(v) => set("templateCacheMinutes", v)}
+      <SettingsGroup title="App templates" description="An extra template list and how long it is kept.">
+        <SettingRow
+          wide
+          label="Template list address"
+          htmlFor={urlId}
+          hintId={`${urlId}-hint`}
+          hint="A v2/v3 app-template JSON list, added to the built-in templates. Leave empty for the built-in list only."
+          error={errorFor("templatesUrl")}
+          control={
+            <input
+              id={urlId}
+              type="url"
+              inputMode="url"
+              placeholder="https://example.com/templates.json"
+              className={`${inputClass} w-full font-mono text-code`}
+              value={form.templatesUrl}
+              aria-invalid={errorFor("templatesUrl") ? true : undefined}
+              aria-describedby={`${urlId}-hint`}
+              onChange={(e) => set("templatesUrl", e.target.value)}
+            />
+          }
         />
-        <div className="space-y-1">
-          <label htmlFor={privateId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-            <input
-              id={privateId}
-              type="checkbox"
-              className="size-4 cursor-pointer accent-accent"
-              checked={form.fetchPrivateNetworks}
-              aria-describedby={`${privateId}-hint`}
-              onChange={(e) => set("fetchPrivateNetworks", e.target.checked)}
-            />
-            Allow template and Git addresses on private networks
-          </label>
-          <p id={`${privateId}-hint`} className="pl-6 text-xs text-muted">
-            For a template list or Git server on your own network (10.x, 172.16–31.x, 192.168.x). Local and link-local
-            addresses stay blocked.
-          </p>
-        </div>
-      </FormSection>
-      <FormSection title="Metrics" description="History for the host and container dashboards." columns>
-        <div className="space-y-1">
-          <label htmlFor={metricsId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-            <input
-              id={metricsId}
-              type="checkbox"
-              className="size-4 cursor-pointer accent-accent"
-              checked={form.metricsEnabled}
-              aria-describedby={`${metricsId}-hint`}
-              onChange={(e) => set("metricsEnabled", e.target.checked)}
-            />
-            Keep metrics history
-          </label>
-          <p id={`${metricsId}-hint`} className="pl-6 text-xs text-muted">
-            Stores host and container CPU, memory, network and disk use for the dashboards. Live views work either way.
-          </p>
-        </div>
-        {metricsFields.map((f) => (
-          <NumberField
-            key={f.name}
-            def={f}
-            value={form[f.name]}
-            bounds={data.bounds[f.name]}
-            error={errorFor(f.name)}
-            onChange={(v) => set(f.name, v)}
-          />
-        ))}
-        {sizeEstimate(form) && (
-          <p className="rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-muted">{sizeEstimate(form)}</p>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="danger"
-            disabled={deleteHistory.isPending}
-            onClick={() => {
-              setDeleted(false);
-              setConfirmDelete(true);
-            }}
-          >
-            Delete history
-          </Button>
-          {deleted && (
-            <span role="status" className="text-sm text-ok">
-              History deleted.
-            </span>
-          )}
-        </div>
-        {deleteHistory.error && <ErrorBanner>{deleteHistory.error.message}</ErrorBanner>}
+        {num(templateCacheField)}
+        <SwitchField
+          label="Allow template and Git addresses on private networks"
+          hint="For a template list or Git server on your own network (10.x, 172.16–31.x, 192.168.x). Local and link-local addresses stay blocked."
+          checked={form.fetchPrivateNetworks}
+          onChange={(on) => set("fetchPrivateNetworks", on)}
+        />
+      </SettingsGroup>
+      <SettingsGroup title="Metrics" description="History for the host and container dashboards.">
+        <SwitchField
+          label="Keep metrics history"
+          hint="Stores host and container CPU, memory, network and disk use for the dashboards. Live views work either way."
+          checked={form.metricsEnabled}
+          onChange={(on) => set("metricsEnabled", on)}
+        />
+        {metricsFields.map((f) => num(f))}
+        <SettingRow
+          label="Stored history"
+          hint={sizeEstimate(form) ?? "Stored metrics of every host and container."}
+          control={
+            <div className="flex flex-wrap items-center gap-2">
+              {deleted && (
+                <span role="status" className="text-sm text-ok">
+                  History deleted.
+                </span>
+              )}
+              <Button
+                variant="danger"
+                disabled={deleteHistory.isPending}
+                onClick={() => {
+                  setDeleted(false);
+                  setConfirmDelete(true);
+                }}
+              >
+                Delete history
+              </Button>
+            </div>
+          }
+        >
+          {deleteHistory.error && <ErrorBanner>{deleteHistory.error.message}</ErrorBanner>}
+        </SettingRow>
         {confirmDelete && (
           <ConfirmDialog
             title="Delete all metrics history?"
@@ -488,137 +494,70 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
             Stored metrics of every host and container are removed. New samples start with the next interval.
           </ConfirmDialog>
         )}
-      </FormSection>
-      <FormSection title="Image updates" description="How container images are checked for newer versions and updated." columns>
-        <div className="space-y-1">
-          <label htmlFor={updatesId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-            <input
-              id={updatesId}
-              type="checkbox"
-              className="size-4 cursor-pointer accent-accent"
-              checked={form.updatesCheckEnabled}
-              aria-describedby={`${updatesId}-hint`}
-              onChange={(e) => set("updatesCheckEnabled", e.target.checked)}
-            />
-            Check for newer images
-          </label>
-          <p id={`${updatesId}-hint`} className="pl-6 text-xs text-muted">
-            Compares each running container&apos;s image with its registry. Containers and stacks set to Automatic on a
-            host&apos;s Updates page are updated right after a check; everything else waits for a click.
-          </p>
-        </div>
-        {imageUpdateFields.map((f) => (
-          <NumberField
-            key={f.name}
-            def={f}
-            value={form[f.name]}
-            bounds={data.bounds[f.name]}
-            error={errorFor(f.name)}
-            onChange={(v) => set(f.name, v)}
-          />
-        ))}
-        <div className="space-y-2">
-          <div className="space-y-1">
-            <label htmlFor={keepId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-              <input
-                id={keepId}
-                type="checkbox"
-                className="size-4 cursor-pointer accent-accent"
-                checked={keepPrevious}
-                aria-describedby={`${keepId}-hint`}
-                onChange={(e) => set("updatesKeepRollbackDays", e.target.checked ? KEEP_ROLLBACK_DEFAULT_DAYS : "0")}
-              />
-              Keep the previous version after an update
-            </label>
-            <p id={`${keepId}-hint`} className="pl-6 text-xs text-muted">
-              {keepPrevious
-                ? "The old image stays on the host so you can roll back with one click."
-                : "The old image is deleted right after a successful update. Rolling back later is not possible."}
-            </p>
-          </div>
-          {keepPrevious && (
-            <div className="pl-6">
-              <NumberField
-                def={keepRollbackField}
-                value={form.updatesKeepRollbackDays}
-                bounds={[1, data.bounds.updatesKeepRollbackDays[1]]}
-                error={errorFor("updatesKeepRollbackDays")}
-                onChange={(v) => set("updatesKeepRollbackDays", v)}
-              />
-            </div>
-          )}
-        </div>
-        <div className="space-y-1">
-          <label htmlFor={hubId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-            <input
-              id={hubId}
-              type="checkbox"
-              className="size-4 cursor-pointer accent-accent"
-              checked={form.updatesHubThroughEngine}
-              aria-describedby={`${hubId}-hint`}
-              onChange={(e) => set("updatesHubThroughEngine", e.target.checked)}
-            />
-            Ask Docker Hub through each host&apos;s engine
-          </label>
-          <p id={`${hubId}-hint`} className="pl-6 text-xs text-muted">
-            By default the server asks Docker Hub itself with requests that do not count as pulls.
-          </p>
+      </SettingsGroup>
+      <SettingsGroup title="Image updates" description="How container images are checked for newer versions and updated.">
+        <SwitchField
+          label="Check for newer images"
+          hint="Compares each running container's image with its registry. Containers and stacks set to Automatic on a host's Updates page are updated right after a check; everything else waits for a click."
+          checked={form.updatesCheckEnabled}
+          onChange={(on) => set("updatesCheckEnabled", on)}
+        />
+        {imageUpdateFields.map((f) => num(f))}
+        <SwitchField
+          label="Keep the previous version after an update"
+          hint={
+            keepPrevious
+              ? "The old image stays on the host so you can roll back with one click."
+              : "The old image is deleted right after a successful update. Rolling back later is not possible."
+          }
+          checked={keepPrevious}
+          onChange={(on) => set("updatesKeepRollbackDays", on ? KEEP_ROLLBACK_DEFAULT_DAYS : "0")}
+        />
+        {keepPrevious && num(keepRollbackField, true)}
+        <SwitchField
+          label="Ask Docker Hub through each host's engine"
+          hint="By default the server asks Docker Hub itself with requests that do not count as pulls."
+          checked={form.updatesHubThroughEngine}
+          onChange={(on) => set("updatesHubThroughEngine", on)}
+        >
           {form.updatesHubThroughEngine && (
-            <p role="note" className="ml-6 rounded-md bg-warn-bg px-2 py-1 text-xs text-warn">
+            <p role="note" className="mt-2 rounded-md bg-warn-bg px-3 py-2 text-xs text-warn">
               {HUB_ENGINE_COST}
             </p>
           )}
-        </div>
-      </FormSection>
-      <FormSection title="BoxShip updates" description="New versions of this server and its agents." columns>
-        <div className="space-y-1">
-          <label htmlFor={downloadId} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-            <input
-              id={downloadId}
-              type="checkbox"
-              className="size-4 cursor-pointer accent-accent"
-              checked={form.selfUpdateDownload}
-              aria-describedby={`${downloadId}-hint`}
-              onChange={(e) => set("selfUpdateDownload", e.target.checked)}
-            />
-            Download new versions in the background
-          </label>
-          <p id={`${downloadId}-hint`} className="pl-6 text-xs text-muted">
-            Nothing changes until you choose Update in Settings → BoxShip updates.
-          </p>
-        </div>
-        {selfUpdateFields.map((f) => (
-          <NumberField
-            key={f.name}
-            def={f}
-            value={form[f.name]}
-            bounds={data.bounds[f.name]}
-            error={errorFor(f.name)}
-            onChange={(v) => set(f.name, v)}
-          />
-        ))}
-      </FormSection>
-      <FormSection title="Logging" description="How much the server writes to its log." columns>
-        <div className="space-y-1">
-        <label htmlFor={levelId} className="block text-sm font-medium">
-          Log level
-        </label>
-        <select
-          id={levelId}
-          className={`${inputClass} w-40`}
-          value={form.logLevel}
-          onChange={(e) => set("logLevel", e.target.value)}
-        >
-          {data.logLevels.map((l) => (
-            <option key={l} value={l}>
-              {l}
-            </option>
-          ))}
-        </select>
-        <p className="text-xs text-muted">Changes the server log output immediately.</p>
-        {errorFor("logLevel") && <p className="text-xs text-bad">{errorFor("logLevel")}</p>}
-        </div>
-      </FormSection>
+        </SwitchField>
+      </SettingsGroup>
+      <SettingsGroup title="BoxShip updates" description="New versions of this server and its agents.">
+        <SwitchField
+          label="Download new versions in the background"
+          hint="Nothing changes until you choose Update in Settings → BoxShip updates."
+          checked={form.selfUpdateDownload}
+          onChange={(on) => set("selfUpdateDownload", on)}
+        />
+        {selfUpdateFields.map((f) => num(f))}
+      </SettingsGroup>
+      <SettingsGroup title="Logging" description="How much the server writes to its log.">
+        <SettingRow
+          label="Log level"
+          htmlFor={levelId}
+          hint="Changes the server log output immediately."
+          error={errorFor("logLevel")}
+          control={
+            <select
+              id={levelId}
+              className={`${inputClass} w-40 cursor-pointer`}
+              value={form.logLevel}
+              onChange={(e) => set("logLevel", e.target.value)}
+            >
+              {data.logLevels.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          }
+        />
+      </SettingsGroup>
       <div className={stickyBar}>
         {toast ? (
           <span role="status" className="text-sm text-ok">
@@ -651,7 +590,7 @@ export function ServerSettingsPage() {
   const q = useServerSettings(isAdmin);
 
   return (
-    <section className="mx-auto max-w-4xl space-y-4">
+    <section className="mx-auto max-w-5xl space-y-6">
       <SettingsHeader
         title="Server"
         description="Applied right away, without a restart."
@@ -659,11 +598,27 @@ export function ServerSettingsPage() {
       {!isAdmin ? (
         <p className="text-sm text-muted">Only administrators can change server settings.</p>
       ) : (
-        <>
-          {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
-          {q.isPending && !q.error && <p className="text-muted">Loading…</p>}
-          {q.data && <SettingsForm data={q.data} />}
-        </>
+        <div className="lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10">
+          <nav aria-label="On this page" className="hidden lg:block">
+            <ul className="sticky top-20 space-y-0.5 border-l border-line text-sm">
+              {GROUP_TITLES.map((t) => (
+                <li key={t}>
+                  <a
+                    href={`#${groupAnchor(t)}`}
+                    className="-ml-px block border-l border-transparent py-1 pl-3 text-muted hover:border-line-strong hover:text-fg"
+                  >
+                    {t}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="min-w-0 space-y-4">
+            {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
+            {q.isPending && !q.error && <p className="text-muted">Loading…</p>}
+            {q.data && <SettingsForm data={q.data} />}
+          </div>
+        </div>
       )}
     </section>
   );

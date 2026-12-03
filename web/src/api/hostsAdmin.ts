@@ -59,6 +59,11 @@ export async function renameHost(hostId: string, name: string): Promise<Host> {
   return (await res.json()) as Host;
 }
 
+/** Sets the address the host's published ports are opened at; "" clears it. */
+export function setHostAddress(hostId: string, address: string): Promise<Host> {
+  return api.put<Host>(`${hostUrl(hostId)}/address`, { address: address.trim() });
+}
+
 /** New join token; the host's current agent key is revoked and its agent disconnected. */
 export function repairHost(hostId: string): Promise<JoinToken> {
   return api.post<JoinToken>(`${hostUrl(hostId)}/token`);

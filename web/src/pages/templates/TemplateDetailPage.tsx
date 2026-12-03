@@ -12,7 +12,7 @@ import {
 import type { Template, TemplateEnvField } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BackLink, Badge, Button, Card, ErrorBanner, inputClass } from "../../components/ui";
-import { MonogramTile, TypeBadge } from "./TemplateTile";
+import { TemplateIconTile, TypeBadge } from "./TemplateTile";
 
 const STACK_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
@@ -170,7 +170,7 @@ function TemplateDetail({ hostId, template }: { hostId: string; template: Templa
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start gap-4 rounded-lg border border-line bg-surface p-5 shadow-xs">
-        <MonogramTile title={template.title} size="lg" />
+        <TemplateIconTile template={template} size="lg" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-semibold tracking-tight">{template.title}</h3>

@@ -35,7 +35,7 @@ func (s *server) handleListHosts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	writeJSON(w, http.StatusOK, s.withAddresses(r.Context(), list))
 }
 
 // hostAPI resolves {hostID} for the signed-in user and requires the host

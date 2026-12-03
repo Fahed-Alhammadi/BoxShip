@@ -5,7 +5,7 @@ import { matchesTemplate, refreshTemplates, templateCategories, templatesKey, us
 import { AuthContext } from "../../auth/context";
 import { RefreshCw } from "lucide-react";
 import { Badge, Button, ErrorBanner, PageHeader, SearchField, Segmented } from "../../components/ui";
-import { MonogramTile, TypeBadge } from "./TemplateTile";
+import { TemplateIconTile, TypeBadge } from "./TemplateTile";
 
 type TypeFilter = "all" | "container" | "stack";
 
@@ -114,7 +114,7 @@ export function TemplatesPage() {
               className="flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-xs transition-colors hover:border-accent/50 hover:bg-surface-2"
             >
               <span className="flex min-w-0 items-start gap-3">
-                <MonogramTile title={t.title} />
+                <TemplateIconTile template={t} />
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="block truncate font-medium text-fg">{t.title}</span>
                   <span className="flex flex-wrap items-center gap-1.5">
