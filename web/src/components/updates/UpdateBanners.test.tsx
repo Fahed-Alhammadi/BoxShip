@@ -194,6 +194,34 @@ describe("UpdateJobDialog", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Stopped at the first failure: stopped at blog");
   });
 
+  it("shows how far a running update is", async () => {
+    api([], [b4Job({ progress: { step: 1, steps: 3, label: "Downloading the new image", percent: 60, doneBytes: 62914560, totalBytes: 104857600 } })]);
+    renderWithProviders(<UpdateJobDialog jobId={B4_JOB} onClose={() => {}} />);
+    const bar = await screen.findByRole("progressbar", { name: "Update progress" });
+    expect(bar).toHaveAttribute("aria-valuenow", "20");
+    expect(screen.getByText(/Step 1 of 3 · Downloading the new image/)).toBeInTheDocument();
+    expect(screen.getByText(/60 MiB downloaded/)).toBeInTheDocument();
+    expect(screen.getByText("20%")).toBeInTheDocument();
+  });
+
+  it("counts finished targets of an update-all job", async () => {
+    api([], [b4Job({ kind: "host-all", target: "local", items: [
+      { kind: "container", target: "web", status: "done" },
+      { kind: "container", target: "db", status: "running" },
+    ], progress: { step: 2, steps: 3, label: "Replacing the container" } })]);
+    renderWithProviders(<UpdateJobDialog jobId={B4_JOB} onClose={() => {}} />);
+    const bar = await screen.findByRole("progressbar", { name: "Update progress" });
+    expect(bar).toHaveAttribute("aria-valuenow", "67");
+    expect(screen.getByText(/Item 2 of 2 · Step 2 of 3 · Replacing the container/)).toBeInTheDocument();
+  });
+
+  it("has no progress bar once the job ended", async () => {
+    api([], [b4Job({ status: "done" })]);
+    renderWithProviders(<UpdateJobDialog jobId={B4_JOB} onClose={() => {}} />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Updated");
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
   it("closes while running and says the job continues", async () => {
     const onClose = vi.fn();
     api([], [b4Job()]);

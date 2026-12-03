@@ -1159,7 +1159,13 @@ func (e *Engine) pull(w http.ResponseWriter, r *http.Request) {
 		for p := int64(1); p <= 4; p++ {
 			cur := sizes[k] * p / 4
 			send(map[string]any{"status": "Downloading", "progressDetail": map[string]any{"current": cur, "total": sizes[k]}, "progress": fmt.Sprintf("[%s>%s] %.1fMB/%.1fMB", strings.Repeat("=", int(p*12)), strings.Repeat(" ", int(48-p*12)), float64(cur)/1e6, float64(sizes[k])/1e6), "id": l})
-			time.Sleep(60 * time.Millisecond)
+			// An update pulls by digest: slow enough for shot 59 to catch the
+			// progress bar part-way.
+			if isDigest {
+				time.Sleep(350 * time.Millisecond)
+			} else {
+				time.Sleep(60 * time.Millisecond)
+			}
 		}
 		send(map[string]any{"status": "Download complete", "progressDetail": map[string]any{}, "id": l})
 	}

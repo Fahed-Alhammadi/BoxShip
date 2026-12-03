@@ -196,10 +196,28 @@ type Job struct {
 	StartedBy int64      `json:"startedBy"`       // 0 = unknown (deleted user)
 	StartedAt time.Time  `json:"startedAt"`
 	EndedAt   *time.Time `json:"endedAt,omitempty"`
+	// Progress is where a running job is; nil before the first stage and
+	// once the job ended. Kept in memory only.
+	Progress *Progress `json:"progress,omitempty"`
 	// Plan is the update's structured undo plan (tags, pins, containers it
 	// will touch), saved before the first change so restart recovery and the
 	// sweep never depend on step text. Not sent to clients.
 	Plan json.RawMessage `json:"-"`
+}
+
+// Progress says how far a running job is: stage Step of Steps (Label says
+// what it does) and, for a download, how much of it is done. For a job
+// with Items it describes the item that runs now.
+type Progress struct {
+	Step  int    `json:"step"` // 1-based
+	Steps int    `json:"steps"`
+	Label string `json:"label"`
+	// Percent of this stage, 0-100; nil when the stage cannot be measured
+	// (replacing a container, waiting for it to be healthy).
+	Percent *int `json:"percent,omitempty"`
+	// DoneBytes of TotalBytes downloaded so far (0 when not known).
+	DoneBytes  int64 `json:"doneBytes,omitempty"`
+	TotalBytes int64 `json:"totalBytes,omitempty"`
 }
 
 // Step levels.

@@ -2,7 +2,7 @@
 // node tools/capture.mjs <outdir> <phase> [only=NN,NN]
 //   main     : everything except the phases below
 //   settings : 19, 54 (run after `node seed.mjs reset-settings`)
-//   job      : 52 (uses up grafana's update)
+//   job      : 52 and, part-way through the same job, 59 (uses up grafana's update)
 //   brand    : 48, 49 (run after `node seed.mjs branding`)
 // Playwright from a global install; PLAYWRIGHT=<path to its index.mjs> to use another.
 const { chromium } = await import(process.env.PLAYWRIGHT ?? "/opt/homebrew/lib/node_modules/playwright/index.mjs");
@@ -216,6 +216,10 @@ const shots = {
       await p.waitForTimeout(800);
       const dlg = p.getByRole("dialog");
       await dlg.getByRole("button", { name: /^Update/ }).last().click().catch(() => {});
+      // 59: the same job part-way through its download.
+      await p.waitForFunction(() => Number(document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")) >= 12, null, { timeout: 20000 })
+        .then(() => p.screenshot({ path: `${out}/59-update-progress.png` }))
+        .catch(() => console.log("59-update-progress", "FAILED: the download progress was not seen"));
       await p.getByText(/Updated|done|Done/).first().waitFor({ timeout: 60000 }).catch(() => {});
       await p.waitForTimeout(2000);
     }],

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { isFinalJob, useUpdateJob } from "../../api/updates";
 import type { UpdateJob, UpdateStep } from "../../api/types";
+import { formatBytes } from "../../format";
 import { Badge, Button, ErrorBanner } from "../ui";
 import { jobLook, jobTitle } from "./shared";
 
@@ -18,6 +19,66 @@ function time(at: string): string {
 }
 
 const isRollbackJob = (j: UpdateJob) => j.kind === "rollback-container" || j.kind === "rollback-stack";
+
+const FINAL_ITEM = new Set(["done", "failed", "rolled-back", "skipped", "interrupted"]);
+
+/**
+ * How far a running job is, 0-100: finished stages plus the measured part
+ * of the current one; for a job with several targets, finished targets
+ * plus the current target's share.
+ */
+export function overallPercent(job: UpdateJob): number {
+  const p = job.progress;
+  const inner = p && p.steps > 0 ? (Math.max(p.step - 1, 0) + (p.percent ?? 0) / 100) / p.steps : 0;
+  const items = job.items ?? [];
+  if (items.length === 0) return Math.round(Math.min(inner, 1) * 100);
+  const finished = items.filter((it) => FINAL_ITEM.has(it.status)).length;
+  return Math.round(Math.min((finished + (finished < items.length ? inner : 0)) / items.length, 1) * 100);
+}
+
+/** The bar and the line that say what is done and what is left. */
+function Progress({ job }: { job: UpdateJob }) {
+  const p = job.progress;
+  const items = job.items ?? [];
+  if (!p && items.length === 0) return null;
+  const percent = overallPercent(job);
+  const finished = items.filter((it) => FINAL_ITEM.has(it.status)).length;
+  const parts: string[] = [];
+  if (items.length > 0) parts.push(`Item ${Math.min(finished + 1, items.length)} of ${items.length}`);
+  if (p) {
+    parts.push(`Step ${p.step} of ${p.steps}`);
+    parts.push(p.label);
+  }
+  // One percentage only (the whole job, on the right). The engine tells a
+  // layer's size only when that layer starts, so there is no honest total:
+  // the download says how much has arrived.
+  const download = p?.doneBytes ? `${formatBytes(p.doneBytes)} downloaded` : "";
+  return (
+    <div className="mt-3 space-y-1.5">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <p className="min-w-0">
+          {parts.join(" · ")}
+          {download && <span className="text-muted tabular-nums"> · {download}</span>}
+        </p>
+        <span className="shrink-0 font-medium tabular-nums">{percent}%</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Update progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        aria-valuetext={`${percent}% done${p ? `, ${p.label}` : ""}`}
+        className="h-2 overflow-hidden rounded-full bg-line"
+      >
+        <div
+          className="h-full rounded-full bg-accent transition-[width] duration-500 motion-reduce:transition-none"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
 /** The closing explanation of a finished job. */
 function Outcome({ job }: { job: UpdateJob }) {
@@ -130,6 +191,8 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
 
         {error && !job && <div className="mt-3"><ErrorBanner>{error.message}</ErrorBanner></div>}
         {!job && !error && <p className="mt-3 text-sm text-muted">Starting…</p>}
+
+        {job && !final && <Progress job={job} />}
 
         {job?.items && job.items.length > 0 && (
           <ol aria-label="Targets" className="mt-3 space-y-1 text-sm">

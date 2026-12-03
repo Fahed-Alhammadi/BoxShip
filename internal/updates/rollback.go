@@ -109,7 +109,7 @@ func (u *Updater) rollbackContainer(ctx context.Context, j *JobHandle, hostID, c
 		return u.undoTag(ctx, j, api, te, JobFailed, err)
 	}
 	t.Ref = rec.ImageRef
-	if _, status, err := u.recreate(ctx, j, api, t, d, rec.OldImageID, false); err != nil {
+	if _, status, err := u.recreate(ctx, j, api, t, d, rec.OldImageID, false, 1, 2); err != nil {
 		return u.undoTag(ctx, j, api, te, status, err)
 	}
 	rctx, cancel := detached(ctx, undoTimeout)

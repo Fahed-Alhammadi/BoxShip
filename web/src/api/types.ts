@@ -637,6 +637,19 @@ export interface UpdateJob {
   startedBy: number;
   startedAt: string;
   endedAt?: string;
+  /** Where a running job is; absent before its first stage and once it ended. */
+  progress?: UpdateProgress;
+}
+
+/** Stage `step` of `steps`, and how much of a download is done. */
+export interface UpdateProgress {
+  step: number;
+  steps: number;
+  label: string;
+  /** Percent of this stage; absent when the stage cannot be measured. */
+  percent?: number;
+  doneBytes?: number;
+  totalBytes?: number;
 }
 
 /** 202 answer of every update, rollback and self-update request. */

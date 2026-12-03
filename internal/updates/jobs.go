@@ -317,6 +317,8 @@ type JobHandle struct {
 	js   *Jobs
 	done chan struct{}
 
+	part, parts int // the stage's current part (Portion); guarded by mu
+
 	mu      sync.Mutex
 	job     Job
 	dropped int  // steps left out between the head and the tail
@@ -349,7 +351,58 @@ func (h *JobHandle) Snapshot() Job {
 	j.Steps = append([]Step(nil), h.job.Steps...)
 	j.Items = append([]JobItem(nil), h.job.Items...)
 	j.Plan = append(json.RawMessage(nil), h.job.Plan...)
+	if p := h.job.Progress; p != nil {
+		c := *p
+		if p.Percent != nil {
+			n := *p.Percent
+			c.Percent = &n
+		}
+		j.Progress = &c
+	}
 	return j
+}
+
+// Stage says the job is at stage step of steps, doing label. The
+// stage's own progress starts unknown; Portion and StageProgress fill it.
+func (h *JobHandle) Stage(step, steps int, label string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ended {
+		return
+	}
+	h.job.Progress = &Progress{Step: step, Steps: steps, Label: truncateText(label)}
+	h.part, h.parts = 0, 1
+}
+
+// Portion says the stage is at part i (0-based) of n equal parts, so a
+// stage that downloads several images counts them all.
+func (h *JobHandle) Portion(i, n int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if n < 1 || i < 0 || i >= n {
+		return
+	}
+	h.part, h.parts = i, n
+}
+
+// StageProgress reports how much of the stage's current part is done:
+// fraction 0-1, and the bytes downloaded so far when known. The shown
+// percentage never goes back within a stage.
+func (h *JobHandle) StageProgress(fraction float64, done, total int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p := h.job.Progress
+	if h.ended || p == nil {
+		return
+	}
+	fraction = min(max(fraction, 0), 1)
+	parts := max(h.parts, 1)
+	pct := int((float64(h.part) + fraction) / float64(parts) * 100)
+	if p.Percent != nil && pct < *p.Percent {
+		pct = *p.Percent
+	}
+	p.Percent = &pct
+	p.DoneBytes, p.TotalBytes = max(done, 0), max(total, 0)
 }
 
 // SetPlan stores raw as the job's undo plan and saves the job before
@@ -475,6 +528,7 @@ func (h *JobHandle) finish(status JobStatus, err error, fromHandOver bool) {
 	h.mu.Lock()
 	now := h.js.cfg.Now().UTC()
 	h.job.Status, h.job.EndedAt = status, &now
+	h.job.Progress = nil
 	if err != nil {
 		h.job.Error = truncateText(err.Error())
 	}
