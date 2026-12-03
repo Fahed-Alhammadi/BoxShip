@@ -7,8 +7,7 @@ import { FileBrowser } from "../../components/FileBrowser";
 import { JsonView } from "../../components/JsonView";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
 import { Trash2 } from "lucide-react";
-import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts } from "../../components/ui";
-import { formatDate } from "../../format";
+import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts, When } from "../../components/ui";
 
 const TABS = [
   { id: "info", label: "Info" },
@@ -90,7 +89,7 @@ export function VolumeDetailPage() {
           <Tabs tabs={TABS} active={tab} onChange={setTab} label="Volume sections" />
           <TabPanel active={tab}>
             {tab === "info" && (
-              <div className="grid items-start gap-4 xl:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                 <Card title="Volume">
                   <Facts
                     rows={[
@@ -98,7 +97,7 @@ export function VolumeDetailPage() {
                       ["Driver", v.driver],
                       ["Scope", v.scope],
                       ["Mount point", <span className="font-mono text-code break-all">{v.mountpoint}</span>],
-                      ["Created", formatDate(v.created)],
+                      ["Created", <When iso={v.created} />],
                     ]}
                   />
                 </Card>

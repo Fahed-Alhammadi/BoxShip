@@ -1,14 +1,14 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
-import { ChevronRight, Plus, UsersRound } from "lucide-react";
+import { ChevronRight, Plus, UsersRound, Users } from "lucide-react";
 import { teamsKey, useTeams, type Team } from "../../api/teams";
 import { displayName } from "../../api/types";
 import { usersKey, useUsers, type AdminUser } from "../../api/users";
 import { Avatar } from "../../components/Avatar";
-import { SettingsHeader } from "../../components/SettingsList";
+import { SettingsHeader, settingsPage } from "../../components/SettingsList";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Badge, Button, ErrorBanner, SearchField, table, IconLink } from "../../components/ui";
+import { Badge, Button, ErrorBanner, SearchField, table, IconLink, TableMessage } from "../../components/ui";
 import { CreateTeamDialog } from "./CreateTeamDialog";
 import { CreateUserDialog } from "./CreateUserDialog";
 import { AdminOnlyNote, useAdminId } from "./shared";
@@ -23,17 +23,6 @@ function plural(n: number, one: string, many = one + "s"): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** One full-width table cell for loading, empty and no-match states. */
-function StateRow({ cols, children }: { cols: number; children: ReactNode }) {
-  return (
-    <tr>
-      <td colSpan={cols} className="px-3 py-6 text-center text-muted">
-        {children}
-      </td>
-    </tr>
-  );
-}
-
 function UserRow({ user, teams, self }: { user: AdminUser; teams: Map<number, string>; self: boolean }) {
   const teamNames = user.teamIds.map((id) => teams.get(id)).filter(Boolean);
   const access = user.isAdmin ? "Every host" : plural(user.hostIds.length, "host") + " directly";
@@ -44,16 +33,16 @@ function UserRow({ user, teams, self }: { user: AdminUser; teams: Map<number, st
   return (
     <tr className={table.row}>
       <td className={table.td}>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-52 items-center gap-3">
           <Avatar name={name} size={28} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2">
-              <Link to={to} className="font-medium break-all hover:text-accent hover:underline">
+              <Link to={to} className="font-medium [overflow-wrap:anywhere] hover:text-accent hover:underline">
                 {name}
               </Link>
               {self && <span className="text-xs text-muted">(you)</span>}
             </div>
-            {details.length > 0 && <div className="text-xs break-all text-muted">{details.join(" · ")}</div>}
+            {details.length > 0 && <div className="text-xs [overflow-wrap:anywhere] text-muted">{details.join(" · ")}</div>}
           </div>
         </div>
       </td>
@@ -119,8 +108,8 @@ function UsersTab({ selfId }: { selfId: number }) {
             {list.map((u) => (
               <UserRow key={u.id} user={u} teams={teamNames} self={u.id === selfId} />
             ))}
-            {users.isPending && !users.error && <StateRow cols={4}>Loading…</StateRow>}
-            {users.data && list.length === 0 && <StateRow cols={4}>No users match "{query}".</StateRow>}
+            {users.isPending && !users.error && <TableMessage cols={4} loading />}
+            {users.data && list.length === 0 && <TableMessage cols={4} icon={<Users />}>No users match "{query}".</TableMessage>}
           </tbody>
         </table>
       </div>
@@ -197,8 +186,8 @@ function TeamsTab() {
             {teams.data?.map((t) => (
               <TeamRow key={t.id} team={t} />
             ))}
-            {teams.isPending && !teams.error && <StateRow cols={3}>Loading…</StateRow>}
-            {teams.data && teams.data.length === 0 && <StateRow cols={3}>No teams yet.</StateRow>}
+            {teams.isPending && !teams.error && <TableMessage cols={3} loading />}
+            {teams.data && teams.data.length === 0 && <TableMessage cols={3} icon={<Users />}>No teams yet.</TableMessage>}
           </tbody>
         </table>
       </div>
@@ -222,7 +211,7 @@ export function UsersPage() {
   const [tab, setTab] = useTabParam<TabId>(TABS.map((t) => t.id));
 
   return (
-    <section className="mx-auto max-w-4xl space-y-4">
+    <section className={settingsPage.wide}>
       <SettingsHeader title="Users and teams" description="Accounts, roles and host access" />
       {selfId === null ? (
         <AdminOnlyNote />

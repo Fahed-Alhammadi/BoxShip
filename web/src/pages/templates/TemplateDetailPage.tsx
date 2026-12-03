@@ -11,7 +11,7 @@ import {
 } from "../../api/templates";
 import type { Template, TemplateEnvField } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { BackLink, Badge, Button, Card, ErrorBanner, inputClass } from "../../components/ui";
+import { BackLink, Badge, Button, Card, ErrorBanner, inputClass, Loading } from "../../components/ui";
 import { TemplateIconTile, TypeBadge } from "./TemplateTile";
 
 const STACK_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -190,7 +190,7 @@ function TemplateDetail({ hostId, template }: { hostId: string; template: Templa
         </div>
       )}
 
-      <div className={`grid items-start gap-5 ${facts.length > 0 ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
+      <div className={`grid grid-cols-1 items-start gap-5 ${facts.length > 0 ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
         <Card title={fields.length > 0 ? "Settings" : "Ready to go"} className="min-w-0">
           <form onSubmit={submitForm} className="space-y-4" noValidate>
             {fields.length === 0 && <p className="text-sm text-muted">This template has no settings to fill in.</p>}
@@ -283,13 +283,13 @@ export function TemplateDetailPage() {
   const base = `/hosts/${encodeURIComponent(hostId)}/templates`;
 
   return (
-    <section className="mx-auto max-w-5xl space-y-4">
+    <section className="max-w-5xl space-y-4">
       <div className="space-y-1">
         <BackLink to={base}>App templates</BackLink>
         <h2 className="sr-only">App template</h2>
       </div>
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
-      {list.isPending && <p className="text-sm text-muted">Loading…</p>}
+      {list.isPending && <Loading />}
       {list.isSuccess && !template && <ErrorBanner>This template is not in the catalogue (any more).</ErrorBanner>}
       {template && <TemplateDetail key={template.id} hostId={hostId} template={template} />}
     </section>

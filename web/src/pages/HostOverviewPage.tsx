@@ -9,7 +9,7 @@ import { ResourcesCard } from "../components/metrics/ResourcesCard";
 import { HostUpdatesCard } from "../components/updates/HostUpdatesCard";
 import { HostYard } from "../components/HostYard";
 import { NeedsAttention } from "../components/NeedsAttention";
-import { Button, ErrorBanner, PageHeader } from "../components/ui";
+import { Button, ErrorBanner, PageHeader, Loading } from "../components/ui";
 
 function Card({ title, children, to }: { title: string; children: ReactNode; to?: string }) {
   return (
@@ -168,7 +168,7 @@ export function HostOverviewPage() {
         }
       />
       {error && <ErrorBanner>{error.message}</ErrorBanner>}
-      {isPending && !error && <p className="text-muted">Loading…</p>}
+      {isPending && !error && <Loading />}
       {data && (
         <section aria-label="The yard" className="rounded-md border border-line bg-surface empty:hidden">
           <HostYard hostId={hostId} />
@@ -184,7 +184,7 @@ export function HostOverviewPage() {
           <Stat label="Networks" to={`${base}/networks`} value={data.networks} />
         </div>
       )}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="grid grid-cols-1 gap-5 empty:hidden">
           {data && <NeedsAttention hostId={hostId} />}
           <ResourcesCard hostId={hostId} />

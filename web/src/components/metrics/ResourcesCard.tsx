@@ -1,3 +1,4 @@
+import { Loading } from "../ui";
 import { Link } from "react-router";
 import { useMetricsSummary } from "../../api/metrics";
 import { formatBytes } from "../../format";
@@ -16,7 +17,7 @@ export function ResourcesCard({ hostId }: { hostId: string }) {
 
   let body;
   if (q.isPending) {
-    body = <p className="text-sm text-muted">Loading…</p>;
+    body = <Loading />;
   } else if (q.error) {
     body = <p className="text-sm text-muted">Resource use is not available: {q.error.message}</p>;
   } else if (!latest) {

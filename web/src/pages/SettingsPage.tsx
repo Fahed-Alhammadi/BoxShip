@@ -3,7 +3,7 @@ import { ChevronRight, CircleArrowUp, Library, Mail, Palette, Server, SunMoon, U
 import { displayName } from "../api/types";
 import { useAuth } from "../auth/context";
 import { Avatar } from "../components/Avatar";
-import { ActionRow, NavRow, RowGroup, Tile } from "../components/SettingsList";
+import { ActionRow, NavRow, RowGroup, Tile, settingsPage } from "../components/SettingsList";
 import { Logo } from "../components/Logo";
 import { APP_NAME } from "../config";
 import { useTheme } from "../theme";
@@ -18,7 +18,7 @@ export function SettingsPage() {
   const cardDetails = [name !== user.username ? user.username : "", user.isAdmin ? "Administrator" : "User", window.location.host];
 
   return (
-    <section className="mx-auto max-w-xl space-y-5">
+    <section className={settingsPage.narrow}>
       <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
 
       <Link

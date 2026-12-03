@@ -2,7 +2,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/context";
-import { Button, Card, inputClass } from "../../components/ui";
+import { FormSection } from "../../components/SettingsList";
+import { Button, inputClass } from "../../components/ui";
 
 /**
  * Pending edits of a list the server owns (members, hosts), kept as
@@ -57,33 +58,15 @@ export function AdminOnlyNote() {
   return <p className="text-sm text-muted">Only administrators can manage users and teams.</p>;
 }
 
-/** A titled card on a detail page, with an optional one-line description and actions. */
-export function Section({
-  title,
-  description,
-  actions,
-  tone = "default",
-  children,
-}: {
+/** A titled part of a detail page under Settings, with an optional one-line description and actions. */
+export function Section(props: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
   tone?: "default" | "danger";
   children: ReactNode;
 }) {
-  return (
-    <Card
-      as="h2"
-      title={<span className={tone === "danger" ? "text-bad" : undefined}>{title}</span>}
-      actions={actions}
-      className={tone === "danger" ? "border-bad/30" : ""}
-    >
-      <div className="space-y-3">
-        {description && <p className="-mt-1 text-xs text-muted">{description}</p>}
-        {children}
-      </div>
-    </Card>
-  );
+  return <FormSection {...props} />;
 }
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select, textarea, [href], [tabindex]:not([tabindex="-1"])';

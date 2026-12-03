@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { isFinalJob, useUpdateJob } from "../../api/updates";
 import type { UpdateJob, UpdateStep } from "../../api/types";
 import { formatBytes } from "../../format";
-import { Badge, Button, ErrorBanner } from "../ui";
+import { Badge, Button, ErrorBanner, Notice } from "../ui";
 import { jobLook, jobTitle } from "./shared";
 
 const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
@@ -86,13 +86,13 @@ function Outcome({ job }: { job: UpdateJob }) {
   switch (job.status) {
     case "done":
       return (
-        <p role="status" className="rounded-md border border-ok/30 bg-ok-bg px-3 py-2 text-sm text-ok">
+        <Notice>
           {isRollbackJob(job)
             ? "Rolled back: the previous image runs again."
             : many
               ? "Everything was updated."
               : "Updated: the new image runs with the same configuration."}
-        </p>
+        </Notice>
       );
     case "rolled-back":
       return (

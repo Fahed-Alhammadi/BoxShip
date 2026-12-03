@@ -145,7 +145,7 @@ function LiveStats({ hostId, containerId, onReconnect }: { hostId: string; conta
         {status === "error" && `Stats failed: ${message}`}
         {status !== "connecting" && status !== "live" && <Button onClick={onReconnect}>Reconnect</Button>}
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Tile title="CPU" value={s ? `${s.cpuPercent.toFixed(1)} %` : "—"} detail="100 % = one full CPU">
           <Sparkline values={hist.cpu} capacity={STATS_WINDOW} label="CPU use over the last minute" />
         </Tile>

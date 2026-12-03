@@ -1,6 +1,7 @@
 // Reset password (public): opened from the emailed link
 // `/reset-password#token=<token>`. The token is in the fragment, so it is
 // never sent to the server in a request line or a Referer header.
+import { useTabTitle } from "../tabTitle";
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { CircleCheck, KeyRound, Link2Off } from "lucide-react";
@@ -16,6 +17,7 @@ function tokenFrom(hash: string): string {
 }
 
 export function ResetPasswordPage() {
+  useTabTitle("Reset password");
   const location = useLocation();
   const navigate = useNavigate();
   // Read once, then taken out of the address bar and the history entry.

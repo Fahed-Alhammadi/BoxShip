@@ -23,8 +23,8 @@ import { normalizeBranding, useBrandingQueryClient } from "../../branding/useBra
 import { BrandMark } from "../../components/BrandMark";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Logo } from "../../components/Logo";
-import { FormSection, SettingsHeader } from "../../components/SettingsList";
-import { Button, ErrorBanner, inputClass } from "../../components/ui";
+import { FormSection, SettingsHeader, settingsPage } from "../../components/SettingsList";
+import { Button, ErrorBanner, inputClass, Loading } from "../../components/ui";
 import { APP_NAME } from "../../config";
 import { LoginHeader } from "../LoginPage";
 
@@ -36,7 +36,7 @@ export function BrandingPage() {
   const { state } = useAuth();
   const isAdmin = state.status === "authenticated" && state.user.isAdmin;
   return (
-    <section className="mx-auto max-w-5xl space-y-4">
+    <section className={settingsPage.wide}>
       <SettingsHeader title="Branding" description="Your own name, colour, banner and images for this installation." />
       {isAdmin ? <BrandingEditor /> : <p className="text-sm text-muted">Only administrators can change the branding.</p>}
     </section>
@@ -46,7 +46,7 @@ export function BrandingPage() {
 function BrandingEditor() {
   const client = useBrandingQueryClient();
   const { data, error, isPending } = useQuery({ queryKey: brandingKey, queryFn: fetchBranding, staleTime: 0 }, client);
-  if (isPending) return <p className="text-sm text-muted">Loading…</p>;
+  if (isPending) return <Loading />;
   if (error) return <ErrorBanner>{error.message}</ErrorBanner>;
   return <BrandingForm saved={normalizeBranding(data)} />;
 }
@@ -138,7 +138,7 @@ function BrandingForm({ saved }: { saved: Branding }) {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
       <div className="space-y-4">
         <form onSubmit={submit} className="space-y-4" noValidate>
           {generalError && <ErrorBanner>{generalError}</ErrorBanner>}

@@ -53,7 +53,7 @@ export function HostUpdatesCard({ hostId }: { hostId: string }) {
           ? "Checking now…"
           : data.enabled
             ? `Last check ${formatDate(s.lastRun)}${s.nextRun ? ` · next ${formatDate(s.nextRun)}` : ""}`
-            : "Background checks are off. Use Check now on the Updates tab."}
+            : "Background checks are off. Use Check now on the Updates page."}
       </p>
     </section>
   );

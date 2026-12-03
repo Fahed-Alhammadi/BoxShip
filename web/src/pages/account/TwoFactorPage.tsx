@@ -1,6 +1,7 @@
 // Two-factor sign-in: set up with a QR code and a first code, recovery
 // codes, regenerate them, turn it off.
 import { useState, type FormEvent, type ReactNode } from "react";
+import { settingsPage } from "../../components/SettingsList";
 import { ShieldCheck } from "lucide-react";
 import {
   disableTwoFactor,
@@ -258,7 +259,7 @@ export function TwoFactorPage() {
   }
 
   return (
-    <section className="mx-auto max-w-md space-y-5">
+    <section className={settingsPage.narrow}>
       <BackLink to="/settings/account">Account</BackLink>
       <AccountHeader icon={<ShieldCheck />} title="Two-factor authentication" />
       {body}

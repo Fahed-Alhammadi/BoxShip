@@ -65,7 +65,7 @@ export function ContainerHistory({ hostId, name }: { hostId: string; name: strin
     body = (
       <div className="space-y-3">
         {!enabled && <HistoryOffNote />}
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <LazyTimeSeriesChart {...common} title="CPU" unit="percent" detail="100 % = one full CPU" series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]} />
           <LazyTimeSeriesChart
             {...common}

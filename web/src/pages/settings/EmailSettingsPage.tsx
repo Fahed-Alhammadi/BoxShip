@@ -15,8 +15,8 @@ import {
 } from "../../api/email";
 import { emailError } from "../../api/types";
 import { useAuth } from "../../auth/context";
-import { FormSection, SettingsHeader } from "../../components/SettingsList";
-import { Button, ErrorBanner, inputClass, Segmented, stickyBar, Switch } from "../../components/ui";
+import { FormSection, SettingsHeader, settingsPage } from "../../components/SettingsList";
+import { Button, ErrorBanner, inputClass, Segmented, stickyBar, Switch, Loading } from "../../components/ui";
 
 const SECURITY: readonly { id: EmailSecurity; label: string }[] = [
   { id: "starttls", label: "STARTTLS" },
@@ -91,7 +91,7 @@ function TextField({
   type = "text",
   placeholder,
   autoComplete = "off",
-  className = "w-full",
+  className = "w-full max-w-xl",
   unit,
   trailing,
   onEnter,
@@ -243,7 +243,7 @@ function TestEmail({ saved, dirty, defaultTo }: { saved: EmailSettings; dirty: b
   }
 
   return (
-    <FormSection title="Send test email" description="Checks the saved settings with a real email." columns>
+    <FormSection title="Send test email" description="Checks the saved settings with a real email.">
       <TextField
         label="Send to"
         type="email"
@@ -343,7 +343,7 @@ function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: stri
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
       {generalError && <ErrorBanner>{generalError}</ErrorBanner>}
-      <FormSection title="Mail server" description="The SMTP server BoxShip sends its emails through." columns>
+      <FormSection title="Mail server" description="The SMTP server BoxShip sends its emails through.">
         <SwitchRow
           label="Send email"
           checked={form.enabled}
@@ -412,7 +412,7 @@ function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: stri
         />
       </FormSection>
 
-      <FormSection title="Links" description="Where links in emails lead." columns>
+      <FormSection title="Links" description="Where links in emails lead.">
         <TextField
           label="Public address of BoxShip"
           type="url"
@@ -424,7 +424,7 @@ function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: stri
         />
       </FormSection>
 
-      <FormSection title="Notifications" description="Which emails BoxShip sends." columns>
+      <FormSection title="Notifications" description="Which emails BoxShip sends.">
         <SwitchRow
           label="Automatic update failed"
           checked={form.notifyUpdateFailed}
@@ -514,14 +514,14 @@ export function EmailSettingsPage() {
   const q = useEmailSettings(isAdmin);
 
   return (
-    <section className="mx-auto max-w-4xl space-y-4">
+    <section className={settingsPage.wide}>
       <SettingsHeader title="Email" description="Mail server, notifications and password reset links." />
       {!isAdmin ? (
         <p className="text-sm text-muted">Only administrators can change email settings.</p>
       ) : (
         <>
           {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
-          {q.isPending && !q.error && <p className="text-muted">Loading…</p>}
+          {q.isPending && !q.error && <Loading />}
           {q.data && <EmailForm data={q.data} adminEmail={state.user.email ?? ""} />}
         </>
       )}

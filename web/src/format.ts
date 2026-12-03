@@ -13,11 +13,30 @@ export function formatBytes(n: number): string {
   return `${v.toFixed(digits)} ${UNITS[i]}`;
 }
 
-/** A date as local date and time, or "—" for missing/zero dates. */
-export function formatDate(iso: string | undefined): string {
-  if (!iso || iso.startsWith("0001-")) return "—";
+function parse(iso: string | undefined): Date | null {
+  if (!iso || iso.startsWith("0001-")) return null;
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** A date as the local day and time without seconds ("Dec 3, 2026, 3:38 PM"), or "—" for missing/zero dates. */
+export function formatDate(iso: string | undefined): string {
+  return parse(iso)?.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) ?? "—";
+}
+
+/** The local day alone ("Dec 3, 2026"), or "—". */
+export function formatDay(iso: string | undefined): string {
+  return parse(iso)?.toLocaleDateString(undefined, { dateStyle: "medium" }) ?? "—";
+}
+
+/** The date to the second, for tooltips and logs, or "" when there is none. */
+export function formatExact(iso: string | undefined): string {
+  return parse(iso)?.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" }) ?? "";
+}
+
+/** An engine word shown as a label: "running" → "Running". */
+export function sentenceCase(s: string): string {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
 /** The first 12 hex characters of an ID, without "sha256:". */

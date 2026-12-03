@@ -1,6 +1,8 @@
+import { Fragment } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router";
-import { ChevronDown, ChevronLeft, ListFilter, Search } from "lucide-react";
+import { Check, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X } from "lucide-react";
+import { formatDate, formatDay, formatExact } from "../format";
 
 const tones = {
   ok: "bg-ok-bg text-ok",
@@ -115,17 +117,52 @@ export function IconButton({
 
 export function ErrorBanner({ children, onDismiss }: { children: ReactNode; onDismiss?: () => void }) {
   return (
-    <div
-      role="alert"
-      className="flex items-start justify-between gap-3 rounded-md border border-bad/40 bg-bad-bg px-3 py-2 text-sm text-bad"
-    >
-      <span>{children}</span>
+    <div role="alert" className="flex items-start gap-2.5 rounded-md border border-bad/40 bg-bad-bg px-3 py-2 text-sm text-bad">
+      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0 flex-1 break-words">{children}</span>
       {onDismiss && (
-        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="cursor-pointer font-bold">
-          ×
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss"
+          title="Dismiss"
+          className="-my-0.5 -mr-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm hover:bg-bad/15"
+        >
+          <X aria-hidden="true" className="size-4" />
         </button>
       )}
     </div>
+  );
+}
+
+/** A line saying that something worked ("Saved.", "Removed 3 images."). */
+export function Notice({ children, onDismiss }: { children: ReactNode; onDismiss?: () => void }) {
+  return (
+    <div role="status" className="flex items-start gap-2.5 rounded-md border border-ok/30 bg-ok-bg px-3 py-2 text-sm text-ok">
+      <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0 flex-1 break-words">{children}</span>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss"
+          title="Dismiss"
+          className="-my-0.5 -mr-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm hover:bg-ok/15"
+        >
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** "Loading…" with a turning ring, wherever a page or a panel waits for its data. */
+export function Loading({ label = "Loading…", className = "" }: { label?: string; className?: string }) {
+  return (
+    <p role="status" className={`inline-flex items-center gap-2 text-sm text-muted ${className}`}>
+      <LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin" />
+      {label}
+    </p>
   );
 }
 
@@ -162,15 +199,70 @@ export function PageHeader({
 export const stickyBar =
   "sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-3 shadow-[0_-4px_16px_-8px_rgb(0_0_0/0.15)]";
 
+/** The look of every panel on a page: a white sheet with a hairline and the faintest lift. */
+export const panelClass = "rounded-md border border-line bg-surface shadow-xs";
+
 /** Classes for the data tables, so every list reads the same. */
 export const table = {
-  wrap: "overflow-x-auto rounded-md border border-line bg-surface",
+  wrap: `overflow-x-auto ${panelClass}`,
   table: "w-full text-left text-sm",
   head: "border-b border-line bg-surface-2 text-xs text-muted",
   th: "px-4 py-2.5 font-semibold whitespace-nowrap",
   row: "border-b border-line last:border-0 hover:bg-surface-2",
   td: "px-4 py-3",
+  /** The link on a row's own name: dark and medium, the accent only on hover. Links to other things stay accent. */
+  name: "font-medium text-fg hover:text-accent hover:underline",
 } as const;
+
+/**
+ * One line across a table: "nothing here" under an optional symbol, or the
+ * loading ring while the list is on its way.
+ */
+export function TableMessage({
+  cols,
+  icon,
+  loading = false,
+  children,
+}: {
+  cols: number;
+  icon?: ReactNode;
+  loading?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <tr>
+      <td colSpan={cols} className="px-4 py-10 text-center text-sm text-muted">
+        {loading ? (
+          <Loading />
+        ) : (
+          <div className="flex flex-col items-center gap-2.5">
+            {icon && (
+              <span
+                aria-hidden="true"
+                className="flex size-10 items-center justify-center rounded-full bg-surface-2 text-muted [&_svg]:size-5"
+              >
+                {icon}
+              </span>
+            )}
+            <div className="max-w-prose">{children}</div>
+          </div>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** A date in a list or a fact: short on the page, to the second in its tooltip. `day` leaves the time out. */
+export function When({ iso, day = false, empty = "—" }: { iso: string | null | undefined; day?: boolean; empty?: string }) {
+  const at = iso ?? undefined;
+  const exact = formatExact(at);
+  if (!exact) return <>{empty}</>;
+  return (
+    <time dateTime={at} title={exact} className="whitespace-nowrap">
+      {day ? formatDay(at) : formatDate(at)}
+    </time>
+  );
+}
 
 /** Search box with a leading magnifier; `label` is its accessible name. */
 export function SearchField({
@@ -226,7 +318,7 @@ export function FilterSelect<T extends string>({
       />
       <select
         aria-label={label}
-        className={`${inputClass} cursor-pointer appearance-none pr-9 pl-9 font-medium ${active ? "border-accent" : ""}`}
+        className={`${inputClass} pl-9 font-medium ${active ? "border-accent" : ""}`}
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
       >
@@ -236,11 +328,32 @@ export function FilterSelect<T extends string>({
           </option>
         ))}
       </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted"
-      />
     </div>
+  );
+}
+
+/**
+ * A filter that is on or off, as a chip next to the search box. A real
+ * checkbox underneath; the chip is marked (accent) while it hides rows.
+ */
+export function FilterToggle({
+  children,
+  className = "",
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className"> & { children: ReactNode; className?: string }) {
+  return (
+    <label
+      className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-2 has-checked:border-accent has-checked:bg-accent-soft has-checked:text-accent has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${className}`}
+    >
+      <input type="checkbox" className="peer sr-only" {...props} />
+      <span
+        aria-hidden="true"
+        className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-line-strong bg-surface text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-accent-fg"
+      >
+        <Check className="size-3" strokeWidth={3} />
+      </span>
+      {children}
+    </label>
   );
 }
 
@@ -316,10 +429,10 @@ export function DetailHeader({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <H className="font-wide text-2xl leading-tight font-bold tracking-tight break-all">{title}</H>
+            <H className="font-wide text-2xl leading-tight font-bold tracking-tight [overflow-wrap:anywhere]">{title}</H>
             {badges}
           </div>
-          {subtitle && <div className="text-sm break-all text-muted">{subtitle}</div>}
+          {subtitle && <div className="text-sm [overflow-wrap:anywhere] text-muted">{subtitle}</div>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
@@ -347,7 +460,7 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className={`rounded-md border border-line bg-surface ${className}`}>
+    <section className={`${panelClass} ${className}`}>
       {(title || actions) && (
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
           {title && <H className="text-base font-bold">{title}</H>}
@@ -360,6 +473,24 @@ export function Card({
 }
 
 /** Label / value pairs; empty values show "—". */
+/**
+ * An image name that wraps after "/" and ":" instead of in the middle of a
+ * word. Give its parent `[overflow-wrap:anywhere]` for parts that are still
+ * too long for one line.
+ */
+export function WrappingRef({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(?<=[/:])/).map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-6 gap-y-1.5 text-sm">

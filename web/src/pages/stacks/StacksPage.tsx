@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { mountLine, runStackOp, stacksKey, useStacks, type StackOp } from "../../api/stacks";
@@ -8,9 +8,8 @@ import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { MenuLink, RowMenu } from "../../components/RowMenu";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
-import { Eye, FilePen, Play, Plus, RotateCw, Square } from "lucide-react";
-import { Badge, Button, ButtonLink, ErrorBanner, PageHeader, SearchField, table, IconLink } from "../../components/ui";
-import { formatDate } from "../../format";
+import { Eye, FilePen, Play, Plus, RotateCw, Square, Layers } from "lucide-react";
+import { Badge, Button, ButtonLink, ErrorBanner, PageHeader, SearchField, table, IconLink, TableMessage, Notice, When } from "../../components/ui";
 import { ProtectedBadge, StackStatusBadge } from "./shared";
 
 const DEFAULT_DIR = "/opt/boxship/stacks";
@@ -46,16 +45,6 @@ export function RunnerBanner({ runner }: { runner: RunnerInfo }) {
         </div>
       )}
     </div>
-  );
-}
-
-function EmptyRow({ cols, children }: { cols: number; children: ReactNode }) {
-  return (
-    <tr>
-      <td colSpan={cols} className="px-3 py-10 text-center text-muted">
-        {children}
-      </td>
-    </tr>
   );
 }
 
@@ -126,17 +115,17 @@ export function StacksPage() {
       </div>
 
       {notice && (
-        <p role="status" className="rounded-md border border-ok/30 bg-ok-bg px-3 py-2 text-sm text-ok">
+        <Notice>
           {notice}
-        </p>
+        </Notice>
       )}
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {runner && !runner.enabled && <RunnerBanner runner={runner} />}
       {bulkError && <ErrorBanner onDismiss={() => setBulkError(null)}>{bulkError}</ErrorBanner>}
       {bulkNotice && (
-        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+        <Notice>
           {bulkNotice}
-        </p>
+        </Notice>
       )}
 
       <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
@@ -175,7 +164,7 @@ export function StacksPage() {
                   <SelectCell selection={selection} id={s.name} name={s.name} />
                   <td className={table.td}>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Link to={detail} className="font-medium text-accent hover:underline">
+                      <Link to={detail} className={table.name}>
                         {s.name}
                       </Link>
                       <UpdateBadge hostId={hostId} targets={updateIndex.byStack.get(s.name)} />
@@ -198,7 +187,9 @@ export function StacksPage() {
                     </div>
                   </td>
                   <td className={`${table.td} tabular-nums`}>{s.serviceCount}</td>
-                  <td className={`${table.td} text-muted`}>{s.deployedAt ? formatDate(s.deployedAt) : "Never"}</td>
+                  <td className={`${table.td} text-muted`}>
+                    <When iso={s.deployedAt} empty="Never" />
+                  </td>
                   <td className={`${table.td} py-1.5`}>
                     <div className="flex items-center justify-end gap-0.5">
                       <IconLink to={detail} label={`Edit ${s.name}`}>
@@ -210,13 +201,13 @@ export function StacksPage() {
               );
             })}
             {list.isSuccess && stacks.length === 0 && (
-              <EmptyRow cols={6}>
+              <TableMessage cols={6} icon={<Layers />}>
                 {allStacks.length === 0
                   ? "No stacks yet. Create one, or adopt an external stack below."
                   : "No stacks match. Clear the search or the filter."}
-              </EmptyRow>
+              </TableMessage>
             )}
-            {list.isPending && <EmptyRow cols={6}>Loading…</EmptyRow>}
+            {list.isPending && <TableMessage cols={6} loading />}
           </tbody>
         </table>
       </div>
@@ -245,7 +236,7 @@ export function StacksPage() {
                   <tr key={x.project} className={table.row}>
                     <td className={table.td}>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Link to={detail} className="font-medium text-accent hover:underline">
+                        <Link to={detail} className={table.name}>
                           {x.project}
                         </Link>
                         <UpdateBadge hostId={hostId} targets={updateIndex.byStack.get(x.project)} />
@@ -275,7 +266,7 @@ export function StacksPage() {
                 );
               })}
               {list.isSuccess && external.length === 0 && (
-                <EmptyRow cols={5}>{allExternal.length === 0 ? "No external stacks." : "No external stacks match."}</EmptyRow>
+                <TableMessage cols={5} icon={<Layers />}>{allExternal.length === 0 ? "No external stacks." : "No external stacks match."}</TableMessage>
               )}
             </tbody>
           </table>

@@ -2,6 +2,7 @@
 // (FORCED_PASSWORD_PATH) while an admin-set password must be replaced; the
 // layout keeps the user here until then, so there is no back link.
 import { useState, type FormEvent } from "react";
+import { settingsPage } from "../../components/SettingsList";
 import { useNavigate } from "react-router";
 import { KeyRound } from "lucide-react";
 import { changePassword } from "../../api/account";
@@ -47,7 +48,7 @@ export function ChangePasswordPage() {
   }
 
   return (
-    <section className="mx-auto max-w-md space-y-5">
+    <section className={settingsPage.narrow}>
       {!forced && <BackLink to="/settings/account">Account</BackLink>}
       <AccountHeader icon={<KeyRound />} title="Change password">
         {forced && <p>An administrator set the password of this account. Choose your own password to continue.</p>}

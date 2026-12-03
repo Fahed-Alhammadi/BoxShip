@@ -1,3 +1,4 @@
+import { useTabTitle } from "../tabTitle";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { KeyRound, ShieldCheck } from "lucide-react";
@@ -41,6 +42,7 @@ function useSignInOptions(): { forgotPassword: boolean; passkeys: boolean } {
 }
 
 export function LoginPage() {
+  useTabTitle("Sign in");
   const { state, login, loginSecondStep, loginWithPasskey } = useAuth();
   const { appName, loginBanner } = useBranding();
   const navigate = useNavigate();

@@ -19,7 +19,7 @@ import { AgentSnippet } from "../../components/AgentSnippet";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HostStatusBadge, timeAgo } from "../../components/HostStatusBadge";
 import { KeyRound, Trash2 } from "lucide-react";
-import { Button, Card, ErrorBanner, Facts, inputClass, PageHeader } from "../../components/ui";
+import { Button, Card, ErrorBanner, Facts, inputClass, PageHeader, Loading } from "../../components/ui";
 import { formatDate } from "../../format";
 import { Modal, WaitForAgent } from "./AddHostDialog";
 
@@ -318,7 +318,7 @@ function WhoHasAccess({ host }: { host: Host }) {
         </p>
       )}
       {error && <ErrorBanner>{error.message}</ErrorBanner>}
-      {isPending && !error && <p className="text-muted">Loading…</p>}
+      {isPending && !error && <Loading />}
       {data && users.length === 0 && teams.length === 0 && <p>No users or teams besides admins.</p>}
       {users.length > 0 && (
         <div className="space-y-1.5">
@@ -360,14 +360,14 @@ export function HostSettingsPage() {
   const isAdmin = state.status === "authenticated" && state.user.isAdmin;
 
   if (!isAdmin) return <p className="text-sm text-muted">Only admins can change host settings.</p>;
-  if (!host) return isPending ? <p className="text-muted">Loading…</p> : <ErrorBanner>Unknown host.</ErrorBanner>;
+  if (!host) return isPending ? <Loading /> : <ErrorBanner>Unknown host.</ErrorBanner>;
 
   const agent = host.kind === "agent";
   return (
     <div className="space-y-5">
       <PageHeader title="Host settings" description="The host's name and address, its agent connection and who can use it." />
-      <div className="grid items-start gap-5 xl:grid-cols-2">
-        <div className="grid min-w-0 gap-5">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-5">
           <Card title="Name">
             <RenameForm host={host} />
           </Card>
@@ -380,7 +380,7 @@ export function HostSettingsPage() {
             </Card>
           )}
         </div>
-        <div className="grid min-w-0 gap-5">
+        <div className="grid min-w-0 grid-cols-1 gap-5">
           <Card title="Who has access">
             <WhoHasAccess host={host} />
           </Card>

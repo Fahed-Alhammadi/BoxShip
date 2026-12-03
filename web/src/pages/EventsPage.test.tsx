@@ -74,7 +74,7 @@ describe("EventsPage", () => {
     const user = userEvent.setup();
     expect(FakeSocket.last.url).toMatch(/\/api\/hosts\/local\/events$/);
 
-    await user.click(screen.getByRole("checkbox", { name: "image" }));
+    await user.click(screen.getByRole("checkbox", { name: "Image" }));
     expect(FakeSocket.last.url).toMatch(/events\?type=container&type=network&type=volume&type=daemon$/);
     expect(FakeSocket.open).toHaveLength(1);
 

@@ -13,8 +13,8 @@ import {
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
-import { Plus, Trash2 } from "lucide-react";
-import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, SearchField } from "../../components/ui";
+import { Plus, Trash2, Network } from "lucide-react";
+import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, SearchField, TableMessage, table } from "../../components/ui";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
@@ -271,28 +271,28 @@ export function NetworksPage() {
         </Button>
       </BulkBar>
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-xs">
-        <table className="w-full min-w-[44rem] text-left text-sm">
-          <thead className="border-b border-line bg-surface-2 text-xs text-muted">
+      <div className={table.wrap}>
+        <table className={`${table.table} min-w-[44rem]`}>
+          <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="networks" disabled={bulk.busy} />
-              <th className="px-3 py-2 font-medium">Name</th>
-              <th className="px-3 py-2 font-medium">Driver</th>
-              <th className="px-3 py-2 font-medium">Scope</th>
-              <th className="px-3 py-2 font-medium">Subnets</th>
-              <th className="px-3 py-2 font-medium">Containers</th>
-              <th className="px-3 py-2 text-right font-medium">Actions</th>
+              <th scope="col" className={table.th}>Name</th>
+              <th scope="col" className={table.th}>Driver</th>
+              <th scope="col" className={table.th}>Scope</th>
+              <th scope="col" className={table.th}>Subnets</th>
+              <th scope="col" className={table.th}>Containers</th>
+              <th scope="col" className={`${table.th} text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((n) => (
               <tr
                 key={n.id}
-                className={`border-b border-line last:border-0 hover:bg-surface-2 ${selection.has(n.id) ? "bg-accent-soft/50" : ""}`}
+                className={`${table.row} ${selection.has(n.id) ? "bg-accent-soft/50" : ""}`}
               >
                 <SelectCell selection={selection} id={n.predefined ? undefined : n.id} name={n.name} />
-                <td className="px-3 py-2 font-medium">
-                  <Link to={`${page}/${encodeURIComponent(n.id)}`} className="hover:text-accent hover:underline">
+                <td className="px-4 py-2.5 font-medium">
+                  <Link to={`${page}/${encodeURIComponent(n.id)}`} className={table.name}>
                     {n.name}
                   </Link>
                   {n.predefined && (
@@ -306,11 +306,11 @@ export function NetworksPage() {
                     </span>
                   )}
                 </td>
-                <td className="px-3 py-2">{n.driver}</td>
-                <td className="px-3 py-2 text-muted">{n.scope}</td>
-                <td className="px-3 py-2 font-mono text-code">{subnetsText(n)}</td>
-                <td className="px-3 py-2 tabular-nums">{n.containers}</td>
-                <td className="px-3 py-1.5 text-right">
+                <td className="px-4 py-2.5">{n.driver}</td>
+                <td className="px-4 py-2.5 text-muted">{n.scope}</td>
+                <td className="px-4 py-2.5 font-mono text-code">{subnetsText(n)}</td>
+                <td className="px-4 py-2.5 tabular-nums">{n.containers}</td>
+                <td className="px-4 py-1.5 text-right">
                   {!n.predefined && (
                     <IconButton tone="danger" label="Remove" disabled={busy} onClick={() => setRemoveTarget(n)}>
                       <Trash2 aria-hidden="true" />
@@ -320,11 +320,9 @@ export function NetworksPage() {
               </tr>
             ))}
             {list.isSuccess && rows.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-muted">
-                  No networks to show.
-                </td>
-              </tr>
+              <TableMessage cols={7} icon={<Network />}>
+No networks to show.
+</TableMessage>
             )}
           </tbody>
         </table>

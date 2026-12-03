@@ -6,9 +6,9 @@ import { shortVolumeName, useVolumes, volumeApi, volumesKey, type VolumeSummary 
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
-import { Plus, Trash2 } from "lucide-react";
-import { Badge, Button, ErrorBanner, inputClass, IconButton, FilterSelect, PageHeader, SearchField } from "../../components/ui";
-import { formatBytes, formatDate } from "../../format";
+import { Plus, Trash2, HardDrive } from "lucide-react";
+import { Badge, Button, ErrorBanner, inputClass, IconButton, FilterSelect, PageHeader, SearchField, TableMessage, When, table } from "../../components/ui";
+import { formatBytes } from "../../format";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
 const USE_FILTERS = ["all", "used", "unused"] as const;
@@ -236,30 +236,30 @@ export function VolumesPage() {
         </Button>
       </BulkBar>
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-xs">
-        <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead className="border-b border-line bg-surface-2 text-xs text-muted">
+      <div className={table.wrap}>
+        <table className={`${table.table} min-w-[40rem]`}>
+          <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="volumes" disabled={bulk.busy} />
-              <th className="px-3 py-2 font-medium">Name</th>
-              <th className="px-3 py-2 font-medium">Driver</th>
-              <th className="px-3 py-2 font-medium">Created</th>
-              <th className="px-3 py-2 font-medium">Used by</th>
-              <th className="px-3 py-2 text-right font-medium">Actions</th>
+              <th scope="col" className={table.th}>Name</th>
+              <th scope="col" className={table.th}>Driver</th>
+              <th scope="col" className={table.th}>Created</th>
+              <th scope="col" className={table.th}>Used by</th>
+              <th scope="col" className={`${table.th} text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((v) => (
               <tr
                 key={v.name}
-                className={`border-b border-line last:border-0 hover:bg-surface-2 ${selection.has(v.name) ? "bg-accent-soft/50" : ""}`}
+                className={`${table.row} ${selection.has(v.name) ? "bg-accent-soft/50" : ""}`}
               >
                 <SelectCell selection={selection} id={v.name} name={shortVolumeName(v)} />
-                <td className="px-3 py-2 font-medium">
+                <td className="px-4 py-2.5 font-medium">
                   <Link
                     to={`${page}/${encodeURIComponent(v.name)}`}
                     title={v.name}
-                    className="font-mono text-code break-all hover:text-accent hover:underline"
+                    className={`break-all ${table.name} ${v.anonymous ? "font-mono text-code" : ""}`}
                   >
                     {shortVolumeName(v)}
                   </Link>
@@ -269,16 +269,18 @@ export function VolumesPage() {
                     </span>
                   )}
                 </td>
-                <td className="px-3 py-2">{v.driver}</td>
-                <td className="px-3 py-2 text-muted">{formatDate(v.created)}</td>
-                <td className="px-3 py-2">
+                <td className="px-4 py-2.5">{v.driver}</td>
+                <td className="px-4 py-2.5 text-muted">
+                  <When iso={v.created} />
+                </td>
+                <td className="px-4 py-2.5">
                   {v.usedBy.length > 0 ? (
                     <span>In use by {v.usedBy.join(", ")}</span>
                   ) : (
                     <span className="text-muted">Unused</span>
                   )}
                 </td>
-                <td className="px-3 py-1.5 text-right">
+                <td className="px-4 py-1.5 text-right">
                   <IconButton
                     tone="danger"
                     label="Remove"
@@ -294,11 +296,9 @@ export function VolumesPage() {
               </tr>
             ))}
             {list.isSuccess && rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted">
-                  No volumes to show.
-                </td>
-              </tr>
+              <TableMessage cols={6} icon={<HardDrive />}>
+No volumes to show.
+</TableMessage>
             )}
           </tbody>
         </table>

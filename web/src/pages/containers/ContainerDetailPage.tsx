@@ -23,8 +23,8 @@ import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
 import { Globe, Pencil, Play, RotateCw, ScrollText, Square } from "lucide-react";
 import { ContainerUpdateBanner } from "../../components/updates/ContainerUpdateBanner";
 import { MenuButton, MenuDivider, MenuLink, RowMenu } from "../../components/RowMenu";
-import { Badge, BackLink, Button, ButtonLink, Card, DetailHeader, ErrorBanner, Facts, table } from "../../components/ui";
-import { formatDate, shortId } from "../../format";
+import { Badge, BackLink, Button, ButtonLink, Card, DetailHeader, ErrorBanner, Facts, table, Loading, TableMessage, When } from "../../components/ui";
+import { shortId, sentenceCase } from "../../format";
 import { SELF_REFUSED, actionsFor, stateTone } from "./containerState";
 
 const TABS = [
@@ -78,7 +78,7 @@ export function ContainerDetailPage() {
     },
   });
 
-  if (inspect.isPending) return <p className="text-sm text-muted">Loading…</p>;
+  if (inspect.isPending) return <Loading />;
   if (inspect.error && !c) {
     return (
       <div className="space-y-3">
@@ -100,7 +100,7 @@ export function ContainerDetailPage() {
         title={name}
         badges={
           <>
-            <Badge tone={stateTone(state)}>{state || "unknown"}</Badge>
+            <Badge tone={stateTone(state)}>{sentenceCase(state || "unknown")}</Badge>
             {self && <Badge tone="idle">BoxShip</Badge>}
           </>
         }
@@ -262,14 +262,14 @@ function InfoTab({ c, hostId, address }: { c: ContainerInspect; hostId: string; 
   const mono = "font-mono text-code break-all";
 
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
       <Card title="State">
         <Facts
           rows={[
-            ["Status", st.Status],
-            ["Health", st.Health?.Status],
-            ["Started", st.StartedAt ? formatDate(st.StartedAt) : ""],
-            ["Finished", st.Running ? "" : st.FinishedAt ? formatDate(st.FinishedAt) : ""],
+            ["Status", st.Status && sentenceCase(st.Status)],
+            ["Health", st.Health?.Status && sentenceCase(st.Health.Status)],
+            ["Started", st.StartedAt ? <When iso={st.StartedAt} empty="" /> : ""],
+            ["Finished", st.Running ? "" : st.FinishedAt ? <When iso={st.FinishedAt} empty="" /> : ""],
             ["Exit code", st.Running ? "" : String(st.ExitCode ?? "")],
             ["Error", st.Error],
             ["Restarts", String(c.RestartCount ?? 0)],
@@ -291,7 +291,7 @@ function InfoTab({ c, hostId, address }: { c: ContainerInspect; hostId: string; 
                 ""
               ),
             ],
-            ["Created", formatDate(c.Created)],
+            ["Created", <When iso={c.Created} />],
             ["Command", argv(c.Config?.Cmd) && <span className={mono}>{argv(c.Config?.Cmd)}</span>],
             ["Entrypoint", argv(c.Config?.Entrypoint) && <span className={mono}>{argv(c.Config?.Entrypoint)}</span>],
             ["Working dir", c.Config?.WorkingDir && <span className={mono}>{c.Config.WorkingDir}</span>],
@@ -452,7 +452,7 @@ function LogsTab({ hostId, container }: { hostId: string; container: { id: strin
 function ProcessesTab({ hostId, id, running }: { hostId: string; id: string; running: boolean }) {
   const top = useContainerTop(hostId, id, running);
   if (!running) return <p className="text-sm text-muted">Processes are listed while the container is running.</p>;
-  if (top.isPending) return <p className="text-sm text-muted">Loading…</p>;
+  if (top.isPending) return <Loading />;
   if (top.error) return <ErrorBanner>{top.error.message}</ErrorBanner>;
   const { titles, processes } = top.data;
   return (
@@ -478,11 +478,9 @@ function ProcessesTab({ hostId, id, running }: { hostId: string; id: string; run
             </tr>
           ))}
           {processes.length === 0 && (
-            <tr>
-              <td colSpan={Math.max(1, titles.length)} className="px-3 py-6 text-center text-muted">
-                No processes.
-              </td>
-            </tr>
+            <TableMessage cols={Math.max(1, titles.length)}>
+No processes.
+</TableMessage>
           )}
         </tbody>
       </table>

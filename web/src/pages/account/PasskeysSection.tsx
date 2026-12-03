@@ -2,6 +2,7 @@
 // "Add a passkey" (name, password and a code with two-factor on, then the
 // browser's own sheet). Where the browser or the address cannot use passkeys
 // the list and Remove stay and one line says why nothing can be added.
+import { formatDay } from "../../format";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
@@ -23,7 +24,7 @@ import {
   type PasskeyRegistration,
 } from "../../api/passkeys";
 import { FormSection } from "../../components/SettingsList";
-import { Button, ErrorBanner } from "../../components/ui";
+import { Button, ErrorBanner, Loading } from "../../components/ui";
 import { FormDialog } from "../users/shared";
 import { CodeField, Field } from "./Field";
 
@@ -44,12 +45,6 @@ function nameError(name: string): string | null {
   if (!name.trim()) return "Give the passkey a name.";
   if ([...name.trim()].length > MAX_PASSKEY_NAME_LENGTH) return `Use at most ${MAX_PASSKEY_NAME_LENGTH} characters.`;
   return null;
-}
-
-/** A date without the time, in the browser's own format. */
-function day(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString();
 }
 
 function AddPasskeyDialog({ twoFactor, onClose, onAdded }: { twoFactor: boolean; onClose: () => void; onAdded: (p: Passkey) => void }) {
@@ -266,7 +261,7 @@ export function PasskeysSection({ twoFactor }: { twoFactor: boolean }) {
       description="A passkey signs you in with this device's screen lock, your phone or a security key. Signing in with one needs no password or code."
     >
       {passkeys.error && <ErrorBanner>{passkeys.error.message}</ErrorBanner>}
-      {passkeys.isPending && <p className="text-sm text-muted">Loading…</p>}
+      {passkeys.isPending && <Loading />}
       {passkeys.data && list.length === 0 && <p className="text-sm text-muted">No passkeys yet.</p>}
       {list.length > 0 && (
         <ul aria-label="Your passkeys" className="divide-y divide-line overflow-hidden rounded-md border border-line">
@@ -276,7 +271,7 @@ export function PasskeysSection({ twoFactor }: { twoFactor: boolean }) {
               <div className="min-w-0 flex-1 basis-40">
                 <p className="font-medium break-words">{p.name}</p>
                 <p className="text-xs text-muted">
-                  Added {day(p.createdAt)} · {p.lastUsedAt ? `Last used ${day(p.lastUsedAt)}` : "Never used"}
+                  Added {formatDay(p.createdAt)} · {p.lastUsedAt ? `Last used ${formatDay(p.lastUsedAt)}` : "Never used"}
                 </p>
               </div>
               <div className="ml-auto flex gap-2">

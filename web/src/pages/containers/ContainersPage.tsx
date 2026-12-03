@@ -20,23 +20,12 @@ import { RenameDialog } from "../../components/RenameDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
-import {
-  Badge,
-  Button,
-  ButtonLink,
-  ErrorBanner,
-  IconButton,
-  IconLink,
-  PageHeader,
-  SearchField,
-  Switch,
-  table,
-} from "../../components/ui";
+import { Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2, Box } from "lucide-react";
+import { Badge, Button, ButtonLink, ErrorBanner, IconButton, IconLink, PageHeader, SearchField, Switch, table, TableMessage, Notice, FilterToggle } from "../../components/ui";
 import { yardBoxes } from "../../components/HostYard";
 import { Yard } from "../../components/Yard";
 import { formatPercent } from "../../components/charts/scale";
-import { formatBytes } from "../../format";
+import { formatBytes, sentenceCase } from "../../format";
 import { SELF_REFUSED, STOPPED_STATES, actionsFor, formatPort, stateTone } from "./containerState";
 import { PortChip } from "./PortChip";
 import { hostLinkAddress } from "./portLink";
@@ -268,13 +257,13 @@ export function ContainersPage() {
           value={search}
           onChange={setSearch}
         />
-        <Switch
+        <FilterToggle
           checked={showStopped || stateFilter === "stopped"}
           disabled={!!stateFilter}
           onChange={(e) => setShowStopped(e.target.checked)}
         >
           Show stopped
-        </Switch>
+        </FilterToggle>
         <OutdatedFilter count={outdatedCount} />
         <Switch className="sm:ml-auto" checked={grouped} onChange={(e) => setGrouped(e.target.checked)}>
           Group by project
@@ -284,9 +273,9 @@ export function ContainersPage() {
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {actionError && <ErrorBanner onDismiss={() => setActionError(null)}>{actionError}</ErrorBanner>}
       {notice && (
-        <p role="status" className="rounded-md bg-ok-bg px-3 py-2 text-sm text-ok">
+        <Notice>
           {notice}
-        </p>
+        </Notice>
       )}
 
       <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
@@ -374,7 +363,7 @@ export function ContainersPage() {
                       </td>
                       <td className={`${cell} whitespace-nowrap`}>
                         <div className="flex items-center gap-2">
-                          <Badge tone={stateTone(c.state)}>{c.state}</Badge>
+                          <Badge tone={stateTone(c.state)}>{sentenceCase(c.state)}</Badge>
                           <span className="text-xs text-muted">{c.status}</span>
                         </div>
                       </td>
@@ -468,9 +457,8 @@ export function ContainersPage() {
               </Fragment>
             ))}
             {list.isSuccess && visible.length === 0 && (
-              <tr>
-                <td colSpan={columns} className="px-3 py-10 text-center text-muted">
-                  {list.data.length === 0 ? (
+              <TableMessage cols={columns} icon={<Box />}>
+{list.data.length === 0 ? (
                     <div className="space-y-3">
                       <p>No containers on this host yet.</p>
                       <div className="flex flex-wrap justify-center gap-2">
@@ -483,15 +471,10 @@ export function ContainersPage() {
                   ) : (
                     "No containers match. Clear the search or show stopped containers."
                   )}
-                </td>
-              </tr>
+</TableMessage>
             )}
             {list.isPending && (
-              <tr>
-                <td colSpan={columns} className="px-3 py-10 text-center text-muted">
-                  Loading…
-                </td>
-              </tr>
+              <TableMessage cols={columns} loading />
             )}
           </tbody>
         </table>

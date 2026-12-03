@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { send } from "../api/client";
 import { useVolumeFiles, volumeFileContentPath, type BrowseEntry } from "../api/volumes";
-import { formatBytes, formatDate } from "../format";
-import { CornerLeftUp, Download, Eye, File, FileQuestion, FileSymlink, Folder } from "lucide-react";
-import { Button, ErrorBanner, IconButton, table, iconButtonClass } from "./ui";
+import { formatBytes } from "../format";
+import { CornerLeftUp, Download, Eye, File, FileQuestion, FileSymlink, Folder, FolderOpen } from "lucide-react";
+import { Button, ErrorBanner, IconButton, table, iconButtonClass, Loading, TableMessage, When } from "./ui";
 
 /** Files up to this size can be previewed as text. */
 export const PREVIEW_MAX_BYTES = 256 * 1024;
@@ -163,7 +163,9 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
                     </td>
                     <td className={`${table.td} whitespace-nowrap tabular-nums`}>{e.type === "file" ? formatBytes(e.size) : "—"}</td>
                     <td className={`${table.td} font-mono text-code`}>{e.mode || "—"}</td>
-                    <td className={`${table.td} whitespace-nowrap text-muted`}>{formatDate(e.modTime)}</td>
+                    <td className={`${table.td} whitespace-nowrap text-muted`}>
+                      <When iso={e.modTime} />
+                    </td>
                     <td className={`${table.td} py-1.5`}>
                       {e.type === "file" && !e.unreadableName && (
                         <div className="flex items-center justify-end gap-0.5">
@@ -188,11 +190,9 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
                 );
               })}
               {q.data.entries.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-muted">
-                    This folder is empty.
-                  </td>
-                </tr>
+                <TableMessage cols={5} icon={<FolderOpen />}>
+This folder is empty.
+</TableMessage>
               )}
             </tbody>
           </table>
@@ -205,7 +205,7 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
             <h3 className="truncate font-mono text-code font-medium">{preview.path}</h3>
             <Button onClick={() => setPreview(null)}>Close</Button>
           </div>
-          {preview.state === "loading" && <p className="text-sm text-muted">Loading…</p>}
+          {preview.state === "loading" && <Loading />}
           {preview.state === "error" && <ErrorBanner>{preview.message}</ErrorBanner>}
           {preview.state === "binary" && (
             <p className="text-sm text-muted">This is not a text file. Download it to open it.</p>

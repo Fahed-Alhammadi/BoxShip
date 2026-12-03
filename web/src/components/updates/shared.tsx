@@ -1,5 +1,6 @@
 // Shared pieces of the update UI: chips, job labels and the "start a job,
 // then show its dialog" state. Tokens only (light and dark come from them).
+import { formatDate } from "../../format";
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import type { UpdateJob, UpdateJobItem, UpdateJobKind, UpdateStatus } from "../../api/types";
@@ -107,7 +108,7 @@ export function useJobDialog() {
 
 /** "Kept until …" rollback detail. */
 export function KeptUntil({ expires }: { expires: string }) {
-  const d = new Date(expires);
-  if (!expires || Number.isNaN(d.getTime()) || expires.startsWith("0001-")) return null;
-  return <>The previous image is kept until {d.toLocaleString()}.</>;
+  const until = formatDate(expires);
+  if (until === "—") return null;
+  return <>The previous image is kept until {until}.</>;
 }

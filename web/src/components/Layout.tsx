@@ -1,16 +1,19 @@
 import { Suspense, useEffect, useState, type MouseEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useMatch } from "react-router";
 import { Menu, Moon, Sun, X } from "lucide-react";
+import { useHost } from "../api/hosts";
 import { displayName } from "../api/types";
 import { FORCED_PASSWORD_PATH } from "../config";
 import { useAuth } from "../auth/context";
 import { useBranding } from "../branding/useBranding";
+import { tabTitleFor, useTabTitle } from "../tabTitle";
 import { useTheme } from "../theme";
 import { Avatar } from "./Avatar";
 import { BrandMark } from "./BrandMark";
 import { CommandPalette } from "./CommandPalette";
 import { PageFallback } from "./PageFallback";
 import { HostSwitcher, Sidebar, useNavHost } from "./Sidebar";
+import { Loading } from "./ui";
 
 export function Layout() {
   const { state } = useAuth();
@@ -21,6 +24,7 @@ export function Layout() {
   const [drawer, setDrawer] = useState(false);
   const [theme, toggleTheme] = useTheme();
   const navHost = useNavHost(hostId);
+  useTabTitle(tabTitleFor(pathname, useHost(hostId ?? "").host?.name));
 
   useEffect(() => {
     if (!drawer) return;
@@ -30,7 +34,7 @@ export function Layout() {
   }, [drawer]);
 
   if (state.status === "loading") {
-    return <p className="p-6 text-muted">Loading…</p>;
+    return <Loading className="p-6" />;
   }
   if (state.status === "anonymous") {
     return <Navigate to="/login" replace />;

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleHelp, Globe, MessageSquare, ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
 import { Logo, MARK_SRC_SET } from "../components/Logo";
-import { ExternalRow, RowGroup } from "../components/SettingsList";
+import { ExternalRow, RowGroup, settingsPage } from "../components/SettingsList";
 import { BackLink } from "../components/ui";
 import { APP_NAME, COPYRIGHT, LINKS } from "../config";
 
@@ -19,7 +19,7 @@ export function AboutPage() {
   const websiteHost = new URL(LINKS.website).host + new URL(LINKS.website).pathname.replace(/\/$/, "");
 
   return (
-    <section className="mx-auto max-w-xl space-y-5">
+    <section className={settingsPage.narrow}>
       <BackLink to="/settings">Settings</BackLink>
       <h1 className="sr-only">About {APP_NAME}</h1>
 
