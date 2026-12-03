@@ -175,11 +175,25 @@ const composeImageLabel = "com.docker.compose.image"
 // settings returns the current server settings.
 func (u *Updater) settings() settings.Server { return u.cfg.Settings() }
 
-// jobTimeout bounds one update (deploy time plus health wait).
+// jobTimeout bounds the part of an update after its download (deploy
+// time plus health wait), and a rollback, which downloads nothing.
 func (u *Updater) jobTimeout() time.Duration {
 	s := u.settings()
 	return s.StackDeployTimeout() + s.UpdatesHealth()
 }
+
+// maxPull is the longest an update's downloads may take together. It is
+// only a backstop: a large image on a slow link takes as long as it
+// takes, and a download that stops moving ends after pullStall.
+const maxPull = 12 * time.Hour
+
+// pullStall ends a pull that sent no progress for this long (a variable
+// for tests).
+var pullStall = 10 * time.Minute
+
+// updateTimeout bounds one update that downloads images: the downloads,
+// then the deploy and the health wait.
+func (u *Updater) updateTimeout() time.Duration { return maxPull + u.jobTimeout() }
 
 // waitOptions are the health wait of an updated container.
 func (u *Updater) waitOptions() docker.WaitOptions {

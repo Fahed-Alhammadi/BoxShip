@@ -77,7 +77,7 @@ func stackServices(ctx context.Context, api docker.API, stack string) (map[strin
 // services must become healthy. On failure every moved tag goes back and
 // the stack is deployed again.
 func (u *Updater) UpdateStack(ctx context.Context, j *JobHandle, r StackRequest, redeploy RedeployFunc) error {
-	ctx, cancel := context.WithTimeout(ctx, u.jobTimeout()+u.settings().StackDeployTimeout())
+	ctx, cancel := context.WithTimeout(ctx, u.updateTimeout()+u.settings().StackDeployTimeout())
 	defer cancel()
 	status, err := u.updateStack(ctx, j, r, redeploy)
 	if err == nil {

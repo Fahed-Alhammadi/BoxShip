@@ -71,7 +71,7 @@ func (u *Updater) checkContainer(ctx context.Context, h hosts.Host, api docker.A
 // UpdateContainer pulls r.Digest, moves the tag and recreates the
 // container, rolling back when it does not run (and become healthy).
 func (u *Updater) UpdateContainer(ctx context.Context, j *JobHandle, r ContainerRequest) error {
-	ctx, cancel := context.WithTimeout(ctx, u.jobTimeout())
+	ctx, cancel := context.WithTimeout(ctx, u.updateTimeout())
 	defer cancel()
 	status, err := u.updateContainer(ctx, j, r)
 	if err == nil {

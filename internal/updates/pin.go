@@ -256,19 +256,41 @@ func pullDigest(ctx context.Context, j *JobHandle, api docker.API, repo referenc
 	}
 	ref := repo.Name() + "@" + digest
 	j.Log(LevelInfo, "Pulling %s", ref)
+	// A download may take as long as it needs while it moves; one that
+	// sends nothing for pullStall is given up.
+	outer := ctx
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
 	rc, err := api.PullImage(ctx, ref, docker.PullOptions{RegistryAuth: auth})
 	if err != nil {
-		return "", fmt.Errorf("pull %s: %w", ref, err)
+		return "", downloadError{fmt.Errorf("pull %s: %w", ref, err)}
 	}
 	defer rc.Close()
+	stalled := time.AfterFunc(pullStall, func() {
+		stop(errPullStalled)
+		rc.Close()
+	})
+	defer stalled.Stop()
+	pullErr := func(err error) error {
+		switch {
+		case errors.Is(context.Cause(ctx), errPullStalled):
+			err = fmt.Errorf("pull %s: %w", ref, errPullStalled)
+		case outer.Err() != nil && errors.Is(outer.Err(), context.DeadlineExceeded):
+			err = fmt.Errorf("pull %s: the download did not finish within %s", ref, maxPull)
+		default:
+			err = fmt.Errorf("pull %s: %w", ref, err)
+		}
+		return downloadError{err}
+	}
 	steps, layers := 0, map[string]bool{}
 	var dl pullMeter
 	for p, err := range docker.DecodeProgress(rc) {
 		if err != nil {
-			return "", fmt.Errorf("pull %s: %w", ref, err)
+			return "", pullErr(err)
 		}
+		stalled.Reset(pullStall)
 		if p.Error != "" {
-			return "", fmt.Errorf("pull %s: %s", ref, p.Error)
+			return "", downloadError{fmt.Errorf("pull %s: %s", ref, p.Error)}
 		}
 		switch {
 		case p.ID != "" && p.Status != "":
@@ -282,8 +304,11 @@ func pullDigest(ctx context.Context, j *JobHandle, api docker.API, repo referenc
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return "", fmt.Errorf("pull %s: %w", ref, err)
+		return "", pullErr(err)
 	}
+	stalled.Stop()
+	stop(nil)
+	ctx = outer
 	if len(layers) > 0 {
 		j.Log(LevelInfo, "Pull finished (%d layers)", len(layers))
 	}
@@ -299,6 +324,17 @@ func pullDigest(ctx context.Context, j *JobHandle, api docker.API, repo referenc
 	}
 	return meta.ID, nil
 }
+
+// downloadError marks an update that failed while its image was being
+// downloaded: nothing was changed and the new version was never run, so
+// an automatic update tries it again at the next check instead of
+// setting the version aside as one that does not work.
+type downloadError struct{ error }
+
+func (e downloadError) Unwrap() error { return e.error }
+
+// errPullStalled ends a pull whose download stopped moving.
+var errPullStalled = errors.New("the download stopped: nothing arrived for a long time; check the connection to the registry and update again")
 
 // pullMeter turns the engine's per-layer pull messages into one fraction.
 // Every layer counts the same (the engine names all layers first but

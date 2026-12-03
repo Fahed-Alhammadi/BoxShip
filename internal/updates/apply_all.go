@@ -204,14 +204,15 @@ func (e notTried) Unwrap() error { return e.error }
 // update began, so the same image is worth trying again later.
 func NotTried(err error) bool {
 	var n notTried
-	return errors.As(err, &n) || errors.Is(err, ErrHostOffline)
+	var d downloadError
+	return errors.As(err, &n) || errors.As(err, &d) || errors.Is(err, ErrHostOffline)
 }
 
 // runItem runs one item with its own deadline.
 func (u *Updater) runItem(ctx context.Context, j *JobHandle, r AllRequest, it AllItem) (JobStatus, error) {
 	switch it.Kind {
 	case JobContainer:
-		ctx, cancel := context.WithTimeout(ctx, u.jobTimeout())
+		ctx, cancel := context.WithTimeout(ctx, u.updateTimeout())
 		defer cancel()
 		j.Log(LevelInfo, "— Container %s", it.Target)
 		if r.LockContainer != nil {
@@ -225,7 +226,7 @@ func (u *Updater) runItem(ctx context.Context, j *JobHandle, r AllRequest, it Al
 			HostID: r.HostID, Container: it.Container, Digest: it.Digest, User: r.User, RegistryAuth: r.RegistryAuth,
 		})
 	case JobStack:
-		ctx, cancel := context.WithTimeout(ctx, u.jobTimeout()+u.settings().StackDeployTimeout())
+		ctx, cancel := context.WithTimeout(ctx, u.updateTimeout()+u.settings().StackDeployTimeout())
 		defer cancel()
 		j.Log(LevelInfo, "— Stack %s", it.Target)
 		if r.Stack == nil {
