@@ -1,9 +1,19 @@
 package updates
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/distribution/reference"
 
 	"github.com/fahed-alhammadi/boxship/internal/docker"
+	"github.com/fahed-alhammadi/boxship/internal/docker/dockertest"
+	"github.com/fahed-alhammadi/boxship/internal/settings"
 )
 
 func TestPullMeter(t *testing.T) {
@@ -82,5 +92,94 @@ func TestJobStageProgress(t *testing.T) {
 	j.Stage(3, 3, "late")
 	if j.Snapshot().Progress != nil {
 		t.Fatal("a stage after the end")
+	}
+}
+
+// slowPull is a FakeAPI whose pull stream comes from r instead.
+type slowPull struct {
+	*dockertest.FakeAPI
+	r io.ReadCloser
+}
+
+func (s slowPull) PullImage(ctx context.Context, ref string, o docker.PullOptions) (io.ReadCloser, error) {
+	if _, err := s.FakeAPI.PullImage(ctx, ref, o); err != nil {
+		return nil, err
+	}
+	return s.r, nil
+}
+
+// A download may take far longer than the stall limit as long as it keeps
+// moving; one that goes quiet is given up with a reason people can act on.
+func TestPullStall(t *testing.T) {
+	old := pullStall
+	pullStall = 300 * time.Millisecond
+	t.Cleanup(func() { pullStall = old })
+
+	digest := "sha256:" + strings.Repeat("a", 64)
+	id := "sha256:" + strings.Repeat("b", 64)
+	repo, err := reference.ParseNormalizedNamed("ghcr.io/acme/big")
+	if err != nil {
+		t.Fatal(err)
+	}
+	newFake := func() *dockertest.FakeAPI {
+		return &dockertest.FakeAPI{RegistryImages: map[string]dockertest.Image{
+			digest: {ID: id, RepoDigests: []string{"ghcr.io/acme/big@" + digest}},
+		}}
+	}
+	job := func() *JobHandle {
+		j, err := NewJobs(JobsConfig{}).Start(t.Context(), JobContainer, "local", "big", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+
+	t.Run("slow but moving", func(t *testing.T) {
+		pr, pw := io.Pipe()
+		go func() {
+			for i := range 8 { // 8 × 100 ms: well past the stall limit in total
+				time.Sleep(100 * time.Millisecond)
+				fmt.Fprintf(pw, `{"status":"Downloading","id":"l1","progressDetail":{"current":%d,"total":8}}`+"\n", i+1)
+			}
+			pw.Close()
+		}()
+		got, err := pullDigest(t.Context(), job(), slowPull{newFake(), pr}, repo, digest, "")
+		if err != nil || got != id {
+			t.Fatalf("pull: %q, %v", got, err)
+		}
+	})
+
+	t.Run("stalled", func(t *testing.T) {
+		pr, pw := io.Pipe()
+		defer pw.Close()
+		go fmt.Fprintln(pw, `{"status":"Downloading","id":"l1","progressDetail":{"current":1,"total":8}}`)
+		start := time.Now()
+		_, err := pullDigest(t.Context(), job(), slowPull{newFake(), pr}, repo, digest, "")
+		if !errors.Is(err, errPullStalled) {
+			t.Fatalf("want the stall error, got %v", err)
+		}
+		// The version was never run: an automatic update tries it again.
+		if !NotTried(err) {
+			t.Fatal("a failed download counts as a version that was tried")
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Fatalf("gave up after %s", d)
+		}
+	})
+}
+
+// An update's budget leaves the download room: the deploy and health
+// settings no longer cap how long a large image may take.
+func TestUpdateTimeoutLeavesRoomForLargeImages(t *testing.T) {
+	u := &Updater{cfg: UpdaterConfig{Settings: func() settings.Server { return settings.Defaults() }}}
+	if got := u.updateTimeout() - u.jobTimeout(); got < 6*time.Hour {
+		t.Fatalf("download budget %s", got)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), u.updateTimeout())
+	defer cancel()
+	pctx, pcancel := pullContext(ctx, u.settings().UpdatesHealth()+verifyMargin)
+	defer pcancel()
+	if dl, _ := pctx.Deadline(); time.Until(dl) < 6*time.Hour {
+		t.Fatalf("the pull gets %s", time.Until(dl))
 	}
 }

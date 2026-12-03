@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Updates of large images no longer fail after 14 minutes.** An update had one time budget (the
+  stack deploy timeout plus the health wait, 16 minutes by default) and the download had to fit in
+  it, so a large image on a slower connection failed with "context deadline exceeded" every time.
+  A download now takes as long as it needs while data keeps arriving, and is given up only when
+  nothing has arrived for 10 minutes (or after 12 hours).
+- **An automatic update whose download failed is tried again at the next check.** Before, the
+  version was set aside as one that does not work, although it had never run.
+
 ## 1.7.0 — 2026-12-03
 
 ### Added

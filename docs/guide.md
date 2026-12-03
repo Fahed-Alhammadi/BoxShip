@@ -390,7 +390,8 @@ image under a local tag (`boxship-rollback:…`), moves the image's tag to the n
 recreates the container with the same settings (networks, ports, volumes, GPU requests, labels).
 While an update runs, its window shows a progress bar: the percentage done, the current step
 (downloading the new image, replacing the container, checking that it runs) and how much has
-been downloaded. Closing the window does not stop the update.
+been downloaded. Closing the window does not stop the update. A download takes as long as it
+needs while data keeps arriving; it is given up when nothing has arrived for 10 minutes.
 
 The old container stays until the new one has run long enough: healthy within 60 seconds when the
 image has a health check, otherwise still running after 10 seconds (both in Settings → Server).
