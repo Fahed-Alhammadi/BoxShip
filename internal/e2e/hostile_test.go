@@ -416,7 +416,11 @@ func TestHostileAgent(t *testing.T) {
 	t.Run("an oversized WebSocket message ends the session", func(t *testing.T) {
 		r := redial(t)
 		_ = r.ws.Write(ctx, websocket.MessageBinary, make([]byte, 3<<20))
-		if !r.closed(10 * time.Second) {
+		// The server reads the zeros as empty yamux frames, about 175 000 of them, until
+		// the 2 MiB message limit ends the session. With the race detector on a busy
+		// runner that alone took 10.5 s once, so the wait is generous: what matters is
+		// that the session ends, not how fast.
+		if !r.closed(60 * time.Second) {
 			t.Fatal("the server accepted a 3 MiB WebSocket message")
 		}
 		e.waitHost(evilID, "offline", func(h hosts.Host, ok bool) bool { return ok && h.Status == hosts.Offline })
