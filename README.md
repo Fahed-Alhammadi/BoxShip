@@ -97,12 +97,13 @@ host appears within seconds. See [Adding a remote host](docs/guide.md#adding-a-r
 
 ## Configuration
 
-Only the admin password is required. Everything else is optional:
+Only the admin password is required (as `BOXSHIP_ADMIN_PASSWORD` or as a file). Everything else is optional:
 
 | Variable | Purpose |
 | --- | --- |
 | `PUID`, `PGID` | User and group BoxShip runs as (default `1000`) |
 | `BOXSHIP_ADMIN_USERNAME`, `BOXSHIP_ADMIN_PASSWORD` | First administrator, created on first start |
+| `BOXSHIP_ADMIN_PASSWORD_FILE` | A file with the password (a Docker secret), instead of `BOXSHIP_ADMIN_PASSWORD` |
 | `BOXSHIP_TRUSTED_PROXIES` | Addresses of your reverse proxy, so sign-in limits apply per visitor |
 | `BOXSHIP_SECURE_COOKIES` | `auto` (default), `true` or `false` |
 | `BOXSHIP_TLS_CERT`, `BOXSHIP_TLS_KEY` | Built-in HTTPS, if you don't use a reverse proxy |
