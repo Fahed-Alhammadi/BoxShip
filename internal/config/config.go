@@ -26,7 +26,7 @@ type Config struct {
 	Listen          string        // BOXSHIP_LISTEN
 	DataDir         string        // BOXSHIP_DATA_DIR
 	AdminUsername   string        // BOXSHIP_ADMIN_USERNAME
-	AdminPassword   string        // BOXSHIP_ADMIN_PASSWORD
+	AdminPassword   string        // BOXSHIP_ADMIN_PASSWORD or BOXSHIP_ADMIN_PASSWORD_FILE
 	DockerHost      string        // BOXSHIP_DOCKER_HOST
 	SecureCookies   SecureCookies // BOXSHIP_SECURE_COOKIES
 	TLSCert, TLSKey string        // BOXSHIP_TLS_CERT, BOXSHIP_TLS_KEY
@@ -67,10 +67,13 @@ func Load(getenv func(string) string) (Config, error) {
 		Listen:        get("BOXSHIP_LISTEN", ":8080"),
 		DataDir:       get("BOXSHIP_DATA_DIR", "/data"),
 		AdminUsername: getenv("BOXSHIP_ADMIN_USERNAME"),
-		AdminPassword: getenv("BOXSHIP_ADMIN_PASSWORD"),
 		DockerHost:    get("BOXSHIP_DOCKER_HOST", "unix:///var/run/docker.sock"),
 		TLSCert:       getenv("BOXSHIP_TLS_CERT"),
 		TLSKey:        getenv("BOXSHIP_TLS_KEY"),
+	}
+	var err error
+	if c.AdminPassword, err = Secret(getenv, "BOXSHIP_ADMIN_PASSWORD"); err != nil {
+		return Config{}, err
 	}
 	switch v := strings.ToLower(strings.TrimSpace(getenv("BOXSHIP_SECURE_COOKIES"))); v {
 	case "", "auto":

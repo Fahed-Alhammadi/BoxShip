@@ -128,3 +128,18 @@ func TestAgentStacksDirEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigJoinTokenFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(p, []byte(testToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadConfig(envOf(map[string]string{"BOXSHIP_SERVER_URL": "https://p.example", "BOXSHIP_JOIN_TOKEN_FILE": p}))
+	if err != nil || c.JoinToken != testToken {
+		t.Fatalf("got %v, token read: %v", err, c.JoinToken == testToken)
+	}
+	_, err = LoadConfig(envOf(map[string]string{"BOXSHIP_SERVER_URL": "https://p.example", "BOXSHIP_JOIN_TOKEN": testToken, "BOXSHIP_JOIN_TOKEN_FILE": p}))
+	if err == nil || !strings.Contains(err.Error(), "both set") || strings.Contains(err.Error(), testToken) {
+		t.Fatalf("both set: got %v", err)
+	}
+}

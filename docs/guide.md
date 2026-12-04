@@ -70,6 +70,8 @@ host's **Host settings** page, so an unexpected enrolment is easy to see.
   compose up -d` in its folder.
 - **`BOXSHIP_SERVER_CA`**: if your server's HTTPS certificate is not publicly trusted (your own CA), put
   the CA certificate in the agent's `./data` folder and set `BOXSHIP_SERVER_CA=/data/ca.pem`.
+- **`BOXSHIP_JOIN_TOKEN_FILE`**: path of a file that holds the join token, used instead of
+  `BOXSHIP_JOIN_TOKEN` ([Secrets from files](#secrets-from-files)).
 - **`BOXSHIP_ALLOW_INSECURE_AGENT=true`** lets the agent use a plain `http://` server address. Docker
   commands then cross the network unencrypted, so use it only on a LAN you trust (the dialog adds
   this line, with a warning, when the server address starts with `http://`).
@@ -502,11 +504,46 @@ Optional settings (commented out in `.env.example`):
 
 | Variable | Meaning |
 |---|---|
+| `BOXSHIP_ADMIN_PASSWORD_FILE` | Path of a file that holds the admin password, used instead of `BOXSHIP_ADMIN_PASSWORD` ([Secrets from files](#secrets-from-files)). |
 | `BOXSHIP_TRUSTED_PROXIES` | Reverse proxy IPs/CIDRs whose `X-Forwarded-For` is trusted. See [below](#behind-a-reverse-proxy). |
 | `BOXSHIP_SECURE_COOKIES` | Session cookie `Secure` flag: `auto` (default, only over HTTPS), `true` or `false`. |
 | `BOXSHIP_TLS_CERT`, `BOXSHIP_TLS_KEY` | Built-in HTTPS; set both or neither. Usually a reverse proxy handles TLS. |
 | `BOXSHIP_DOCKER_HOST` | Local engine address when it isn't the mounted socket. |
 | `BOXSHIP_STACKS_DIR` | Stacks folder, default `/opt/boxship/stacks`. Mount it at this same path on both sides ([Stacks](#stacks)). Agents read it too. |
+
+### Secrets from files
+
+The two secret values can come from a file instead of a variable, so they stay out of `.env` and
+out of the container's settings (`docker inspect`):
+
+| Instead of | Set | On |
+|---|---|---|
+| `BOXSHIP_ADMIN_PASSWORD` | `BOXSHIP_ADMIN_PASSWORD_FILE` | the server |
+| `BOXSHIP_JOIN_TOKEN` | `BOXSHIP_JOIN_TOKEN_FILE` | an agent |
+
+With Docker Compose secrets:
+
+```yaml
+services:
+  boxship:
+    # ...
+    environment:
+      BOXSHIP_ADMIN_PASSWORD_FILE: /run/secrets/boxship_admin_password
+    secrets:
+      - boxship_admin_password
+
+secrets:
+  boxship_admin_password:
+    file: ./admin_password.txt
+```
+
+Remove the `BOXSHIP_ADMIN_PASSWORD` line from `.env` when you do this: setting both is refused.
+
+- The path must be absolute. Line ends at the end of the file are dropped; the file may be at most
+  4096 bytes and must not be empty.
+- The file is read by the app, which runs as `PUID:PGID`, so that user must be able to read it.
+  Compose mounts a secret file with the owner and mode it has on the host: a file owned by root
+  with mode `600` cannot be read (the start-up error says so).
 
 ### Settings → Server
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Secrets from files.** `BOXSHIP_ADMIN_PASSWORD_FILE` (server) and `BOXSHIP_JOIN_TOKEN_FILE`
+  (agent) name a file that holds the value, for example a Docker secret under `/run/secrets`, so
+  the password and the join token no longer need to be in `.env` or in the container's settings.
+  Setting both the variable and its `_FILE` form is refused. See "Secrets from files" in the guide.
+
 ## 1.8.0 — 2026-12-03
 
 ### Changed

@@ -33,7 +33,7 @@ const (
 // comes from the server.
 type Config struct {
 	ServerURL     *url.URL // BOXSHIP_SERVER_URL: https://host[:port]
-	JoinToken     string   // BOXSHIP_JOIN_TOKEN: "" once enrolled
+	JoinToken     string   // BOXSHIP_JOIN_TOKEN or BOXSHIP_JOIN_TOKEN_FILE: "" once enrolled
 	AllowInsecure bool     // BOXSHIP_ALLOW_INSECURE_AGENT: allow http://
 	CAFile        string   // BOXSHIP_SERVER_CA: PEM file of the server's CA
 	DataDir       string   // BOXSHIP_DATA_DIR: key and enrolment state
@@ -62,7 +62,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	c.ServerURL = u
-	c.JoinToken = get("BOXSHIP_JOIN_TOKEN", "")
+	token, err := config.Secret(getenv, "BOXSHIP_JOIN_TOKEN")
+	if err != nil {
+		return Config{}, err
+	}
+	c.JoinToken = strings.TrimSpace(token)
 	if c.JoinToken != "" && !validate.JoinToken(c.JoinToken) {
 		// The value is never echoed: it is a secret, even when mistyped.
 		return Config{}, errors.New("BOXSHIP_JOIN_TOKEN is not a valid join token (it starts with bsj_; copy it again from Hosts → Add host)")
