@@ -44,7 +44,7 @@ export function NeedsAttention({ hostId }: { hostId: string }) {
   const all = concerns(list.data);
   const base = `/hosts/${encodeURIComponent(hostId)}/containers`;
   return (
-    <section aria-labelledby="needs-attention" className="rounded-md border border-line bg-surface">
+    <section aria-labelledby="needs-attention" className="rounded-lg border border-line bg-surface">
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
         <h2 id="needs-attention" className="text-base font-bold">
           Needs attention

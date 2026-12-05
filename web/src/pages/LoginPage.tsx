@@ -17,7 +17,7 @@ const SIGN_IN_EXPIRED = "sign-in expired, start again";
 
 /** The card of the sign-in screens: a card on navy on small screens, plain on the wide layout's panel. */
 export const loginCard =
-  "relative w-full max-w-sm space-y-4 rounded-md border border-line bg-surface p-7 shadow-2xl shadow-black/30 lg:border-0 lg:p-0 lg:shadow-none";
+  "relative w-full max-w-sm space-y-4 rounded-lg border border-line bg-surface p-7 shadow-2xl shadow-black/30 lg:border-0 lg:p-0 lg:shadow-none";
 
 /**
  * What the server says the sign-in page may offer: "Forgot password?" and

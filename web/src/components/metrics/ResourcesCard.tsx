@@ -57,7 +57,7 @@ export function ResourcesCard({ hostId }: { hostId: string }) {
   }
 
   return (
-    <section className="rounded-lg border border-line bg-surface shadow-xs p-4">
+    <section className="rounded-lg border border-line bg-surface p-4">
       <h2 className="mb-3 text-sm font-semibold">
         <Link to={metricsPath} className="hover:text-accent">
           Resources <span aria-hidden="true">›</span>

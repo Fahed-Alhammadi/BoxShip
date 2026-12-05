@@ -6,19 +6,23 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * The container yard. The top bar is the brand navy; the work surface
- * (canvas, panels, hairlines, one blue for actions) stays quiet and boxy.
- * Colour belongs to the yard: one box per container, blue when it runs,
- * amber when an update is ready, red when it is unhealthy.
+ * The container yard on paper. The top bar is the brand navy and the
+ * sidebar a quiet tint (--chrome); the page itself (--page) is white paper
+ * where panels are drawn with a hairline, not lifted with a shadow. --bg is
+ * the well inside a panel (logs, console, code). Colour belongs to the
+ * yard and to things that need attention: a box per container, blue when
+ * it runs, amber when an update is ready, red when it is unhealthy.
  */
 :root {
-  --bg: #eef2f7;
+  --page: #ffffff;
+  --chrome: #f3f5f9;
+  --bg: #f1f4f8;
   --surface: #ffffff;
   --surface-2: #f6f8fb;
   --fg: #0d1b33;
   --muted: #4f5d75;
-  --line: #dde3ec;
-  --line-strong: #c3cddb;
+  --line: #e1e6ee;
+  --line-strong: #c9d2df;
   --accent: #015ad0;
   /* The arrow of a drop-down list, in the muted colour. */
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f5d75' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -52,6 +56,8 @@
 }
 
 [data-theme="dark"] {
+  --page: #10161f;
+  --chrome: #0b1019;
   --bg: #0b111c;
   --surface: #161d29;
   --surface-2: #1b2331;
@@ -108,11 +114,13 @@
   --text-3xl--line-height: 2.25rem;
   /* Boxy on purpose: panels and controls share one small corner. */
   --radius-md: 0.375rem;
-  --radius-lg: 0.375rem;
-  --radius-xl: 0.5rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
 }
 
 @theme inline {
+  --color-page: var(--page);
+  --color-chrome: var(--chrome);
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -155,7 +163,7 @@ html {
 }
 
 body {
-  background: var(--bg);
+  background: var(--page);
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: 16px;

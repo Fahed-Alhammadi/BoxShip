@@ -13,7 +13,7 @@ import { Button, ErrorBanner, PageHeader, Loading } from "../components/ui";
 
 function Card({ title, children, to }: { title: string; children: ReactNode; to?: string }) {
   return (
-    <section className="rounded-md border border-line bg-surface p-4">
+    <section className="rounded-lg border border-line bg-surface p-4">
       <h2 className="mb-3 text-base font-bold">
         {to ? (
           <Link to={to} className="hover:text-accent">
@@ -31,13 +31,15 @@ function Card({ title, children, to }: { title: string; children: ReactNode; to?
 /** One cell of the count strip: a label linking to the list, then the number. */
 function Stat({ label, to, value, children }: { label: string; to: string; value: number; children?: ReactNode }) {
   return (
-    <div className="min-w-0 px-5 py-4">
-      <Link to={to} className="text-sm font-medium text-muted hover:text-accent">
-        {label} <span aria-hidden="true">›</span>
-      </Link>
-      <p className="mt-1">
-        <span className="font-wide text-3xl font-bold tracking-tight tabular-nums">{value}</span>
-      </p>
+    <div className="min-w-0 px-5 py-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <Link to={to} className="text-sm font-medium text-muted hover:text-accent">
+          {label} <span aria-hidden="true">›</span>
+        </Link>
+        <p>
+          <span className="font-wide text-xl font-bold tracking-tight tabular-nums">{value}</span>
+        </p>
+      </div>
       {children}
     </div>
   );
@@ -106,7 +108,7 @@ function DiskUse({ hostId }: { hostId: string }) {
     </>
   );
   return (
-    <section className="rounded-md border border-line bg-surface">
+    <section className="rounded-lg border border-line bg-surface">
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
         <h2 className="text-base font-bold">Disk use</h2>
         <Button onClick={() => setRefresh((n) => n + 1)} disabled={q.isFetching}>
@@ -126,7 +128,7 @@ function DiskUse({ hostId }: { hostId: string }) {
       {q.data && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[28rem] text-left text-sm">
-            <thead className="border-b border-line bg-surface-2 text-xs text-muted">
+            <thead className="border-b border-line text-xs text-muted">
               <tr>
                 <th className="px-4 py-2 font-medium">Type</th>
                 <th className="px-3 py-2 font-medium">Total</th>
@@ -169,19 +171,20 @@ export function HostOverviewPage() {
       />
       {error && <ErrorBanner>{error.message}</ErrorBanner>}
       {isPending && !error && <Loading />}
+      {/* The yard with the host's manifest beside it: what is here, and how many of each. */}
       {data && (
-        <section aria-label="The yard" className="rounded-md border border-line bg-surface empty:hidden">
-          <HostYard hostId={hostId} />
-        </section>
-      )}
-      {data && (
-        <div className="grid divide-y divide-line rounded-md border border-line bg-surface sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-[2fr_1fr_1fr_1fr] xl:divide-x">
-          <Stat label="Containers" to={`${base}/containers`} value={data.info.containers}>
-            <ContainerSplit base={base} running={data.info.running} paused={data.info.paused} stopped={data.info.stopped} />
-          </Stat>
-          <Stat label="Images" to={`${base}/images`} value={data.info.images} />
-          <Stat label="Volumes" to={`${base}/volumes`} value={data.volumes} />
-          <Stat label="Networks" to={`${base}/networks`} value={data.networks} />
+        <div className="flex flex-col rounded-lg border border-line bg-surface xl:flex-row">
+          <section aria-label="The yard" className="peer min-w-0 flex-1 empty:hidden">
+            <HostYard hostId={hostId} />
+          </section>
+          <div className="flex flex-col justify-center divide-y divide-line border-t border-line peer-empty:border-0 xl:w-[calc((100%-1.25rem)/3)] xl:shrink-0 xl:border-t-0 xl:border-l xl:peer-empty:w-full">
+            <Stat label="Containers" to={`${base}/containers`} value={data.info.containers}>
+              <ContainerSplit base={base} running={data.info.running} paused={data.info.paused} stopped={data.info.stopped} />
+            </Stat>
+            <Stat label="Images" to={`${base}/images`} value={data.info.images} />
+            <Stat label="Volumes" to={`${base}/volumes`} value={data.volumes} />
+            <Stat label="Networks" to={`${base}/networks`} value={data.networks} />
+          </div>
         </div>
       )}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

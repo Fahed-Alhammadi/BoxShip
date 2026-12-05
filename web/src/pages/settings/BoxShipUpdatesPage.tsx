@@ -72,7 +72,7 @@ function RestartResult({
     return (
       <p
         role="status"
-        className="rounded-md border border-line bg-surface px-3 py-2 text-sm text-muted"
+        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted"
       >
         Finishing the update…
       </p>
@@ -363,7 +363,7 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
               <p className="text-muted">
                 Update by hand in the folder of docker-compose.yaml:
               </p>
-              <pre className="overflow-x-auto rounded-md border border-line bg-surface p-2 font-mono text-code">
+              <pre className="overflow-x-auto rounded-lg border border-line bg-surface p-2 font-mono text-code">
                 {MANUAL_COMMAND}
               </pre>
             </div>

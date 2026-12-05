@@ -95,7 +95,9 @@ function writeLastHost(id: string) {
 
 const itemClass = ({ isActive }: { isActive: boolean }) =>
   `group flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${
-    isActive ? "bg-accent-soft font-semibold text-accent" : "font-medium text-muted hover:bg-surface-2 hover:text-fg"
+    isActive
+      ? "bg-surface font-semibold text-fg shadow-xs ring-1 ring-line [&>svg]:text-accent"
+      : "font-medium text-muted hover:bg-fg/5 hover:text-fg"
   }`;
 
 function NavItem({ to, end, icon: I, children }: { to: string; end?: boolean; icon: Icon; children: ReactNode }) {
@@ -178,7 +180,7 @@ export function HostSwitcher({ hostId }: { hostId: string | null }) {
         <span className="sr-only">Switch host</span>
       </button>
       {open && (
-        <div className="absolute top-full left-0 z-30 mt-1 w-64 max-w-[80vw] overflow-hidden rounded-md border border-line bg-surface py-1 text-fg shadow-xl">
+        <div className="absolute top-full left-0 z-30 mt-1 w-64 max-w-[80vw] overflow-hidden rounded-lg border border-line bg-surface py-1 text-fg shadow-xl">
           <ul className="max-h-72 overflow-y-auto">
             {(hosts.data ?? []).map((h) => (
               <li key={h.id}>
@@ -279,7 +281,7 @@ export function Sidebar({ hostId }: { hostId: string | null }) {
   const { user } = state;
 
   return (
-    <div className="h-full overflow-y-auto border-r border-line bg-surface px-3 pb-4">
+    <div className="h-full overflow-y-auto border-r border-line bg-chrome px-3 pb-4">
       {hostId && <HostNav hostId={hostId} />}
       <nav aria-label="Main">
         <GroupLabel>Administration</GroupLabel>

@@ -152,7 +152,7 @@ export function AccountPage() {
       )}
       <ProfileForm user={user} onSaved={setUser} />
 
-      <dl className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface shadow-xs">
+      <dl className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
         {details.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-4 px-4 py-2.5 text-sm">
             <dt className="text-muted">{k}</dt>
