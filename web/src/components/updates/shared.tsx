@@ -31,11 +31,11 @@ export const statusLook: Record<UpdateStatus, { label: string; tone?: Tone; glyp
 };
 
 const chipTone: Record<Tone | "accent" | "muted", string> = {
-  accent: "bg-accent/12 text-accent",
-  ok: "bg-ok-bg text-ok",
-  warn: "bg-warn-bg text-warn",
-  bad: "bg-bad-bg text-bad",
-  idle: "bg-idle-bg text-idle",
+  accent: "border border-transparent bg-accent/12 text-accent",
+  ok: "border border-line text-fg [&>span:first-child]:text-ok",
+  warn: "border border-transparent bg-warn-bg text-warn",
+  bad: "border border-transparent bg-bad-bg text-bad",
+  idle: "border border-line text-muted",
   muted: "border border-line text-muted",
 };
 
@@ -45,7 +45,7 @@ export function StatusChip({ status, label }: { status: UpdateStatus; label?: st
   const tone = status === "available" || status === "pulled" ? "accent" : status === "ignored" ? "muted" : look.tone!;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap ${chipTone[tone]}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 text-xs leading-5 font-medium whitespace-nowrap ${chipTone[tone]}`}
     >
       <span aria-hidden="true" className="text-xs leading-none">
         {look.glyph}

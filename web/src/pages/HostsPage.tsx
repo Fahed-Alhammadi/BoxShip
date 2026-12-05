@@ -156,7 +156,7 @@ export function HostsPage() {
         </p>
       )}
       {data && data.length > 0 && (
-        <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface">
+        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
           {data.map((h) => (
             <li key={h.id} className="min-w-0">
               <HostRow host={h} all={data} summary={rows.get(h.id)} updates={updates.data?.hosts.find((u) => u.hostId === h.id)} />

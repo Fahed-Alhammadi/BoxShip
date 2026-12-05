@@ -501,8 +501,8 @@ function BrandingPreview({ branding }: { branding: Branding }) {
           <div className="p-4">
             <div className="mx-auto max-w-xs space-y-3 rounded-lg border border-line bg-surface p-4 shadow-sm">
               <LoginHeader appName={branding.appName} banner={branding.loginBanner} logo={branding.logo} preview />
-              <div className="h-7 rounded-md border border-line bg-surface" aria-hidden="true" />
-              <div className="h-7 rounded-md border border-line bg-surface" aria-hidden="true" />
+              <div className="h-7 rounded-lg border border-line bg-surface" aria-hidden="true" />
+              <div className="h-7 rounded-lg border border-line bg-surface" aria-hidden="true" />
               <div className="flex h-8 items-center justify-center rounded-md bg-accent text-xs font-medium text-accent-fg">
                 Sign in
               </div>

@@ -545,7 +545,7 @@ export function HostUpdatesPage() {
         </p>
       )}
 
-      <section aria-labelledby="recent-jobs" className="rounded-lg border border-line bg-surface shadow-xs">
+      <section aria-labelledby="recent-jobs" className="rounded-lg border border-line bg-surface">
         <h3 id="recent-jobs" className="px-4 pt-3.5 pb-3 text-sm font-semibold">
           Recent updates
         </h3>

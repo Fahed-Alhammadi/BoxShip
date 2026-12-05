@@ -245,7 +245,7 @@ export function ContainersPage() {
       </PageHeader>
 
       {boxes.length > 0 && (
-        <div className="rounded-md border border-line bg-surface">
+        <div className="rounded-lg border border-line bg-surface">
           <Yard boxes={boxes} hostId={hostId} />
         </div>
       )}

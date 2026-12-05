@@ -245,7 +245,7 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
             <div
               aria-hidden="true"
               data-testid="chart-tooltip"
-              className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-md border border-line bg-surface px-2 py-1.5 text-xs shadow-md"
+              className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs shadow-md"
               style={right ? { right: `calc(${100 - pct(times[idx])}% + 8px)` } : { left: `calc(${pct(times[idx])}% + 8px)` }}
             >
               <p className="mb-1 text-muted">{formatDateTime(times[idx])}</p>

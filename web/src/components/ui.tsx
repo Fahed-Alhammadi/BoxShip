@@ -4,27 +4,32 @@ import { Link } from "react-router";
 import { Check, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X } from "lucide-react";
 import { formatDate, formatDay, formatExact } from "../format";
 
+/**
+ * A state that is fine (ok, idle) is an outlined chip with a coloured dot;
+ * only a state that needs attention (warn, bad) is filled, so a long list of
+ * "Running" stays quiet and the one "Unhealthy" stands out.
+ */
 const tones = {
-  ok: "bg-ok-bg text-ok",
-  warn: "bg-warn-bg text-warn",
-  bad: "bg-bad-bg text-bad",
-  idle: "bg-idle-bg text-idle",
+  ok: "border-line bg-surface font-medium text-fg",
+  warn: "border-transparent bg-warn-bg font-semibold text-warn",
+  bad: "border-transparent bg-bad-bg font-semibold text-bad",
+  idle: "border-line bg-surface font-medium text-muted",
 } as const;
 export type Tone = keyof typeof tones;
 
 /** Dot shapes differ per tone so the state never rests on color alone. */
 const dot: Record<Tone, string> = {
-  ok: "rounded-full bg-current",
+  ok: "rounded-full bg-ok",
   warn: "rounded-[1px] bg-current",
   bad: "rotate-45 rounded-[1px] bg-current",
-  idle: "rounded-full border-[1.5px] border-current",
+  idle: "rounded-full border-[1.5px] border-idle",
 };
 
 /** Status chip: the text carries the meaning, the dot and color reinforce it. */
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs leading-5 font-semibold whitespace-nowrap ${tones[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 text-xs leading-5 whitespace-nowrap ${tones[tone]}`}
     >
       <span aria-hidden="true" className={`inline-block size-1.5 shrink-0 ${dot[tone]}`} />
       {children}
@@ -35,9 +40,9 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
 type Variant = "default" | "primary" | "danger" | "destructive" | "ghost";
 
 const variants: Record<Variant, string> = {
-  default: "border-line-strong bg-surface text-fg hover:bg-surface-2 hover:border-muted/50",
-  primary: "border-transparent bg-accent text-accent-fg hover:brightness-110",
-  danger: "border-line-strong bg-surface text-bad hover:border-bad hover:bg-bad-bg",
+  default: "border-line-strong bg-surface text-fg shadow-xs hover:bg-surface-2 hover:border-muted/50",
+  primary: "border-transparent bg-accent text-accent-fg shadow-xs hover:brightness-110",
+  danger: "border-line-strong bg-surface text-bad shadow-xs hover:border-bad hover:bg-bad-bg",
   /** Solid red: the confirm button of a destructive dialog. */
   destructive: "border-transparent bg-bad text-surface hover:brightness-110",
   ghost: "border-transparent bg-transparent text-muted hover:bg-idle-bg hover:text-fg",
@@ -199,15 +204,15 @@ export function PageHeader({
 export const stickyBar =
   "sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-3 shadow-[0_-4px_16px_-8px_rgb(0_0_0/0.15)]";
 
-/** The look of every panel on a page: a white sheet with a hairline and the faintest lift. */
-export const panelClass = "rounded-md border border-line bg-surface shadow-xs";
+/** The look of every panel on a page: drawn on the paper with a hairline, no lift. */
+export const panelClass = "rounded-lg border border-line bg-surface";
 
 /** Classes for the data tables, so every list reads the same. */
 export const table = {
   wrap: `overflow-x-auto ${panelClass}`,
   table: "w-full text-left text-sm",
-  head: "border-b border-line bg-surface-2 text-xs text-muted",
-  th: "px-4 py-2.5 font-semibold whitespace-nowrap",
+  head: "border-b border-line text-xs text-muted",
+  th: "px-4 py-2.5 font-medium whitespace-nowrap",
   row: "border-b border-line last:border-0 hover:bg-surface-2",
   td: "px-4 py-3",
   /** The link on a row's own name: dark and medium, the accent only on hover. Links to other things stay accent. */
@@ -463,7 +468,7 @@ export function Card({
     <section className={`${panelClass} ${className}`}>
       {(title || actions) && (
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
-          {title && <H className="text-base font-bold">{title}</H>}
+          {title && <H className="text-base font-semibold">{title}</H>}
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}

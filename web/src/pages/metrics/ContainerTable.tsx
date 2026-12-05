@@ -54,7 +54,7 @@ export function ContainerTable({ hostId }: { hostId: string }) {
     setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "name" }));
 
   return (
-    <section aria-labelledby="metrics-containers" className="rounded-lg border border-line bg-surface shadow-xs">
+    <section aria-labelledby="metrics-containers" className="rounded-lg border border-line bg-surface">
       <h3 id="metrics-containers" className="px-4 pt-3.5 pb-3 text-sm font-semibold">
         Containers
       </h3>

@@ -48,19 +48,22 @@ export function pileUp(boxes: YardBox[]): [string, YardBox[]][] {
   return [...piles.entries()];
 }
 
-function Legend() {
-  const item = (cls: string, label: string) => (
+/** What each colour means, with how many boxes of the yard have it. */
+function Legend({ boxes }: { boxes: YardBox[] }) {
+  const count = (state: BoxState) => boxes.filter((b) => b.state === state).length;
+  const item = (state: BoxState, label: string) => (
     <li className="flex items-center gap-2">
-      <span aria-hidden="true" className={`inline-block h-2.5 w-6 ${cls}`} />
-      {label}
+      <span aria-hidden="true" className={`inline-block h-2.5 w-6 ${fill[state]}`} />
+      <span>{label}</span>
+      <span className={`font-semibold tabular-nums ${count(state) > 0 ? "text-fg" : ""}`}>{count(state)}</span>
     </li>
   );
   return (
-    <ul className="flex flex-wrap gap-x-5 gap-y-1 px-4 pb-3 text-xs text-muted">
-      {item(fill.running, "Running")}
-      {item(fill.update, "Update ready")}
-      {item(fill.unhealthy, "Unhealthy")}
-      {item(fill.stopped, "Stopped")}
+    <ul className="flex flex-wrap gap-x-6 gap-y-1 border-t border-line px-5 py-3 text-xs text-muted">
+      {item("running", "Running")}
+      {item("update", "Update ready")}
+      {item("unhealthy", "Unhealthy")}
+      {item("stopped", "Stopped")}
     </ul>
   );
 }
@@ -94,8 +97,8 @@ export function Yard({ boxes, hostId, mini = false }: { boxes: YardBox[]; hostId
   }
 
   return (
-    <div>
-      <ul aria-label="Containers by project" className="flex flex-wrap items-end gap-x-4 gap-y-5 px-4 pt-5 pb-3 sm:gap-x-5">
+    <div className="flex h-full flex-col justify-between">
+      <ul aria-label="Containers by project" className="flex flex-wrap items-end gap-x-4 gap-y-5 px-5 pt-6 pb-4 sm:gap-x-5">
         {piles.map(([name, pile]) => (
           <li key={name} className="flex flex-col items-center gap-2">
             <div className="flex max-h-[97px] flex-col-reverse flex-wrap content-start gap-[3px]">
@@ -115,7 +118,7 @@ export function Yard({ boxes, hostId, mini = false }: { boxes: YardBox[]; hostId
           </li>
         ))}
       </ul>
-      <Legend />
+      <Legend boxes={boxes} />
     </div>
   );
 }

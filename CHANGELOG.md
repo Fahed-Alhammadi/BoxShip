@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A calmer look across the app.** The page is white, with panels drawn by a thin line instead
+  of white cards on a grey background; the sidebar is lightly tinted and marks the current page
+  with a white tile. Status chips are quiet when all is well ("Running", "Online", "Up to date"
+  are outlined with a coloured dot) and filled only when something needs attention. Table
+  headings have no background, and panels have slightly rounder corners.
+- **Host overview.** The yard and the counts of containers, images, volumes and networks share
+  one panel. The yard's legend shows how many containers are running, have an update ready, are
+  unhealthy or are stopped.
+
 ## 1.8.1 — 2026-12-04
 
 ### Added

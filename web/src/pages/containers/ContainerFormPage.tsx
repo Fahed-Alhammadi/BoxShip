@@ -282,7 +282,7 @@ function Section({
 }) {
   const id = useId();
   return (
-    <section className="rounded-lg border border-line bg-surface shadow-xs">
+    <section className="rounded-lg border border-line bg-surface">
       <h3>
         <button
           type="button"
@@ -722,7 +722,7 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
       )}
       {generalError && <ErrorBanner>{generalError}</ErrorBanner>}
       {needsForce && (
-        <div className="rounded-md border border-line bg-surface p-3 shadow-xs">
+        <div className="rounded-lg border border-line bg-surface p-3 shadow-xs">
           <Check
           label="Recreate anyway"
           hint="The containers named above lose this container's network, volumes or links until you recreate or restart them."
