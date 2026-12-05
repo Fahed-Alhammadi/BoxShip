@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/distribution/reference"
+
 	"github.com/fahed-alhammadi/boxship/internal/docker"
 )
 
@@ -320,10 +322,13 @@ func (f *FakeAPI) imageUsers(id string) (running, stopped []string) {
 	return running, stopped
 }
 
-// RemoveImage implements docker.API like `docker rmi`: a tag of an image
-// with several tags is only untagged; otherwise the image goes, refused
-// (conflict) while a running container uses it, or without force while a
-// stopped container uses it or (by ID) it has several tags.
+// RemoveImage implements docker.API like `docker rmi`: removing a tag also
+// drops the digests of the same repository when no other tag of that
+// repository is left; the image itself stays while any other tag or digest
+// names it (as the engine keeps "repo@sha256:…" of another repository).
+// Otherwise the image goes, refused (conflict) while a running container
+// uses it, or without force while a stopped container uses it or (by ID)
+// its names are not one tag at most within one repository.
 func (f *FakeAPI) RemoveImage(_ context.Context, ref string, force bool) (docker.RemoveReport, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -342,9 +347,17 @@ func (f *FakeAPI) RemoveImage(_ context.Context, ref string, force bool) (docker
 	} else if slices.Contains(img.RepoTags, withLatest(ref)) {
 		tag = withLatest(ref)
 	}
-	if tag != "" && len(img.RepoTags) > 1 {
-		img.RepoTags = slices.DeleteFunc(img.RepoTags, func(t string) bool { return t == tag })
-		return docker.RemoveReport{Untagged: []string{tag}, Deleted: []string{}}, nil
+	if tag != "" {
+		repo := refRepo(tag)
+		tags := slices.DeleteFunc(slices.Clone(img.RepoTags), func(t string) bool { return t == tag })
+		digests := img.RepoDigests
+		if !slices.ContainsFunc(tags, func(t string) bool { return refRepo(t) == repo }) {
+			digests = slices.DeleteFunc(slices.Clone(digests), func(d string) bool { return refRepo(d) == repo })
+		}
+		if len(tags)+len(digests) > 0 {
+			img.RepoTags, img.RepoDigests = tags, digests
+			return docker.RemoveReport{Untagged: []string{tag}, Deleted: []string{}}, nil
+		}
 	}
 	running, stopped := f.imageUsers(img.ID)
 	if len(running) > 0 {
@@ -355,7 +368,7 @@ func (f *FakeAPI) RemoveImage(_ context.Context, ref string, force bool) (docker
 		return docker.RemoveReport{}, docker.NewError(docker.ErrConflict, fmt.Sprintf(
 			"conflict: unable to delete %s (must be forced) - image is being used by stopped container %s", short, shortID(stopped[0])))
 	}
-	if !force && tag == "" && len(img.RepoTags) > 1 {
+	if !force && tag == "" && !singleReference(img.RepoTags, img.RepoDigests) {
 		return docker.RemoveReport{}, docker.NewError(docker.ErrConflict, fmt.Sprintf(
 			"conflict: unable to delete %s (must be forced) - image is referenced in multiple repositories", short))
 	}
@@ -365,6 +378,36 @@ func (f *FakeAPI) RemoveImage(_ context.Context, ref string, force bool) (docker
 	}
 	f.deleteImage(img.ID)
 	return rep, nil
+}
+
+// refRepo is the familiar repository name of a tag or digest reference
+// ("nginx" for "docker.io/library/nginx:1"), or ref itself when it does
+// not parse.
+func refRepo(ref string) string {
+	n, err := reference.ParseNormalizedNamed(ref)
+	if err != nil {
+		return ref
+	}
+	return reference.FamiliarName(n)
+}
+
+// singleReference reports whether an image's names are at most one tag,
+// all within one repository: the engine then removes them all with the
+// image when it is removed by ID.
+func singleReference(tags, digests []string) bool {
+	if len(tags) > 1 {
+		return false
+	}
+	repo := ""
+	for _, r := range slices.Concat(tags, digests) {
+		switch name := refRepo(r); {
+		case repo == "":
+			repo = name
+		case name != repo:
+			return false
+		}
+	}
+	return true
 }
 
 // shortID is the first 12 characters of an ID, without "sha256:".

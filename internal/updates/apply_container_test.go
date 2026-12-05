@@ -442,10 +442,50 @@ func TestB2UpdateContainerKeepZero(t *testing.T) {
 		t.Fatal("pin kept")
 	}
 	if _, ok := e.fake.ImageByRef(b2O); ok {
-		t.Fatal("the unused old image is still there")
+		t.Fatal("the unused old image is still there (kept by its repo digest)")
 	}
 	if rs, _ := e.st.Rollbacks(e.ctx, hosts.LocalID); len(rs) != 0 {
 		t.Fatalf("records %+v", rs)
+	}
+}
+
+// TestB2UpdateContainerKeepZeroKeepsTaggedImage: with rollback images not
+// kept, an old image that still carries a tag of the user's stays, and so
+// does that tag (removing it by ID would drop every name of one repo).
+func TestB2UpdateContainerKeepZeroKeepsTaggedImage(t *testing.T) {
+	e := b2NewEnv(t)
+	e.settings(func(s *settingsServer) { s.UpdatesKeepRollbackDays = 0 })
+	e.nginx("running", nil)
+	if err := e.fake.TagImage(e.ctx, b2O, "nginx:1.26"); err != nil {
+		t.Fatal(err)
+	}
+	if job, err := e.updateWeb(b2D2); err != nil {
+		t.Fatalf("%v\n%s", err, b2Steps(job))
+	}
+	if e.tagOf("boxship-rollback:c.web") != "" {
+		t.Fatal("pin kept")
+	}
+	if e.tagOf("nginx:1.26") != b2O {
+		t.Fatal("the user's own tag of the old image was removed")
+	}
+}
+
+// TestB2UpdateContainerKeepZeroImageInUse: an old image another container
+// still uses stays (no force), and the update is still done.
+func TestB2UpdateContainerKeepZeroImageInUse(t *testing.T) {
+	e := b2NewEnv(t)
+	e.settings(func(s *settingsServer) { s.UpdatesKeepRollbackDays = 0 })
+	e.nginx("running", nil)
+	e.container("other", b2O, b2O, "exited", nil)
+	job, err := e.updateWeb(b2D2)
+	if err != nil || job.Status != JobDone {
+		t.Fatalf("%v %s\n%s", err, job.Status, b2Steps(job))
+	}
+	if _, ok := e.fake.ImageByRef(b2O); !ok {
+		t.Fatal("an image a container uses was removed")
+	}
+	if !strings.Contains(b2Steps(job), "a container still uses it") {
+		t.Fatalf("no note on the kept image\n%s", b2Steps(job))
 	}
 }
 

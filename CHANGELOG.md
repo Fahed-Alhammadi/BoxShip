@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The previous image is removed after an update.** With "Keep the previous version after an
+  update" switched off, the old image stayed on the host as `<none>` after a successful update
+  and had to be removed by hand: Docker kept it for its `repo@sha256:…` reference. BoxShip now
+  removes the old image itself once the new one runs, unless another tag still names it or a
+  container still uses it. The same applies when a kept previous version expires or is
+  forgotten. Images left behind by earlier updates are not touched; remove them once from the
+  Images page (filter "Unused").
+
 ## 1.9.0 — 2026-12-05
 
 ### Changed

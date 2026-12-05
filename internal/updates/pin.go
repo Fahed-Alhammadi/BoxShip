@@ -247,6 +247,49 @@ func untagRecorded(ctx context.Context, api docker.API, r store.RollbackRow) err
 	return errPinMoved
 }
 
+// dropRecorded removes a record's pin (only while it still names the
+// record's old image) and then the old image itself when nothing else
+// names or uses it. Removing the pin alone leaves the image behind as
+// "<none>": the engine keeps it for its "repo@sha256:…" digest of another
+// repository. A tag of the user's (or another record's pin) keeps the
+// image, and so does any container using it (no force).
+func dropRecorded(ctx context.Context, api docker.API, r store.RollbackRow) error {
+	if err := untagRecorded(ctx, api, r); err != nil {
+		return err
+	}
+	return removeUnnamed(ctx, api, r.OldImageID)
+}
+
+// errImageInUse: the old image is still used by a container; it stays.
+var errImageInUse = errors.New("a container still uses it")
+
+// removeUnnamed removes image id (by ID, without force) when no tag names
+// it any more. Removing by ID also drops its digests, which is what the
+// engine needs to let the image go. A missing image is fine; an image
+// still tagged is left alone.
+func removeUnnamed(ctx context.Context, api docker.API, id string) error {
+	if id == "" {
+		return nil
+	}
+	m, err := api.ImageMeta(ctx, id)
+	switch {
+	case errors.Is(err, docker.ErrNotFound):
+		return nil
+	case err != nil:
+		return fmt.Errorf("inspect %s: %w", shortID(id), err)
+	case len(m.RepoTags) > 0:
+		return nil
+	}
+	_, err = api.RemoveImage(ctx, id, false)
+	switch {
+	case err == nil, errors.Is(err, docker.ErrNotFound):
+		return nil
+	case errors.Is(err, docker.ErrConflict):
+		return errImageInUse
+	}
+	return err
+}
+
 // pullDigest pulls repo@digest, checks the pulled image carries that repo
 // digest and returns its image ID. Pull progress is collapsed into a few
 // job lines.
