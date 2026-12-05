@@ -37,6 +37,9 @@ func TestB2SweepExpired(t *testing.T) {
 	if !strings.Contains(strings.Join(e.fake.Recorded(), "\n"), "remove-image boxship-rollback:c.web force=false") {
 		t.Fatal("not untagged without force")
 	}
+	if _, ok := e.fake.ImageByRef(b2O); ok {
+		t.Fatal("the expired old image is still there (kept by its repo digest)")
+	}
 }
 
 // TestB2SweepNeverRemovesImageInUse: the pin is the only tag of an image a

@@ -193,6 +193,25 @@ func TestB2UpdateStackSharedImage(t *testing.T) {
 	}
 }
 
+// TestB2UpdateStackKeepZero: with rollback images not kept, the old image
+// two services shared goes once both pins are removed.
+func TestB2UpdateStackKeepZero(t *testing.T) {
+	e := b2NewStackEnv(t, map[string][2]string{"app": {"app:1", b2O}, "worker": {"app:1", b2O}})
+	e.settings(func(s *settingsServer) { s.UpdatesKeepRollbackDays = 0 })
+	if job, err := e.update(nil); err != nil {
+		t.Fatalf("%v\n%s", err, b2Steps(job))
+	}
+	if _, ok := e.fake.ImageByRef(b2O); ok {
+		t.Fatal("the unused old image is still there")
+	}
+	if e.tagOf("app:1") != b2N {
+		t.Fatal("tag not on the new image")
+	}
+	if rs, _ := e.st.Rollbacks(e.ctx, hosts.LocalID); len(rs) != 0 {
+		t.Fatalf("records %+v", rs)
+	}
+}
+
 func TestB2UpdateStackRefusals(t *testing.T) {
 	e := b2NewStackEnv(t, nil)
 	if _, err := e.update(map[string]string{"nope": b2AppD2}); !errors.Is(err, ErrUnknownService) {

@@ -138,6 +138,12 @@ func (u *Updater) sweepExpired(ctx context.Context, hostID string, recs []store.
 		case err != nil:
 			u.cfg.Logger.Warn("rollback sweep: the previous image is still in use", "host", hostID, "tag", r.RollbackTag, "err", err)
 			continue
+		default:
+			// The pin is gone; the image itself goes too unless something
+			// still names or uses it (its digest alone would keep it).
+			if err := removeUnnamed(ctx, api, r.OldImageID); err != nil {
+				u.cfg.Logger.Info("rollback sweep: the previous image stays", "host", hostID, "image", shortID(r.OldImageID), "err", err)
+			}
 		}
 		if err := u.cfg.Store.DeleteRollback(ctx, r.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			errs = append(errs, err)
