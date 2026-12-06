@@ -36,34 +36,34 @@ type AutoRow struct {
 // the administrator (0 = unknown). Turning it on twice is not an error
 // and keeps the remembered failure.
 func (s *Store) SetAuto(ctx context.Context, hostID, kind, target string, by int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+	var user any
+	if by > 0 {
+		user = by
 	}
-	defer tx.Rollback()
-	var exists, n int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM update_auto WHERE host_id = ? AND kind = ? AND target = ?`,
+	// One statement, so a concurrent writer makes it wait (busy_timeout)
+	// instead of failing on a read-to-write lock upgrade.
+	res, err := s.db.ExecContext(ctx, `INSERT INTO update_auto (host_id, kind, target, created_by, created_at)
+		SELECT ?, ?, ?, ?, ?
+		WHERE NOT EXISTS (SELECT 1 FROM update_auto WHERE host_id = ? AND kind = ? AND target = ?)
+		  AND (SELECT COUNT(*) FROM update_auto WHERE host_id = ?) < ?`,
+		hostID, kind, target, user, time.Now().Unix(),
+		hostID, kind, target,
+		hostID, MaxAutoPerHost)
+	if err != nil {
+		return fmt.Errorf("set automatic update: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
+	var exists int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM update_auto WHERE host_id = ? AND kind = ? AND target = ?`,
 		hostID, kind, target).Scan(&exists); err != nil {
 		return err
 	}
 	if exists > 0 {
 		return nil
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM update_auto WHERE host_id = ?`, hostID).Scan(&n); err != nil {
-		return err
-	}
-	if n >= MaxAutoPerHost {
-		return ErrTooManyAuto
-	}
-	var user any
-	if by > 0 {
-		user = by
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO update_auto (host_id, kind, target, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?)`, hostID, kind, target, user, time.Now().Unix()); err != nil {
-		return fmt.Errorf("set automatic update: %w", err)
-	}
-	return tx.Commit()
+	return ErrTooManyAuto
 }
 
 // ClearAuto turns automatic updates of (kind, target) off (not an error

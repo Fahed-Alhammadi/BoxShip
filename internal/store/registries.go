@@ -100,6 +100,14 @@ func (s *Store) UpdateRegistry(ctx context.Context, id int64, ch RegistryChange,
 		return RegistryRow{}, fmt.Errorf("update registry: %w", err)
 	}
 	defer tx.Rollback()
+	// Take the write lock first (a read-then-write transaction fails at once
+	// when another writer commits in between).
+	if err := lockRow(ctx, tx, "registries", id); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return RegistryRow{}, ErrNotFound
+		}
+		return RegistryRow{}, fmt.Errorf("update registry: %w", err)
+	}
 	cur, err := scanRegistry(tx.QueryRowContext(ctx, `SELECT `+registryColumns+` FROM registries WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return RegistryRow{}, ErrNotFound
