@@ -267,6 +267,33 @@ describe("HostUpdatesPage", () => {
     expect(b4Calls(fetch, "POST", "/api/hosts/local/updates/check")).toHaveLength(1);
   });
 
+  it("checks one image on its own", async () => {
+    const fetch = api({ onPost: (url) => (url.endsWith("/updates/check-image") ? new Response(null, { status: 204 }) : undefined) });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Check alpine:3 now" }));
+    await vi.waitFor(() => expect(b4Calls(fetch, "POST", "/api/hosts/local/updates/check-image")).toHaveLength(1));
+    const [, init] = fetch.mock.calls.find(([u]) => String(u).endsWith("/updates/check-image"))!;
+    expect(JSON.parse(String(init?.body))).toEqual({ imageRef: "docker.io/library/alpine:3" });
+    // The list is read again once the check is done.
+    await vi.waitFor(() =>
+      expect(fetch.mock.calls.filter(([u, i]) => u === "/api/hosts/local/updates" && (i?.method ?? "GET") === "GET").length).toBeGreaterThan(1),
+    );
+  });
+
+  it("explains the rate limit of one image's check", async () => {
+    api({
+      onPost: (url) =>
+        url.endsWith("/updates/check-image")
+          ? new Response(JSON.stringify({ error: "too soon" }), { status: 429, headers: { "Retry-After": "8" } })
+          : undefined,
+    });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Check alpine:3 now" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("alpine:3 was checked a moment ago.");
+  });
+
   it("confirms Update all with the order: containers, then stacks, without BoxShip", async () => {
     const fetch = api();
     renderPage();

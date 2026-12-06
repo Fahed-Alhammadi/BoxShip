@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -403,5 +404,38 @@ func TestCheckerLoginsReachOnlyTheirEngine(t *testing.T) {
 	}
 	if len(e.remote.DistributionCalls()) == 0 {
 		t.Fatal("agent host not checked")
+	}
+}
+
+func TestUpdatesCheckImage(t *testing.T) {
+	e := b1uNewEnv(t, true)
+	post := func(c session, host, body string) *httptest.ResponseRecorder {
+		return c.do(e.h, "POST", "/api/hosts/"+host+"/updates/check-image", body)
+	}
+	// One image of a host, answered when done.
+	if rec := post(e.admin, remoteID, `{"imageRef":"ghcr.io/o/a:1"}`); rec.Code != 204 {
+		t.Fatalf("check one image: %d %s", rec.Code, rec.Body)
+	}
+	if r, ok := e.c.Result(remoteID, "ghcr.io/o/a:1", b1uSha('1')); !ok || r.Status != updates.StatusAvailable {
+		t.Fatalf("result %+v %t", r, ok)
+	}
+	// Again within 10 s: 429; another image is not limited by it.
+	if rec := post(e.admin, remoteID, `{"imageRef":"ghcr.io/o/a:1"}`); rec.Code != 429 || rec.Header().Get("Retry-After") != "10" {
+		t.Fatalf("again: %d %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	e.clock.add(11 * time.Second)
+	if rec := post(e.admin, remoteID, `{"imageRef":"ghcr.io/o/a:1"}`); rec.Code != 204 {
+		t.Fatalf("after 11 s: %d %s", rec.Code, rec.Body)
+	}
+	// Not used on the host: 404; not a reference: 400.
+	if rec := post(e.admin, remoteID, `{"imageRef":"ghcr.io/o/unused:1"}`); rec.Code != 404 {
+		t.Fatalf("unused image: %d %s", rec.Code, rec.Body)
+	}
+	if rec := post(e.admin, remoteID, `{"imageRef":"NOT A REF"}`); rec.Code != 400 {
+		t.Fatalf("bad ref: %d %s", rec.Code, rec.Body)
+	}
+	// Users: 404 without access to the host.
+	if rec := post(e.bob, remoteID, `{"imageRef":"ghcr.io/o/a:1"}`); !isUnknownHost(rec) {
+		t.Fatalf("bob: %d", rec.Code)
 	}
 }

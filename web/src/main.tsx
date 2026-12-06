@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
+import { startLiveRefresh } from "./api/liveRefresh";
 import { AuthProvider } from "./auth/AuthProvider";
 import { BrandingProvider } from "./branding/BrandingProvider";
 import { APP_NAME } from "./config";
@@ -15,6 +16,7 @@ initTheme();
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true } },
 });
+startLiveRefresh(queryClient);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

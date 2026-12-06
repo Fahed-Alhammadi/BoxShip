@@ -269,13 +269,16 @@ export function parseRetryAfter(v: string | null, now = Date.now()): number {
  * POST of a Check now. Like client.send, but a 429 keeps its Retry-After
  * (RateLimitedError), which the page turns into "try again in N s".
  */
-async function postCheck(path: string): Promise<void> {
+async function postCheck(path: string, body?: unknown): Promise<void> {
+  const headers: Record<string, string> = { "X-Requested-With": "boxship", "X-CSRF-Token": getCsrfToken() };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
     res = await fetch("/api" + path, {
       method: "POST",
-      headers: { "X-Requested-With": "boxship", "X-CSRF-Token": getCsrfToken() },
+      headers,
       credentials: "same-origin",
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
     throw new ApiError(0, "cannot reach the server");
@@ -295,6 +298,15 @@ async function postCheck(path: string): Promise<void> {
 /** POST /api/hosts/{h}/updates/check (202; 429 with Retry-After at most once a minute). */
 export function checkHostUpdates(hostId: string): Promise<void> {
   return postCheck(`${hostBase(hostId)}/updates/check`);
+}
+
+/**
+ * POST /api/hosts/{h}/updates/check-image: Check now for one image of the
+ * host; resolves when the check is done (429 with Retry-After within 10 s
+ * of its last check).
+ */
+export function checkImageUpdates(hostId: string, imageRef: string): Promise<void> {
+  return postCheck(`${hostBase(hostId)}/updates/check-image`, { imageRef });
 }
 
 /** POST /api/updates/check: every online host (admins). */

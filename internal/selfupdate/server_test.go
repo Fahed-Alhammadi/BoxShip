@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -483,6 +484,74 @@ func TestUpdateServerKeepZeroRemovesPreviousImage(t *testing.T) {
 	}
 	if _, ok := f.ImageByRef(b3NewID); !ok {
 		t.Fatal("the new image was removed")
+	}
+	if rs, _ := e.st.Rollbacks(ctx, hosts.LocalID); len(rs) != 0 {
+		t.Fatalf("records %+v", rs)
+	}
+}
+
+// b3HangOnce is an engine whose first image removal never answers (until
+// the caller gives up).
+type b3HangOnce struct {
+	docker.API
+	mu   sync.Mutex
+	hung bool
+}
+
+func (h *b3HangOnce) RemoveImage(ctx context.Context, ref string, force bool) (docker.RemoveReport, error) {
+	h.mu.Lock()
+	first := !h.hung
+	h.hung = true
+	h.mu.Unlock()
+	if first {
+		<-ctx.Done()
+		return docker.RemoveReport{}, ctx.Err()
+	}
+	return h.API.RemoveImage(ctx, ref, force)
+}
+
+// TestUpdateServerKeepZeroEngineHangs: an image removal that never answers
+// right after the update is given up and tried again, so the previous
+// image still goes at once and finishing the job does not stall.
+func TestUpdateServerKeepZeroEngineHangs(t *testing.T) {
+	ctx := context.Background()
+	f := b3Bare(t, "1.1.0")
+	e := newB3Env(t, f, nil)
+	e.set.UpdatesKeepRollbackDays = 0
+	oldTimeout, oldWait := dropAttemptTimeout, dropRetryWait
+	dropAttemptTimeout, dropRetryWait = 50*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { dropAttemptTimeout, dropRetryWait = oldTimeout, oldWait })
+	if err := e.o.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	j, err := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.o.UpdateServer(ctx, j, b3NewDigest); err != nil {
+		t.Fatal(err)
+	}
+	jobs2 := updates.NewJobs(updates.JobsConfig{Store: e.st, Logger: b3Logger()})
+	if err := jobs2.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.jobs = jobs2
+	e.reg.apis[hosts.LocalID] = &b3HangOnce{API: e.sim}
+	done := make(chan struct{})
+	go func() {
+		e.newOrch(nil).collectOnce(ctx)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("finishing the update stalled on the engine")
+	}
+	if got, err := jobs2.Get(ctx, j.ID()); err != nil || got.Status != updates.JobDone {
+		t.Fatalf("job %+v %v", got, err)
+	}
+	if _, ok := f.ImageByRef(b3OldID); ok {
+		t.Fatal("the previous image is still there")
 	}
 	if rs, _ := e.st.Rollbacks(ctx, hosts.LocalID); len(rs) != 0 {
 		t.Fatalf("records %+v", rs)

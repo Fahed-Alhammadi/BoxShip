@@ -91,7 +91,7 @@ func writeTooSoon(w http.ResponseWriter, err error) {
 		wait = ts.RetryAfter
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
-	writeError(w, http.StatusTooManyRequests, "checked less than a minute ago; try again shortly")
+	writeError(w, http.StatusTooManyRequests, "checked a moment ago; try again shortly")
 }
 
 // handleUpdatesSummary is GET /api/updates/summary (session; only the
@@ -248,6 +248,52 @@ func (s *server) handleHostUpdatesCheck(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusConflict, "the host is not online")
 	default:
 		s.Logger.Error("start update check", "host", h.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+	}
+}
+
+// checkImageBody is the body of POST /api/hosts/{hostID}/updates/check-image.
+type checkImageBody struct {
+	ImageRef string `json:"imageRef"`
+}
+
+// handleHostUpdatesCheckImage is POST
+// /api/hosts/{hostID}/updates/check-image {imageRef}: Check now for one
+// image reference of the host (the containers using it). It answers when
+// the check is done: 204; 404 when no container of the host uses it; 429
+// with Retry-After within 10 s of its last check; 409 when the host is not
+// online.
+func (s *server) handleHostUpdatesCheckImage(w http.ResponseWriter, r *http.Request) {
+	h, _, ok := s.hostFor(w, r)
+	if !ok {
+		return
+	}
+	if s.Updates == nil {
+		writeError(w, http.StatusServiceUnavailable, updatesUnavailable)
+		return
+	}
+	var b checkImageBody
+	if !decodeJSON(w, r, maxSmallBody, &b) {
+		return
+	}
+	named, err := validate.UpdateRef(b.ImageRef)
+	if err != nil {
+		writeFieldError(w, "imageRef", "invalid image reference")
+		return
+	}
+	switch _, err := s.Updates.CheckImage(r.Context(), h.ID, named.String()); {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, updates.ErrTooSoon):
+		writeTooSoon(w, err)
+	case errors.Is(err, updates.ErrUnknownRef):
+		writeError(w, http.StatusNotFound, updates.ErrUnknownRef.Error())
+	case errors.Is(err, updates.ErrHostOffline):
+		writeError(w, http.StatusConflict, "the host is not online")
+	case r.Context().Err() != nil:
+		return // the client went away
+	default:
+		s.Logger.Error("update check of one image", "host", h.ID, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 	}
 }

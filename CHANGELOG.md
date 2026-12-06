@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Check one image now.** Each image on a host's Updates page has its own check button, next to
+  "Check now" for the whole host. It answers when that image is checked (at most once every
+  10 seconds per image).
+
+### Fixed
+
+- **BoxShip's previous image goes after it updates itself, even when Docker is slow.** On a real
+  install the image removal right after the update never got an answer from the engine; finishing
+  the update then stopped there, and the image stayed until the hourly clean-up. Each removal now
+  has a time limit and is tried again a few times, so the image goes within about a minute.
+  Removing the previous image after a container update has the same time limit.
+- **Lists and counts follow your actions without a reload.** After a prune, a removal, an update or
+  any other change, the lists, counts and update states on screen are read again at once.
+- **"Check now" results appear without a reload.** The page asked for the result before the check
+  had started, saw nothing running and waited a minute before asking again. A check now counts as
+  running from the moment it is accepted, so the page follows it until it ends.
+
 ## 1.9.3 — 2026-12-06
 
 ### Fixed

@@ -23,6 +23,7 @@ func (s *server) updateRoutes(r chi.Router) {
 	r.With(requireAdmin).Post("/updates/check", s.handleUpdatesCheckAll)
 	r.Get("/hosts/{hostID}/updates", s.handleHostUpdates)
 	r.Post("/hosts/{hostID}/updates/check", s.handleHostUpdatesCheck)
+	r.Post("/hosts/{hostID}/updates/check-image", s.handleHostUpdatesCheckImage)
 	r.Post("/hosts/{hostID}/updates/ignore", s.handleUpdatesIgnore)
 	r.Delete("/hosts/{hostID}/updates/ignore", s.handleUpdatesUnignore)
 	// Automatic updates of chosen containers and stacks (updates_auto.go).

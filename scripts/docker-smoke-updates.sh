@@ -612,8 +612,10 @@ else
 fi
 record_image "$APP@$D4"
 
-step "update the server 9.9.8 -> 9.9.9 from the UI: same container settings, compose labels and data"
+step "update the server 9.9.8 -> 9.9.9 from the UI: same container settings, compose labels and data; the previous image is not kept"
 reg_latest "$PREFIX/boxship" 9.9.9
+jcall PUT /settings/server '{"updatesKeepRollbackDays":0}'
+want 200 "do not keep the previous version"
 OLD_SERVER="$(cid "$SERVER")"
 OLD_LABEL="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.image"}}' "$SERVER")"
 snapshot() { # NAME → the settings that must survive an update
@@ -670,6 +672,11 @@ for _ in $(seq 1 20); do
   sleep 1
 done
 [ -z "$(docker ps -aq --filter label=boxship.helper=self-update)" ] || fail "an updater container is left"
+
+for _ in $(seq 1 30); do [ -z "$(img_id boxship-rollback:server)" ] && break; sleep 1; done
+[ -z "$(img_id boxship-rollback:server)" ] || { docker logs "$SERVER" >&2; fail "the previous BoxShip image is still kept as boxship-rollback:server"; }
+jcall PUT /settings/server '{"updatesKeepRollbackDays":7}'
+want 200 "keep the previous version again"
 
 step "docker compose up -d afterwards changes nothing"
 compose_up

@@ -1076,3 +1076,45 @@ func (a b1ListByID) ListContainers(ctx context.Context, all bool) ([]docker.Cont
 	}
 	return list, err
 }
+
+// TestStartCheckShowsRunningAtOnce: a host's summary says "running" from
+// the moment Check now is accepted, before the check itself starts, so a
+// page that asks right away keeps watching for the result.
+func TestStartCheckShowsRunningAtOnce(t *testing.T) {
+	e := newB1Env(t)
+	ctx := context.Background()
+	for range cap(e.c.slots) { // every check slot is busy: the check waits to start
+		e.c.slots <- struct{}{}
+	}
+	running := func() bool { return e.c.Summary([]string{hosts.LocalID})[0].Running }
+	if err := e.c.StartCheckHost(ctx, hosts.LocalID); err != nil {
+		t.Fatal(err)
+	}
+	if !running() {
+		t.Fatal("Check now was accepted but the host does not show a running check")
+	}
+	for range cap(e.c.slots) {
+		<-e.c.slots
+	}
+	e.c.wg.Wait()
+	if running() {
+		t.Fatal("the check ended but the host still shows it running")
+	}
+	e.clock.add(2 * time.Minute)
+	for range cap(e.c.slots) {
+		e.c.slots <- struct{}{}
+	}
+	if err := e.c.StartCheckAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !running() {
+		t.Fatal("Check all was accepted but the host does not show a running check")
+	}
+	for range cap(e.c.slots) {
+		<-e.c.slots
+	}
+	e.c.wg.Wait()
+	if running() {
+		t.Fatal("check all ended but the host still shows it running")
+	}
+}
