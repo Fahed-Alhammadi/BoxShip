@@ -94,7 +94,7 @@ cleanup() {
   done
   # Old containers a failed run may have left (<name>-bs-old-…).
   for id in $(docker ps -aq --filter "name=^${PREFIX}" 2>/dev/null); do docker rm -f "$id" >/dev/null 2>&1 || true; done
-  docker rm -f "${CONTAINERS[@]}" "$SERVER" "$REGC" >/dev/null 2>&1 || true
+  docker rm -f -v "${CONTAINERS[@]}" "$SERVER" "$REGC" >/dev/null 2>&1 || true
   docker volume rm -f "$AGENTVOL1" "$AGENTVOL2" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   # Rollback tags this run created, while they name one of its images.
