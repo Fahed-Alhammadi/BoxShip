@@ -152,7 +152,8 @@ func (o *Orchestrator) jobOpen(ctx context.Context, id string) bool {
 }
 
 // finishServerJob reads an exited server helper's result, finishes its
-// job, records the rollback on success and removes the helper.
+// job, records the rollback on success and removes the helper (and then
+// the previous image, when it is not kept).
 // a are the helper's arguments from the server's own record.
 func (o *Orchestrator) finishServerJob(ctx context.Context, api docker.API, c docker.ContainerSummary, j updates.Job, a Args) {
 	res, err := readResult(ctx, api, c.ID)
@@ -160,6 +161,7 @@ func (o *Orchestrator) finishServerJob(ctx context.Context, api docker.API, c do
 		err = errors.New("the updater's result is for another update")
 	}
 	status, text := resultStatus(res, err)
+	var prev *store.RollbackRow
 	if status == updates.JobDone {
 		digest := ""
 		if m, merr := api.ImageMeta(ctx, a.NewImage); merr == nil {
@@ -167,7 +169,7 @@ func (o *Orchestrator) finishServerJob(ctx context.Context, api docker.API, c do
 				digest = repoDigest(m.RepoDigests, ref.Name())
 			}
 		}
-		o.putRollback(ctx, hosts.LocalID, store.RollbackServer, a, digest)
+		prev = o.putRollback(ctx, hosts.LocalID, store.RollbackServer, a, digest)
 		o.mu.Lock()
 		o.offer = nil
 		o.mu.Unlock()
@@ -178,6 +180,9 @@ func (o *Orchestrator) finishServerJob(ctx context.Context, api docker.API, c do
 	o.dropHandOver(j.ID)
 	if err := api.RemoveContainer(context.WithoutCancel(ctx), c.ID, true, false); err != nil && !errors.Is(err, docker.ErrNotFound) {
 		o.cfg.Logger.Warn("remove updater container", "container", c.Name, "err", err)
+	}
+	if status == updates.JobDone {
+		o.dropUnkept(ctx, api, hosts.LocalID, store.RollbackServer, prev)
 	}
 	o.cfg.Logger.Info("BoxShip update finished", "job", j.ID, "status", status)
 }

@@ -438,3 +438,53 @@ func TestCollectTimeout(t *testing.T) {
 		t.Fatalf("job %+v", got)
 	}
 }
+
+// With the previous image not kept (Settings → Server), a successful server
+// update removes the pin and the previous image at once (its repo digest
+// alone would keep it), together with the image an earlier record kept,
+// and stores no record.
+func TestUpdateServerKeepZeroRemovesPreviousImage(t *testing.T) {
+	ctx := context.Background()
+	f := b3Bare(t, "1.1.0")
+	e := newB3Env(t, f, nil)
+	e.set.UpdatesKeepRollbackDays = 0
+	const older = "sha256:" + "4444444444444444444444444444444444444444444444444444444444444444"
+	f.AddImage(dockertest.Image{ID: older, RepoDigests: []string{b3Repo + "@sha256:" + strings.Repeat("3", 64)}})
+	if _, err := e.st.PutRollback(ctx, store.RollbackRow{HostID: hosts.LocalID, Kind: store.RollbackServer, Target: "boxship",
+		ImageRef: b3Ref, OldImageID: older, NewImageID: b3OldID, RollbackTag: "boxship-rollback:server", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.o.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	j, err := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.o.UpdateServer(ctx, j, b3NewDigest); err != nil {
+		t.Fatal(err)
+	}
+	jobs2 := updates.NewJobs(updates.JobsConfig{Store: e.st, Logger: b3Logger()})
+	if err := jobs2.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.jobs = jobs2
+	e.newOrch(nil).collectOnce(ctx)
+	if got, err := jobs2.Get(ctx, j.ID()); err != nil || got.Status != updates.JobDone {
+		t.Fatalf("job %+v %v", got, err)
+	}
+	if c := b3Running(t, f, "boxship"); c.ImageID != b3NewID {
+		t.Fatalf("running %s", c.ImageID)
+	}
+	for _, id := range []string{b3OldID, older} {
+		if _, ok := f.ImageByRef(id); ok {
+			t.Fatalf("previous image %s is still there", id)
+		}
+	}
+	if _, ok := f.ImageByRef(b3NewID); !ok {
+		t.Fatal("the new image was removed")
+	}
+	if rs, _ := e.st.Rollbacks(ctx, hosts.LocalID); len(rs) != 0 {
+		t.Fatalf("records %+v", rs)
+	}
+}

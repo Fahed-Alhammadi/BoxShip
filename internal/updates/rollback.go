@@ -295,7 +295,7 @@ func (u *Updater) ForgetRollback(ctx context.Context, hostID, kind, target strin
 			continue
 		}
 		n++
-		if err := dropRecorded(ctx, api, r); err != nil && !errors.Is(err, errImageInUse) {
+		if err := dropRecorded(ctx, api, r); err != nil && !errors.Is(err, ErrImageInUse) {
 			u.cfg.Logger.Warn("forget rollback: untag", "host", hostID, "tag", r.RollbackTag, "err", err)
 		}
 		if err := u.cfg.Store.DeleteRollback(ctx, r.ID); err != nil && !errors.Is(err, store.ErrNotFound) {

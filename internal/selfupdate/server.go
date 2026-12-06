@@ -403,16 +403,51 @@ func (o *Orchestrator) isNewer(v string) bool {
 }
 
 // putRollback stores the rollback record of a successful BoxShip
-// update (best effort).
-func (o *Orchestrator) putRollback(ctx context.Context, hostID, kind string, a Args, digest string) {
+// update (best effort) and returns the record it replaced, if any.
+func (o *Orchestrator) putRollback(ctx context.Context, hostID, kind string, a Args, digest string) *store.RollbackRow {
 	if o.cfg.Store == nil {
-		return
+		return nil
 	}
-	_, err := o.cfg.Store.PutRollback(ctx, store.RollbackRow{
+	row := store.RollbackRow{
 		HostID: hostID, Kind: kind, Target: "boxship", ImageRef: a.Ref, OldImageID: a.OldImage,
 		NewImageID: a.NewImage, NewDigest: digest, RollbackTag: a.RollbackTag, CreatedAt: o.cfg.Now().UTC(),
-	})
+	}
+	var prev *store.RollbackRow
+	if p, err := o.cfg.Store.RollbackFor(ctx, hostID, kind, "boxship", ""); err == nil {
+		prev = &p
+	}
+	_, err := o.cfg.Store.PutRollback(ctx, row)
 	if err != nil {
 		o.cfg.Logger.Error("save BoxShip rollback record", "host", hostID, "err", err)
 	}
+	return prev
+}
+
+// dropUnkept removes the previous BoxShip image of a finished update at
+// once when the previous image is not kept (Settings → Server), once the
+// updater container (which runs from that image) is gone: the pin, the
+// image itself (its repo digest alone would keep it) and the record. The
+// image prev, the record the update replaced, kept goes too. When the
+// image cannot go yet, the record stays and the hourly sweep tries again.
+func (o *Orchestrator) dropUnkept(ctx context.Context, api docker.API, hostID, kind string, prev *store.RollbackRow) {
+	if api == nil || o.cfg.Store == nil || o.cfg.Settings().UpdatesKeepRollback() > 0 {
+		return
+	}
+	rec, err := o.cfg.Store.RollbackFor(ctx, hostID, kind, "boxship", "")
+	if err != nil {
+		return
+	}
+	if err := updates.DropRollback(ctx, api, rec); err != nil {
+		o.cfg.Logger.Info("the previous BoxShip image stays for now; the sweep tries again", "host", hostID, "image", rec.OldImageID, "err", err)
+		return
+	}
+	if err := o.cfg.Store.DeleteRollback(ctx, rec.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		o.cfg.Logger.Warn("delete BoxShip rollback record", "host", hostID, "err", err)
+	}
+	if prev != nil && prev.OldImageID != rec.NewImageID {
+		if err := updates.DropRollback(ctx, api, *prev); err != nil {
+			o.cfg.Logger.Info("an earlier BoxShip image stays", "host", hostID, "image", prev.OldImageID, "err", err)
+		}
+	}
+	o.cfg.Logger.Info("the previous BoxShip image is not kept and was removed", "host", hostID, "image", rec.OldImageID)
 }
