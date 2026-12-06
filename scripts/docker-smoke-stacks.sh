@@ -77,7 +77,7 @@ cleanup() {
     # shellcheck disable=SC2046
     docker network rm $(docker network ls -q --filter "label=com.docker.compose.project=$p") >/dev/null 2>&1 || true
   done
-  docker rm -f "$AGENT2" "$AGENT" "$SERVER" "$REG" >/dev/null 2>&1 || true
+  docker rm -f -v "$AGENT2" "$AGENT" "$SERVER" "$REG" >/dev/null 2>&1 || true
   docker volume rm -f "$DATA" "$AGENTDATA" "$AGENTDATA2" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker rmi "$BUILT_IMG" >/dev/null 2>&1 || true
@@ -405,7 +405,7 @@ if registry_check; then
 else
   soft_fail "private registry: $REASON"
 fi
-docker rm -f "$REG" >/dev/null 2>&1 || true
+docker rm -f -v "$REG" >/dev/null 2>&1 || true
 
 step "external project started by hand: listed, stop/start through the API"
 cat >"$EXT/compose.yaml" <<'EOF'
