@@ -2,10 +2,13 @@ package updates
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/fahed-alhammadi/boxship/internal/docker/dockertest"
 	"github.com/fahed-alhammadi/boxship/internal/hosts"
 	"github.com/fahed-alhammadi/boxship/internal/store"
 )
@@ -159,4 +162,50 @@ func TestB2RunSweepsAtStart(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// TestB2DropRollbackDigestNamedImage: an engine with the containerd image
+// store lists an image pulled by digest with "repo@sha256:…" among its
+// tags. Such a name is not a tag: once the pin goes, nothing keeps the
+// unused old image (BoxShip 1.9.4 → 1.9.6 left it on a real install).
+func TestB2DropRollbackDigestNamedImage(t *testing.T) {
+	e := b2NewEnv(t)
+	byDigest := "ghcr.io/o/b@" + b2D1
+	e.fake.AddImage(dockertest.Image{ID: b2O, RepoTags: []string{"boxship-rollback:server", byDigest}, RepoDigests: []string{byDigest}})
+	r := store.RollbackRow{HostID: hosts.LocalID, Kind: store.RollbackServer, Target: "boxship",
+		ImageRef: "ghcr.io/o/b:latest", OldImageID: b2O, NewImageID: b2N, NewDigest: b2D2, RollbackTag: "boxship-rollback:server"}
+	if err := DropRollback(e.ctx, e.fake, r); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.fake.ImageByRef(b2O); ok {
+		t.Fatal("the old image is still there, named only by its digest")
+	}
+}
+
+// TestB2DropRollbackKeepsTaggedOrUsedImage: a real tag of the user's, or a
+// container using the image, keeps it (the digest name goes only with it).
+func TestB2DropRollbackKeepsTaggedOrUsedImage(t *testing.T) {
+	byDigest := "ghcr.io/o/b@" + b2D1
+	r := store.RollbackRow{HostID: hosts.LocalID, Kind: store.RollbackServer, Target: "boxship",
+		ImageRef: "ghcr.io/o/b:latest", OldImageID: b2O, NewImageID: b2N, NewDigest: b2D2, RollbackTag: "boxship-rollback:server"}
+
+	e := b2NewEnv(t)
+	e.fake.AddImage(dockertest.Image{ID: b2O, RepoTags: []string{"boxship-rollback:server", "ghcr.io/o/b:1.9.4", byDigest}, RepoDigests: []string{byDigest}})
+	if err := DropRollback(e.ctx, e.fake, r); err != nil {
+		t.Fatal(err)
+	}
+	img, ok := e.fake.ImageByRef(b2O)
+	if !ok || !slices.Contains(img.RepoTags, "ghcr.io/o/b:1.9.4") || !slices.Contains(img.RepoTags, byDigest) {
+		t.Fatalf("a tagged image lost its names: %+v (found %t)", img.RepoTags, ok)
+	}
+
+	e = b2NewEnv(t)
+	e.fake.AddImage(dockertest.Image{ID: b2O, RepoTags: []string{"boxship-rollback:server", byDigest}, RepoDigests: []string{byDigest}})
+	e.container("old", byDigest, b2O, "running", nil)
+	if err := DropRollback(e.ctx, e.fake, r); !errors.Is(err, ErrImageInUse) {
+		t.Fatalf("image in use: %v", err)
+	}
+	if _, ok := e.fake.ImageByRef(b2O); !ok {
+		t.Fatal("an image in use was removed")
+	}
 }
