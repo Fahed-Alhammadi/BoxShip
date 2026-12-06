@@ -188,6 +188,9 @@ func detailsOfInspect(c container.InspectResponse, raw json.RawMessage) Containe
 	if c.Config != nil {
 		d.ImageRef = c.Config.Image
 	}
+	if md := c.ImageManifestDescriptor; md != nil && md.Platform != nil {
+		d.ManifestPlatform = Platform{OS: md.Platform.OS, Arch: md.Platform.Architecture, Variant: md.Platform.Variant}
+	}
 	d.State.RestartCount = c.RestartCount
 	if st := c.State; st != nil {
 		d.State.Status = string(st.Status)

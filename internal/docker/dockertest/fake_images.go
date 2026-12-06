@@ -62,6 +62,9 @@ type Image struct {
 	Created     time.Time
 	Size        int64
 	Labels      map[string]string
+	// Manifests are what an engine with the containerd image store reports
+	// for the image (nil: the classic store, which reports none).
+	Manifests []docker.ImageManifest
 }
 
 // AddImage adds an image and returns its ID.

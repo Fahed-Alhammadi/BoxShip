@@ -138,6 +138,10 @@ type ContainerDetails struct {
 	// State is the engine's state of the container, with its health.
 	// Milestone 6.
 	State ContainerState
+	// ManifestPlatform is the platform of the image manifest the container
+	// was created from (engines with the containerd image store; empty
+	// otherwise).
+	ManifestPlatform Platform
 }
 
 // ContainerState is a container's run state from inspect (Milestone 6:

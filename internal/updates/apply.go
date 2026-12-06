@@ -168,10 +168,6 @@ var (
 	ErrContainerBusy = errors.New("an edit of this container is already running")
 )
 
-// composeImageLabel is the label compose compares with the image ID to
-// decide whether a service container must be recreated.
-const composeImageLabel = "com.docker.compose.image"
-
 // settings returns the current server settings.
 func (u *Updater) settings() settings.Server { return u.cfg.Settings() }
 

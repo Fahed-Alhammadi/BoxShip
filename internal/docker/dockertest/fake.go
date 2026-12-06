@@ -438,9 +438,20 @@ func (f *FakeAPI) InspectContainer(_ context.Context, id string) (docker.Contain
 	if err != nil {
 		return docker.ContainerDetails{}, err
 	}
-	return docker.ContainerDetails{Summary: c.Summary(), Raw: raw, ImageRef: c.Image, State: docker.ContainerState{
+	d := docker.ContainerDetails{Summary: c.Summary(), Raw: raw, ImageRef: c.Image, State: docker.ContainerState{
 		Status: c.State, Health: c.Health, RestartCount: c.RestartCount, ExitCode: c.ExitCode,
-	}}, nil
+	}}
+	// Like the containerd image store: the platform of the image's first
+	// available image manifest (the fake engine runs that one).
+	if img := f.findImage(c.ImageID); img != nil {
+		for _, m := range img.Manifests {
+			if m.Image && m.Available {
+				d.ManifestPlatform = m.Platform
+				break
+			}
+		}
+	}
+	return d, nil
 }
 
 // RenameContainer implements docker.API.

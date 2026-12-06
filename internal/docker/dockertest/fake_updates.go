@@ -145,6 +145,21 @@ func (f *FakeAPI) ImageMeta(_ context.Context, ref string) (docker.ImageMeta, er
 	}, nil
 }
 
+// ImageManifests implements docker.API: the image's Manifests.
+func (f *FakeAPI) ImageManifests(_ context.Context, ref string) ([]docker.ImageManifest, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("image-manifests %s", ref)
+	if err := f.fail("ImageManifests"); err != nil {
+		return nil, err
+	}
+	img := f.findImage(ref)
+	if img == nil {
+		return nil, noSuchImage(ref)
+	}
+	return slices.Clone(img.Manifests), nil
+}
+
 // ExecRun implements docker.API: the container must be running.
 func (f *FakeAPI) ExecRun(_ context.Context, id string, cmd []string) (int, error) {
 	f.mu.Lock()

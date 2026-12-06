@@ -25,6 +25,11 @@ type Updates interface {
 	// ImageMeta inspects an image by ID or reference (ErrNotFound when
 	// absent). Labels are bounded (MaxImageMetaLabels, MaxImageMetaLabelValue).
 	ImageMeta(ctx context.Context, ref string) (ImageMeta, error)
+	// ImageManifests lists an image's manifests (image inspect with
+	// manifests; at most MaxImageManifests). It is empty, without an
+	// error, when the engine does not report them (classic image store,
+	// engine API before 1.48).
+	ImageManifests(ctx context.Context, ref string) ([]ImageManifest, error)
 	// ExecRun runs cmd (an argv, never a shell line; validate.ExecCmd) in
 	// the running container id without a TTY or stdin, waits for it to end
 	// (until ctx ends) and returns its exit code. Its output is discarded.
@@ -71,6 +76,10 @@ func (u unavailable) DistributionInspect(context.Context, string, PullOptions) (
 }
 
 func (u unavailable) ImageMeta(context.Context, string) (ImageMeta, error) { return ImageMeta{}, u.err }
+
+func (u unavailable) ImageManifests(context.Context, string) ([]ImageManifest, error) {
+	return nil, u.err
+}
 
 func (u unavailable) ExecRun(context.Context, string, []string) (int, error) { return 0, u.err }
 
