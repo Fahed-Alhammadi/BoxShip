@@ -260,8 +260,15 @@ func dropRecorded(ctx context.Context, api docker.API, r store.RollbackRow) erro
 	return removeUnnamed(ctx, api, r.OldImageID)
 }
 
-// errImageInUse: the old image is still used by a container; it stays.
-var errImageInUse = errors.New("a container still uses it")
+// DropRollback removes a rollback record's pin and then its old image
+// when nothing else names or uses it (see dropRecorded). For BoxShip's own
+// updates when the previous image is not kept.
+func DropRollback(ctx context.Context, api docker.API, r store.RollbackRow) error {
+	return dropRecorded(ctx, api, r)
+}
+
+// ErrImageInUse: the old image is still used by a container; it stays.
+var ErrImageInUse = errors.New("a container still uses it")
 
 // removeUnnamed removes image id (by ID, without force) when no tag names
 // it any more. Removing by ID also drops its digests, which is what the
@@ -285,7 +292,7 @@ func removeUnnamed(ctx context.Context, api docker.API, id string) error {
 	case err == nil, errors.Is(err, docker.ErrNotFound):
 		return nil
 	case errors.Is(err, docker.ErrConflict):
-		return errImageInUse
+		return ErrImageInUse
 	}
 	return err
 }

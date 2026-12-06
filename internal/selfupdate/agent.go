@@ -373,7 +373,10 @@ func (o *Orchestrator) updateAgent(ctx context.Context, j *updates.JobHandle, ho
 	}
 	switch status {
 	case updates.JobDone:
-		o.putRollback(ctx, hostID, store.RollbackAgent, args, p.digest)
+		prev := o.putRollback(ctx, hostID, store.RollbackAgent, args, p.digest)
+		if hh, hapi, gerr := o.cfg.Hosts.Get(ctx, hostID); gerr == nil && hh.Status == hosts.Online {
+			o.dropUnkept(ctx, hapi, hostID, store.RollbackAgent, prev)
+		}
 		j.Log(updates.LevelInfo, "The agent on %s runs the new version", h.Name)
 		return updates.JobDone, nil
 	case updates.JobRolledBack:

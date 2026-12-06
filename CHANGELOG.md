@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **BoxShip's own previous image goes right after it updates itself.** With "Keep the previous
+  version after an update" switched off, the previous BoxShip image (server or agent) is removed
+  as soon as the new version runs, instead of at the next hourly clean-up. An image an earlier
+  BoxShip update kept goes with it.
+
 ## 1.9.1 — 2026-12-05
 
 ### Fixed

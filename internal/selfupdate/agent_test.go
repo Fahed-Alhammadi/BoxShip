@@ -88,15 +88,20 @@ func b3AgentFast(t *testing.T) {
 func TestAgentUpdateHappyPath(t *testing.T) {
 	for _, c := range []struct {
 		name, server, agent, helperImage string
+		keepZero                         bool
 	}{
-		{"0.x agent: the new image runs the helper", "1.0.0", "0.9.0", b3AgentNew},
-		{"1.x agent: its own image runs the helper", "1.1.0", "1.0.0", b3AgentOld},
+		{"0.x agent: the new image runs the helper", "1.0.0", "0.9.0", b3AgentNew, false},
+		{"1.x agent: its own image runs the helper", "1.1.0", "1.0.0", b3AgentOld, false},
+		{"previous image not kept: removed at once", "1.1.0", "1.0.0", b3AgentOld, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b3AgentFast(t)
 			ctx := context.Background()
 			e := newB3Env(t, b3Engine(t, "1.1.0"), func(cfg *Config) { cfg.Version = c.server })
 			a := e.addB3Agent("bbbbbbbbbbbb", "nas", c.agent)
+			if c.keepZero {
+				e.set.UpdatesKeepRollbackDays = 0
+			}
 			agentInfo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/agent/v1/info" {
 					w.WriteHeader(404)
@@ -162,7 +167,15 @@ func TestAgentUpdateHappyPath(t *testing.T) {
 				}
 			}
 			rb, err := e.st.RollbackFor(ctx, a.id, store.RollbackAgent, "boxship", "")
-			if err != nil || rb.OldImageID != b3AgentOld || rb.NewImageID != b3AgentNew || rb.NewDigest != b3OldDigest {
+			switch {
+			case c.keepZero:
+				if err == nil {
+					t.Fatalf("rollback record kept %+v", rb)
+				}
+				if _, ok := a.sim.ImageByRef(b3AgentOld); ok {
+					t.Fatal("the previous agent image is still there")
+				}
+			case err != nil || rb.OldImageID != b3AgentOld || rb.NewImageID != b3AgentNew || rb.NewDigest != b3OldDigest:
 				t.Fatalf("rollback %+v %v", rb, err)
 			}
 			// Now up to date.

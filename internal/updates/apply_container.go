@@ -263,7 +263,7 @@ func (u *Updater) keepRollback(ctx context.Context, j *JobHandle, api docker.API
 			_ = u.cfg.Store.DeleteRollback(ctx, prev.ID)
 		}
 		switch err := dropRecorded(ctx, api, row); {
-		case errors.Is(err, errImageInUse):
+		case errors.Is(err, ErrImageInUse):
 			j.Log(LevelInfo, "The previous image %s stays: %v", shortID(row.OldImageID), err)
 		case err != nil:
 			j.Log(LevelWarn, "Could not remove the previous image %s: %v", shortID(row.OldImageID), err)
