@@ -276,10 +276,13 @@ func DropRollback(ctx context.Context, api docker.API, r store.RollbackRow) erro
 // ErrImageInUse: the old image is still used by a container; it stays.
 var ErrImageInUse = errors.New("a container still uses it")
 
-// removeUnnamed removes image id (by ID, without force) when no tag names
-// it any more. Removing by ID also drops its digests, which is what the
-// engine needs to let the image go. A missing image is fine; an image
-// still tagged is left alone.
+// removeUnnamed removes image id (without force) when no tag names it any
+// more. A "repo@sha256:…" name is not a tag: an engine with the containerd
+// image store lists one among the tags of an image pulled by digest, and
+// it is what keeps the image after its last tag goes. Those names go
+// first, then the image by ID (which also drops its digests). A missing
+// image is fine; an image still tagged is left alone; a container using
+// it keeps it (ErrImageInUse).
 func removeUnnamed(ctx context.Context, api docker.API, id string) error {
 	if id == "" {
 		return nil
@@ -290,10 +293,26 @@ func removeUnnamed(ctx context.Context, api docker.API, id string) error {
 		return nil
 	case err != nil:
 		return fmt.Errorf("inspect %s: %w", shortID(id), err)
-	case len(m.RepoTags) > 0:
-		return nil
 	}
-	_, err = api.RemoveImage(ctx, id, false)
+	var byDigest []string
+	for _, t := range m.RepoTags {
+		if !strings.Contains(t, "@") {
+			return nil // a real tag keeps the image
+		}
+		byDigest = append(byDigest, t)
+	}
+	for _, ref := range byDigest {
+		if err := removeImage(ctx, api, ref); err != nil {
+			return err
+		}
+	}
+	return removeImage(ctx, api, id)
+}
+
+// removeImage removes ref without force; a missing image is fine and a
+// conflict means a container still uses it.
+func removeImage(ctx context.Context, api docker.API, ref string) error {
+	_, err := api.RemoveImage(ctx, ref, false)
 	switch {
 	case err == nil, errors.Is(err, docker.ErrNotFound):
 		return nil

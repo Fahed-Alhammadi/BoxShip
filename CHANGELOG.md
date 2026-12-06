@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **BoxShip's previous image really goes after it updates itself.** On Docker with the containerd
+  image store, an image BoxShip pulled by its digest keeps a `name@sha256:…` entry among its
+  names. BoxShip took that for a tag of yours, removed only its own `boxship-rollback` name and
+  left the image (while logging that it was removed). Such names no longer count as tags: the
+  previous image goes when no real tag names it and no container uses it. The same goes for a
+  container's previous image when the previous version is not kept. An image left by an earlier
+  update can be removed under Images → Unused.
+
 ## 1.9.6 — 2026-12-06
 
 ### Fixed
