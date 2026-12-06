@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A release to try the 1.9.4 update fix.** No changes to the app. Updating a 1.9.4 install to
+  this version from the UI shows the 1.9.4 fix at work: with "Keep the previous version" off,
+  the previous BoxShip image is removed within about a minute of the update.
+
 ## 1.9.4 — 2026-12-06
 
 ### Added
