@@ -1,12 +1,24 @@
 # Changelog
 
-## 1.9.5 — 2026-12-06
+## Unreleased
+
+### Fixed
+
+- **A rolled-back version is always hidden.** After a rollback BoxShip hides the version it rolled
+  back from, so it is not offered again. When BoxShip wrote something else to its database at the
+  same moment (an update check, for example), hiding it failed and the version was offered again.
+  Hiding a version and turning on automatic updates now wait for the other write instead of
+  failing, and so does editing a registry.
 
 ### Changed
 
-- **A release to try the 1.9.4 update fix.** No changes to the app. Updating a 1.9.4 install to
-  this version from the UI shows the 1.9.4 fix at work: with "Keep the previous version" off,
-  the previous BoxShip image is removed within about a minute of the update.
+- **A release to try the 1.9.4 update fix.** Updating a 1.9.4 install to this version from the
+  UI shows the 1.9.4 fix at work: with "Keep the previous version" off, the previous BoxShip image
+  is removed within about a minute of the update.
+
+## 1.9.5 — not published
+
+Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 
 ## 1.9.4 — 2026-12-06
 

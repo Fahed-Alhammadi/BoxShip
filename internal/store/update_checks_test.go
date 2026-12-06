@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -195,6 +196,54 @@ func TestIgnoreCap(t *testing.T) {
 	}
 	if err := s.Ignore(ctx, "local", "x:1", b1Digest('f'), 0); !errors.Is(err, ErrTooManyIgnores) {
 		t.Fatalf("over the cap: %v", err)
+	}
+}
+
+// Ignore runs next to other writers (the checker, a job's log) without
+// failing: a transaction that reads first and then writes is refused at
+// once by SQLite when another writer committed in between, whatever the
+// busy timeout.
+func TestIgnoreConcurrentWriters(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	const n = 16
+	var wg sync.WaitGroup
+	errs := make(chan error, 2*n*20)
+	for w := range n {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for i := range 20 {
+				if err := s.Ignore(ctx, "local", fmt.Sprintf("x:%d", w), fmt.Sprintf("sha256:%064x", i), 0); err != nil {
+					errs <- err
+				}
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for i := range 20 {
+				if _, err := s.db.ExecContext(ctx, `INSERT INTO update_ignores (host_id, image_ref, digest, created_at) VALUES ('local', ?, ?, 0)`,
+					fmt.Sprintf("y:%d", w), fmt.Sprintf("sha256:%064x", i)); err != nil {
+					errs <- err
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent write: %v", err)
+	}
+	ig, err := s.Ignored(ctx, "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ig) != 2*n*20 {
+		t.Fatalf("%d ignores, want %d", len(ig), 2*n*20)
+	}
+	// Ignoring twice is still not an error.
+	if err := s.Ignore(ctx, "local", "x:0", fmt.Sprintf("sha256:%064x", 0), 0); err != nil {
+		t.Fatal(err)
 	}
 }
 

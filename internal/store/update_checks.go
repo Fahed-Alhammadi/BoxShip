@@ -231,34 +231,36 @@ func (s *Store) Checks(ctx context.Context, hostID string) ([]UpdateCheckRow, er
 // reference, "docker.io/library/nginx:1.27") on a host; by is the user (0 =
 // unknown). Ignoring twice is not an error.
 func (s *Store) Ignore(ctx context.Context, hostID, ref, digest string, by int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+	var user any
+	if by > 0 {
+		user = by
 	}
-	defer tx.Rollback()
-	var exists, n int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM update_ignores WHERE host_id = ? AND image_ref = ? AND digest = ?`,
+	// One statement, so SQLite takes the write lock first and a concurrent
+	// writer makes it wait (busy_timeout). A transaction that read first
+	// would be refused at once when another writer committed in between.
+	res, err := s.db.ExecContext(ctx, `INSERT INTO update_ignores (host_id, image_ref, digest, created_by, created_at)
+		SELECT ?, ?, ?, ?, ?
+		WHERE NOT EXISTS (SELECT 1 FROM update_ignores WHERE host_id = ? AND image_ref = ? AND digest = ?)
+		  AND (SELECT COUNT(*) FROM update_ignores WHERE host_id = ?) < ?`,
+		hostID, ref, digest, user, time.Now().Unix(),
+		hostID, ref, digest,
+		hostID, MaxIgnoresPerHost)
+	if err != nil {
+		return fmt.Errorf("ignore: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
+	// Nothing inserted: already ignored, or the host is at the cap.
+	var exists int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM update_ignores WHERE host_id = ? AND image_ref = ? AND digest = ?`,
 		hostID, ref, digest).Scan(&exists); err != nil {
 		return err
 	}
 	if exists > 0 {
 		return nil
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM update_ignores WHERE host_id = ?`, hostID).Scan(&n); err != nil {
-		return err
-	}
-	if n >= MaxIgnoresPerHost {
-		return ErrTooManyIgnores
-	}
-	var user any
-	if by > 0 {
-		user = by
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO update_ignores (host_id, image_ref, digest, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?)`, hostID, ref, digest, user, time.Now().Unix()); err != nil {
-		return fmt.Errorf("ignore: %w", err)
-	}
-	return tx.Commit()
+	return ErrTooManyIgnores
 }
 
 // Unignore shows "update available" again for digest of ref on a host
