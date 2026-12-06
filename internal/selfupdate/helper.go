@@ -62,7 +62,7 @@ func refuse(format string, args ...any) error { return &refusedError{fmt.Sprintf
 // (it exists, is a BoxShip image with the same source label); tag
 // a.OldImage as a.RollbackTag and a.NewImage as a.Ref; recreate the target
 // on a.Ref with the same configuration (compose labels kept,
-// com.docker.compose.image rewritten to a.NewImage when present), verified
+// com.docker.compose.image rewritten for a.NewImage when present), verified
 // by exec'ing the health command in the new container; on any failure
 // after the tag move, tag a.Ref back to a.OldImage. selfImage is the image
 // ID the helper runs. The Result is also written to out as one JSON line.
@@ -119,7 +119,11 @@ func runHelper(ctx context.Context, api docker.API, a Args, selfImage string) Re
 	spec := docker.SpecOf(base)
 	spec.Image = a.Ref
 	if _, ok := spec.Labels[ComposeImageLabel]; ok {
-		spec.Labels[ComposeImageLabel] = a.NewImage
+		value := a.NewImage
+		if d, err := api.InspectContainer(work, a.Target); err == nil {
+			value = docker.ComposeImageValue(work, api, d, a.NewImage)
+		}
+		spec.Labels[ComposeImageLabel] = value
 	}
 	if err := api.TagImage(work, a.NewImage, a.Ref); err != nil {
 		err = fmt.Errorf("tag the new image as %s: %w", a.Ref, err)

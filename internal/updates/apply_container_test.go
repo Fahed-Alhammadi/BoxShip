@@ -93,6 +93,50 @@ func TestB2UpdateContainerComposeLabel(t *testing.T) {
 	}
 }
 
+// b2Manifests models an image on an engine with the containerd image
+// store: an amd64 manifest (available), an arm64 one (not pulled) and an
+// attestation.
+func b2Manifests(amd64, arm64, att string) []docker.ImageManifest {
+	return []docker.ImageManifest{
+		{Digest: arm64, Image: true, Platform: docker.Platform{OS: "linux", Arch: "arm64", Variant: "v8"}},
+		{Digest: amd64, Image: true, Available: true, Platform: docker.Platform{OS: "linux", Arch: "amd64"}},
+		{Digest: att, Available: true},
+	}
+}
+
+// TestB2UpdateContainerComposeLabelManifest: docker compose v5 on the
+// containerd image store records the platform manifest's digest, not the
+// image ID; the update writes the new image's manifest digest for the
+// same platform (and the rollback the old one's), so a later `docker
+// compose up -d` leaves the container alone.
+func TestB2UpdateContainerComposeLabelManifest(t *testing.T) {
+	const (
+		oldAmd = "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+		oldArm = "sha256:a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+		newAmd = "sha256:b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+		newArm = "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+		att    = "sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+	)
+	e := b2NewEnv(t)
+	labels := map[string]string{stacks.LabelProject: "ext", stacks.LabelService: "web", composeImageLabelForTest: oldAmd}
+	e.nginx("running", labels)
+	e.fake.AddImage(dockertest.Image{ID: b2O, RepoTags: []string{"nginx:1.27"}, RepoDigests: []string{"nginx@" + b2D1},
+		Manifests: b2Manifests(oldAmd, oldArm, att)})
+	e.fake.RegistryImages[b2D2] = dockertest.Image{ID: b2N, Manifests: b2Manifests(newAmd, newArm, att)}
+	if job, err := e.updateWeb(b2D2); err != nil {
+		t.Fatalf("%v\n%s", err, b2Steps(job))
+	}
+	if got := e.mustContainer("web").Labels[composeImageLabelForTest]; got != newAmd {
+		t.Fatalf("label after the update %s, want the new amd64 manifest %s", got, newAmd)
+	}
+	if job, err := e.rollbackWeb(); err != nil || job.Status != JobDone {
+		t.Fatalf("%v\n%s", err, b2Steps(job))
+	}
+	if got := e.mustContainer("web").Labels[composeImageLabelForTest]; got != oldAmd {
+		t.Fatalf("label after the rollback %s, want the old amd64 manifest %s", got, oldAmd)
+	}
+}
+
 // b2StripDigests hides repo digests (an engine whose pull did not record
 // the digest).
 type b2StripDigests struct{ docker.API }

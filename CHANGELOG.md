@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`docker compose up -d` no longer recreates a container BoxShip updated.** With Docker's
+  containerd image store and Docker Compose v5, Compose records the digest of the image's
+  platform manifest in `com.docker.compose.image`, and BoxShip wrote the image ID there, so
+  Compose saw the updated container as outdated and recreated it. BoxShip now writes the value
+  in the form Compose used for that container. This applies to container updates and rollbacks
+  and to BoxShip's own updates.
+
 ## 1.9.2 — 2026-12-06
 
 ### Fixed

@@ -53,9 +53,10 @@ const (
 	LabelImageVersion = "org.opencontainers.image.version"
 	// ImageTitle is the title label of every BoxShip image.
 	ImageTitle = "BoxShip"
-	// ComposeImageLabel is rewritten to the new image ID when the target
-	// has it, so a later `docker compose up -d` sees nothing to change.
-	ComposeImageLabel = "com.docker.compose.image"
+	// ComposeImageLabel is rewritten for the new image when the target
+	// has it (docker.ComposeImageValue), so a later `docker compose up -d`
+	// sees nothing to change.
+	ComposeImageLabel = docker.ComposeImageLabel
 
 	// Kinds.
 	KindServer = "server"

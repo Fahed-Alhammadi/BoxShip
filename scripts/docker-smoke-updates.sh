@@ -37,6 +37,8 @@ ALLA="${PREFIX}-all-a"     # Update all: first item (fails)
 ALLB="${PREFIX}-all-b"     # Update all: skipped
 HUBC="${PREFIX}-hub"       # a Docker Hub image (soft check)
 STACKP="${PREFIX}stack"    # a BoxShip stack
+CPROJ="${PREFIX}capp"      # a compose project started by hand (not a BoxShip stack)
+CAPPC="${PREFIX}-capp"     # its container, updated like any container
 AGENT1="${PREFIX}-agent1"
 AGENT2="${PREFIX}-agent2"
 AGENTVOL1="${PREFIX}-agentdata1"
@@ -54,6 +56,7 @@ free_port() { python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0)
 RPORT="$(free_port)"
 REG="127.0.0.1:${RPORT}"
 APP="$REG/$PREFIX/app"         # the test image
+CAPP="$REG/$PREFIX/composeapp" # the same versions, for the compose project
 SAPP="$REG/$PREFIX/stackapp"   # the same versions, for the stack
 DP="$REG/$PREFIX/boxship" # BoxShip versions
 PORT="$(free_port)"
@@ -64,6 +67,7 @@ ACCEPT='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribu
 
 as_root() { docker run --rm --network none -v "$WORK:$WORK" busybox:latest "$@"; }
 compose() { docker compose -p "$PROJECT" -f "$DPDIR/docker-compose.yaml" "$@"; }
+capp_compose() { docker compose -p "$CPROJ" -f "$WORK/capp/docker-compose.yaml" "$@"; }
 
 cleanup() {
   status=$?
@@ -81,7 +85,8 @@ cleanup() {
     case "$tname" in "/$PREFIX"*) docker rm -f "$id" >/dev/null 2>&1 || true ;; esac
   done
   if [ -f "$DPDIR/docker-compose.yaml" ]; then compose down --remove-orphans >/dev/null 2>&1 || true; fi
-  for p in "$STACKP" "$PROJECT"; do
+  if [ -f "$WORK/capp/docker-compose.yaml" ]; then capp_compose down -v --remove-orphans >/dev/null 2>&1 || true; fi
+  for p in "$STACKP" "$PROJECT" "$CPROJ"; do
     # shellcheck disable=SC2046
     docker rm -f $(docker ps -aq --filter "label=com.docker.compose.project=$p") >/dev/null 2>&1 || true
     # shellcheck disable=SC2046
@@ -276,9 +281,11 @@ EOF
   docker build -q -t "$APP:v$v" "$WORK/ctx" >/dev/null
   record_image "$APP:v$v"
   docker tag "$APP:v$v" "$SAPP:v$v"
+  docker tag "$APP:v$v" "$CAPP:v$v"
   docker push -q "$APP:v$v" >/dev/null
   docker push -q "$SAPP:v$v" >/dev/null
-  docker rmi "$APP:v$v" "$SAPP:v$v" >/dev/null
+  docker push -q "$CAPP:v$v" >/dev/null
+  docker rmi "$APP:v$v" "$SAPP:v$v" "$CAPP:v$v" >/dev/null
 done
 D1="$(reg_digest "$PREFIX/app" v1)"
 D2="$(reg_digest "$PREFIX/app" v2)"
@@ -286,7 +293,7 @@ D3="$(reg_digest "$PREFIX/app" v3)"
 D4="$(reg_digest "$PREFIX/app" v4)"
 for d in "$D1" "$D2" "$D3" "$D4"; do [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "registry digest '$d'"; done
 reg_latest "$PREFIX/app" v1
-TAGS+=("$APP:latest" "$SAPP:latest" "$DP:latest" "$DP:old")
+TAGS+=("$APP:latest" "$SAPP:latest" "$CAPP:latest" "$DP:latest" "$DP:old")
 
 step "derive BoxShip 9.9.8, 9.9.9 and a broken 9.9.10 from $IMAGE and publish them"
 for v in 9.9.8 9.9.9 9.9.10; do
@@ -429,6 +436,57 @@ fi
 call DELETE "/hosts/local/containers/$APPC/rollback"
 want 404 "forget a rollback twice"
 
+step "a container started with docker compose: after its update, docker compose up -d changes nothing"
+reg_latest "$PREFIX/composeapp" v1
+mkdir -p "$WORK/capp"
+cat >"$WORK/capp/docker-compose.yaml" <<EOF
+services:
+  app:
+    image: $CAPP:latest
+    container_name: $CAPPC
+    restart: unless-stopped
+    environment:
+      GREETING: hello
+    volumes:
+      - data:/data
+    networks: [front, back]
+networks:
+  front:
+  back:
+volumes:
+  data:
+EOF
+capp_compose up -d --quiet-pull >"$WORK/capp.log" 2>&1 || { cat "$WORK/capp.log" >&2; fail "docker compose up -d (compose app)"; }
+record_image "$CAPP:latest"
+wait_container_health "$CAPPC"
+CAPP_V1_CID="$(cid "$CAPPC")"
+capp_compose up -d >"$WORK/capp.log" 2>&1
+[ "$(cid "$CAPPC")" = "$CAPP_V1_CID" ] || { cat "$WORK/capp.log" >&2; fail "docker compose recreated the untouched compose app"; }
+reg_latest "$PREFIX/composeapp" v2
+check_until "$CAPPC" "(.status == \"available\") and (.remoteDigest == \"$D2\")" "check for compose app v2"
+start_job "/hosts/local/containers/$CAPPC/update" "update the compose app" "{\"digest\":\"$D2\"}"
+wait_job "$JOB_ID"
+expect_job "done" "update the compose app"
+record_image "$CAPP:latest"
+CAPP_V2_CID="$(cid "$CAPPC")"
+[ "$CAPP_V2_CID" != "$CAPP_V1_CID" ] || fail "the compose app was not recreated by the update"
+capp_compose up -d >"$WORK/capp.log" 2>&1 || { cat "$WORK/capp.log" >&2; fail "docker compose up -d after the update"; }
+if [ "$(cid "$CAPPC")" != "$CAPP_V2_CID" ]; then
+  cat "$WORK/capp.log" >&2
+  fail "docker compose recreated the container BoxShip updated"
+fi
+start_job "/hosts/local/containers/$CAPPC/rollback" "roll the compose app back"
+wait_job "$JOB_ID"
+expect_job "done" "roll the compose app back"
+CAPP_V1B_CID="$(cid "$CAPPC")"
+capp_compose up -d >"$WORK/capp.log" 2>&1 || { cat "$WORK/capp.log" >&2; fail "docker compose up -d after the rollback"; }
+if [ "$(cid "$CAPPC")" != "$CAPP_V1B_CID" ]; then
+  cat "$WORK/capp.log" >&2
+  fail "docker compose recreated the container BoxShip rolled back"
+fi
+capp_compose down -v --remove-orphans >/dev/null 2>&1 || true
+docker rmi "boxship-rollback:c.$CAPPC" >/dev/null 2>&1 || true
+
 step "stack $STACKP (pull_policy: always, a one-shot service on the same image): the update redeploys without pulling"
 reg_latest "$PREFIX/stackapp" v1
 cat >"$WORK/stack.yaml" <<EOF
@@ -557,6 +615,7 @@ record_image "$APP@$D4"
 step "update the server 9.9.8 -> 9.9.9 from the UI: same container settings, compose labels and data"
 reg_latest "$PREFIX/boxship" 9.9.9
 OLD_SERVER="$(cid "$SERVER")"
+OLD_LABEL="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.image"}}' "$SERVER")"
 snapshot() { # NAME → the settings that must survive an update
   docker inspect "$1" | jq -S '.[0] | {
     mounts: ([.Mounts[] | {Type, Source, Destination, RW}] | sort_by(.Destination)),
@@ -595,8 +654,11 @@ IMAGE_IDS+=("$BOXSHIP_V999")
 [ "$(img_id "$DP:latest")" = "$BOXSHIP_V999" ] || fail "$DP:latest is not 9.9.9"
 snapshot "$SERVER" >"$WORK/server-after.json"
 diff "$WORK/server-before.json" "$WORK/server-after.json" >&2 || fail "the server's container settings changed (diff above)"
-[ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.image"}}' "$SERVER")" = "$BOXSHIP_V999" ] ||
-  fail "com.docker.compose.image is not the new image"
+# The image ID, or the platform manifest's digest on the containerd image
+# store (docker compose v5): whichever form compose wrote; the next step
+# checks that compose agrees.
+NEW_LABEL="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.image"}}' "$SERVER")"
+[ -n "$NEW_LABEL" ] && [ "$NEW_LABEL" != "$OLD_LABEL" ] || fail "com.docker.compose.image was not rewritten for the new image"
 [ "$(uid_of "$SERVER")" = "$PUID" ] || fail "the updated server does not run as uid $PUID"
 [ "$(capeff_of "$SERVER")" = "0000000000000000" ] || fail "the updated server kept capabilities"
 ls "$DPDIR"/data/backups/backup-*-to-9.9.9-*.db >/dev/null 2>&1 ||

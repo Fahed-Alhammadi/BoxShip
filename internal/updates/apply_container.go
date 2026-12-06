@@ -192,9 +192,9 @@ func (u *Updater) recreate(ctx context.Context, j *JobHandle, api docker.API, t 
 	}
 	spec := docker.SpecOf(base)
 	spec.Image = d.ImageRef
-	if _, ok := spec.Labels[composeImageLabel]; ok {
+	if _, ok := spec.Labels[docker.ComposeImageLabel]; ok {
 		spec.Labels = maps.Clone(spec.Labels)
-		spec.Labels[composeImageLabel] = imageID
+		spec.Labels[docker.ComposeImageLabel] = docker.ComposeImageValue(ctx, api, d, imageID)
 	}
 	wait := u.waitOptions()
 	verify := func(ctx context.Context, newCID string) error {

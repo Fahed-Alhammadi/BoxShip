@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/registry"
 	"github.com/moby/moby/client"
 
@@ -168,6 +169,29 @@ func (s *sdkClient) ImageMeta(ctx context.Context, ref string) (ImageMeta, error
 		m.Labels = res.Config.Labels
 	}
 	return boundImageMeta(m), nil
+}
+
+func (s *sdkClient) ImageManifests(ctx context.Context, ref string) ([]ImageManifest, error) {
+	res, err := s.c.ImageInspect(ctx, ref, client.ImageInspectWithManifests(true))
+	if err != nil {
+		if strings.Contains(err.Error(), "requires API version") {
+			return nil, nil // an engine before API 1.48 has no manifests to report
+		}
+		return nil, mapErr(err)
+	}
+	var out []ImageManifest
+	for _, m := range res.Manifests {
+		if len(out) >= MaxImageManifests {
+			break
+		}
+		im := ImageManifest{Digest: m.ID, Image: m.Kind == image.ManifestKindImage, Available: m.Available}
+		if m.ImageData != nil {
+			pl := m.ImageData.Platform
+			im.Platform = Platform{OS: pl.OS, Arch: pl.Architecture, Variant: pl.Variant}
+		}
+		out = append(out, im)
+	}
+	return out, nil
 }
 
 func (s *sdkClient) ExecRun(ctx context.Context, id string, cmd []string) (int, error) {

@@ -288,3 +288,35 @@ func TestHealthCmd(t *testing.T) {
 		t.Fatal("titles")
 	}
 }
+
+// TestHelperComposeLabelManifest: docker compose v5 on the containerd
+// image store records the platform manifest's digest; the helper writes
+// the new image's manifest digest for the same platform.
+func TestHelperComposeLabelManifest(t *testing.T) {
+	b3Fast(t)
+	oldAmd := "sha256:" + strings.Repeat("d", 64)
+	newAmd := "sha256:" + strings.Repeat("e", 64)
+	newArm := "sha256:" + strings.Repeat("f", 64)
+	manifests := func(amd64, arm64 string) []docker.ImageManifest {
+		return []docker.ImageManifest{
+			{Digest: arm64, Image: true, Platform: docker.Platform{OS: "linux", Arch: "arm64"}},
+			{Digest: amd64, Image: true, Available: true, Platform: docker.Platform{OS: "linux", Arch: "amd64"}},
+		}
+	}
+	f := b3Engine(t, "1.1.0")
+	old, _ := f.ImageByRef(b3OldID)
+	old.Manifests = manifests(oldAmd, "sha256:"+strings.Repeat("9", 64))
+	f.AddImage(old)
+	img, _ := f.ImageByRef(b3NewID)
+	img.Manifests = manifests(newAmd, newArm)
+	f.AddImage(img)
+	c, _ := f.Container("boxship")
+	c.Labels[ComposeImageLabel] = oldAmd // shared with the stored request's labels
+	res := RunHelper(context.Background(), f, b3Args(KindServer), b3OldID, &bytes.Buffer{})
+	if res.Outcome != OutcomeUpdated {
+		t.Fatalf("result %+v", res)
+	}
+	if got := b3Running(t, f, "boxship").Req.Config.Labels[ComposeImageLabel]; got != newAmd {
+		t.Fatalf("label %s, want the new amd64 manifest %s", got, newAmd)
+	}
+}
