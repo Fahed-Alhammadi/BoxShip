@@ -423,6 +423,13 @@ func (o *Orchestrator) putRollback(ctx context.Context, hostID, kind string, a A
 	return prev
 }
 
+// Tries of dropUnkept (variables for tests).
+var (
+	dropAttempts       = 3
+	dropAttemptTimeout = time.Minute
+	dropRetryWait      = 20 * time.Second
+)
+
 // dropUnkept removes the previous BoxShip image of a finished update at
 // once when the previous image is not kept (Settings → Server), once the
 // updater container (which runs from that image) is gone: the pin, the
@@ -433,14 +440,31 @@ func (o *Orchestrator) dropUnkept(ctx context.Context, api docker.API, hostID, k
 	if api == nil || o.cfg.Store == nil || o.cfg.Settings().UpdatesKeepRollback() > 0 {
 		return
 	}
+	ctx = context.WithoutCancel(ctx)
 	rec, err := o.cfg.Store.RollbackFor(ctx, hostID, kind, "boxship", "")
 	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			o.cfg.Logger.Warn("read the BoxShip rollback record", "host", hostID, "err", err)
+		}
 		return
 	}
-	if err := updates.DropRollback(ctx, api, rec); err != nil {
-		o.cfg.Logger.Info("the previous BoxShip image stays for now; the sweep tries again", "host", hostID, "image", rec.OldImageID, "err", err)
-		return
+	// The engine can be slow to let the image go right after the updater
+	// container that ran from it was removed: a few tries, each bounded.
+	for try := 1; ; try++ {
+		actx, cancel := context.WithTimeout(ctx, dropAttemptTimeout)
+		err = updates.DropRollback(actx, api, rec)
+		cancel()
+		if err == nil {
+			break
+		}
+		if try == dropAttempts {
+			o.cfg.Logger.Info("the previous BoxShip image stays for now; the hourly sweep tries again", "host", hostID, "image", rec.OldImageID, "err", err)
+			return
+		}
+		time.Sleep(dropRetryWait)
 	}
+	ctx, cancel := context.WithTimeout(ctx, dropAttemptTimeout)
+	defer cancel()
 	if err := o.cfg.Store.DeleteRollback(ctx, rec.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 		o.cfg.Logger.Warn("delete BoxShip rollback record", "host", hostID, "err", err)
 	}

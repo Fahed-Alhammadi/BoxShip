@@ -132,6 +132,8 @@ type hostState struct {
 	lastRun   *time.Time                // end of the last complete check
 	lastStart time.Time                 // start of the last check (Check now limit)
 	running   int                       // checks in progress
+	queued    int                       // checks accepted (Check now), not yet ended
+	refStart  map[string]time.Time      // last CheckImage per image reference
 	full      bool                      // a full check is in progress
 }
 
@@ -310,7 +312,9 @@ func (c *Checker) StartCheckHost(ctx context.Context, hostID string) error {
 		return err
 	}
 	base := c.baseCtx()
+	c.queue(hostID)
 	c.wg.Go(func() {
+		defer c.unqueue(hostID)
 		if err := c.runOne(base, hostID); err != nil && !errors.Is(err, ErrHostOffline) {
 			c.cfg.Logger.Warn("update check", "host", hostID, "err", err)
 		}
@@ -365,8 +369,34 @@ func (c *Checker) StartCheckAll(ctx context.Context) error {
 		return err
 	}
 	base := c.baseCtx()
-	c.wg.Go(func() { c.runHosts(base, c.onlineHosts(base), false) })
+	ids := c.onlineHosts(base)
+	c.queue(ids...)
+	c.wg.Go(func() {
+		defer c.unqueue(ids...)
+		c.runHosts(base, ids, false)
+	})
 	return nil
+}
+
+// queue counts an accepted check of each host as running until unqueue,
+// so a page that asks right after Check now sees it running (the check
+// itself starts a moment later).
+func (c *Checker) queue(hostIDs ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, id := range hostIDs {
+		c.state(id).queued++
+	}
+}
+
+func (c *Checker) unqueue(hostIDs ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, id := range hostIDs {
+		if st := c.state(id); st.queued > 0 {
+			st.queued--
+		}
+	}
 }
 
 func (c *Checker) reserveAll() error {
@@ -378,6 +408,45 @@ func (c *Checker) reserveAll() error {
 	}
 	c.lastAll = now
 	return nil
+}
+
+// checkImageEvery limits CheckImage per host and image reference.
+const checkImageEvery = 10 * time.Second
+
+// CheckImage is Check now for one image reference of a host (the
+// containers using it): ErrUnknownRef when no container of the host uses
+// it, ErrTooSoon (a *TooSoonError) within checkImageEvery of the last
+// check of that reference, ErrHostOffline. It returns when the check is
+// done.
+func (c *Checker) CheckImage(ctx context.Context, hostID, ref string) ([]Check, error) {
+	key := NormalizeRef(ref)
+	now := c.now()
+	c.mu.Lock()
+	st := c.state(hostID)
+	if st.refStart == nil {
+		st.refStart = map[string]time.Time{}
+	}
+	if last, ok := st.refStart[key]; ok {
+		if wait := last.Add(checkImageEvery).Sub(now); wait > 0 {
+			c.mu.Unlock()
+			return nil, &TooSoonError{RetryAfter: wait}
+		}
+	}
+	for k, t := range st.refStart {
+		if now.Sub(t) >= checkImageEvery {
+			delete(st.refStart, k)
+		}
+	}
+	st.refStart[key] = now
+	c.mu.Unlock()
+	checks, err := c.CheckRef(ctx, hostID, key)
+	if err != nil {
+		return nil, err
+	}
+	if len(checks) == 0 {
+		return nil, ErrUnknownRef
+	}
+	return checks, nil
 }
 
 // CheckRef checks one image reference on a host now (not limited by
@@ -1029,7 +1098,7 @@ func (c *Checker) Summary(hostIDs []string) []HostSummary {
 
 func (c *Checker) summaryLocked(hostID string) HostSummary {
 	st := c.state(hostID)
-	hs := HostSummary{HostID: hostID, Running: st.running > 0}
+	hs := HostSummary{HostID: hostID, Running: st.running > 0 || st.queued > 0}
 	if st.lastRun != nil {
 		t := *st.lastRun
 		hs.LastRun = &t

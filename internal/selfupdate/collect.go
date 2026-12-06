@@ -21,6 +21,10 @@ var (
 	collectSlow    = time.Hour        // afterwards
 )
 
+// engineCallTimeout bounds each engine call of finishing an update, so a
+// call that never answers cannot stop the clean-up after it.
+const engineCallTimeout = 2 * time.Minute
+
 // helperGrace is how long an exited helper whose job this server does not
 // own is left alone (another BoxShip on the same engine collects its
 // own within a minute).
@@ -178,13 +182,16 @@ func (o *Orchestrator) finishServerJob(ctx context.Context, api docker.API, c do
 	}
 	o.complete(j.ID, status, text)
 	o.dropHandOver(j.ID)
-	if err := api.RemoveContainer(context.WithoutCancel(ctx), c.ID, true, false); err != nil && !errors.Is(err, docker.ErrNotFound) {
+	o.cfg.Logger.Info("BoxShip update finished", "job", j.ID, "status", status)
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), engineCallTimeout)
+	err = api.RemoveContainer(rctx, c.ID, true, false)
+	cancel()
+	if err != nil && !errors.Is(err, docker.ErrNotFound) {
 		o.cfg.Logger.Warn("remove updater container", "container", c.Name, "err", err)
 	}
 	if status == updates.JobDone {
 		o.dropUnkept(ctx, api, hosts.LocalID, store.RollbackServer, prev)
 	}
-	o.cfg.Logger.Info("BoxShip update finished", "job", j.ID, "status", status)
 }
 
 // readResult reads the Result line from a helper's log (stdout only, at

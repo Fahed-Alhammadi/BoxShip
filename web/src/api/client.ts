@@ -12,6 +12,7 @@ export class ApiError extends Error {
 
 let csrfToken = "";
 let unauthorizedHandler: (() => void) | null = null;
+let changeHandler: ((method: string, path: string) => void) | null = null;
 
 export function setCsrfToken(token: string): void {
   csrfToken = token;
@@ -25,6 +26,15 @@ export function getCsrfToken(): string {
 /** Registers the callback run when any request gets a 401. */
 export function onUnauthorized(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
+}
+
+/**
+ * Registers the callback run after every successful request that may have
+ * changed something (any method but GET), so lists and counts on screen
+ * can refresh without a reload.
+ */
+export function onChange(handler: ((method: string, path: string) => void) | null): void {
+  changeHandler = handler;
 }
 
 export interface SendOptions {
@@ -55,7 +65,10 @@ export async function send(method: string, path: string, opts: SendOptions = {})
     if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new ApiError(0, "cannot reach the server");
   }
-  if (res.ok) return res;
+  if (res.ok) {
+    if (method !== "GET") changeHandler?.(method, path);
+    return res;
+  }
 
   let message = `request failed (${res.status})`;
   let field: string | undefined;

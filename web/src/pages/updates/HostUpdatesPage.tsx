@@ -5,6 +5,7 @@ import { ApiError } from "../../api/client";
 import { useHost } from "../../api/hosts";
 import {
   checkHostUpdates,
+  checkImageUpdates,
   displayRef,
   hostUpdatesKey,
   ignoreUpdate,
@@ -261,6 +262,19 @@ export function HostUpdatesPage() {
     },
   });
 
+  // Check now for one image: the ref being checked, and the last error.
+  const checkOne = useMutation({
+    mutationFn: (imageRef: string) => checkImageUpdates(hostId, imageRef),
+    onMutate: () => setNotice(null),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: hostUpdatesKey(hostId) }),
+  });
+  const checkOneError =
+    checkOne.error instanceof RateLimitedError
+      ? `${displayRef(checkOne.variables ?? "")} was checked a moment ago. Try again in a few seconds.`
+      : checkOne.error
+        ? actionError(checkOne.error)
+        : null;
+
   const act = useMutation({
     mutationFn: async (a: Action): Promise<UpdateJobStarted | null> => {
       switch (a.kind) {
@@ -369,6 +383,7 @@ export function HostUpdatesPage() {
       )}
       {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
       {checkError && <ErrorBanner onDismiss={() => check.reset()}>{checkError}</ErrorBanner>}
+      {checkOneError && <ErrorBanner onDismiss={() => checkOne.reset()}>{checkOneError}</ErrorBanner>}
       {act.error && <ErrorBanner onDismiss={() => act.reset()}>{actionError(act.error)}</ErrorBanner>}
       {notice && (
         <Notice>
@@ -492,6 +507,22 @@ export function HostUpdatesPage() {
                       <td className={`${table.td} py-1.5`}>
                         <div className="flex items-center justify-end gap-1">
                           {u && <UnitButtons unit={u} target={t} canAct={canAct} onAction={setPending} />}
+                          {k === 0 && (
+                            <IconButton
+                              disabled={offline || checkOne.isPending || summary?.running === true}
+                              label={
+                                checkOne.isPending && checkOne.variables === t.imageRef
+                                  ? `Checking ${displayRef(t.imageRef)}…`
+                                  : `Check ${displayRef(t.imageRef)} now`
+                              }
+                              onClick={() => checkOne.mutate(t.imageRef)}
+                            >
+                              <RefreshCw
+                                aria-hidden="true"
+                                className={checkOne.isPending && checkOne.variables === t.imageRef ? "animate-spin motion-reduce:animate-none" : undefined}
+                              />
+                            </IconButton>
+                          )}
                           {k === 0 && isOutdated(t) && t.remoteDigest && (
                             <IconButton
                               disabled={act.isPending}

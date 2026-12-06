@@ -247,6 +247,10 @@ func untagRecorded(ctx context.Context, api docker.API, r store.RollbackRow) err
 	return errPinMoved
 }
 
+// dropTimeout bounds removing a previous image, so an engine call that
+// never answers cannot hold the job (or the sweep) up.
+const dropTimeout = time.Minute
+
 // dropRecorded removes a record's pin (only while it still names the
 // record's old image) and then the old image itself when nothing else
 // names or uses it. Removing the pin alone leaves the image behind as
@@ -254,6 +258,8 @@ func untagRecorded(ctx context.Context, api docker.API, r store.RollbackRow) err
 // repository. A tag of the user's (or another record's pin) keeps the
 // image, and so does any container using it (no force).
 func dropRecorded(ctx context.Context, api docker.API, r store.RollbackRow) error {
+	ctx, cancel := context.WithTimeout(ctx, dropTimeout)
+	defer cancel()
 	if err := untagRecorded(ctx, api, r); err != nil {
 		return err
 	}
