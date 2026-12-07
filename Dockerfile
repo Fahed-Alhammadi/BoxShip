@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -o /out/boxship ./cmd/boxship
 
 # --- Stage 3: runtime image ---
-FROM alpine:3.24
+FROM alpine:3.25
 # docker-cli and docker-cli-compose run stack deploys (`docker compose`);
 # docker-cli-buildx lets compose build images for stacks with `build:`.
 # setpriv: the entrypoint drops from root to PUID:PGID with it.
