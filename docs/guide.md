@@ -272,7 +272,8 @@ and which GPUs the host has.
   `nvidia-smi` into it. The helper runs as `nobody`, without network, capabilities or mounts, and
   is removed after each reading. Nothing runs while nobody has the page open, and no history is
   kept. A value a GPU does not report (a card without a fan, for example) is shown as "Not
-  reported". An agent host needs an agent of BoxShip 1.11 or later (older images cannot run
+  reported". Below the cards, charts show the readings since you opened the page (up to an hour);
+  they are kept in the page only and start again when you reload. An agent host needs an agent of BoxShip 1.11 or later (older images cannot run
   `nvidia-smi`). The readings are for the whole GPU, not per container.
 - **Requests:** the container form has a **GPU** section: None, All GPUs, a number of GPUs, or
   specific GPUs (by index or UUID), plus the capabilities (`gpu`, `utility` and `compute` by
@@ -796,7 +797,7 @@ its own rate-limit identity.
 
 ## Known limitations
 
-- GPU readings are live only: no history or charts, and no reading per container. Only NVIDIA GPUs.
+- GPU readings are live only: the charts cover the time the page has been open, nothing is stored, and there is no reading per container. Only NVIDIA GPUs.
 - No image signature verification; no update schedules, maintenance windows or notifications
   (automatic updates run when a check finds a newer image). Stopped containers that are not part of a stack are not checked for updates.
 - A rollback restores the previous image, never data: if a new version changed its data, rolling

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Charts on the GPUs page.** Load, temperature, memory and power of each GPU are drawn as charts
+  from the readings taken since you opened the page, one point every 10 seconds for up to an hour.
+  They are kept in the page only and start again when you reload: BoxShip still reads the GPUs
+  only while somebody looks, and stores nothing.
+
 ## 1.11.1 — 2026-12-07
 
 ### Fixed

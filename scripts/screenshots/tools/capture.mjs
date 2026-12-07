@@ -61,7 +61,9 @@ const shots = {
     ["60-gpus", {}, async (p) => {
       await go(p, "/hosts/local/gpus", 3000);
       await p.getByText(/°C/).first().waitFor({ timeout: 20000 }).catch(() => console.log("60-gpus", "FAILED: no GPU readings"));
-      await p.waitForTimeout(500);
+      // The charts need a few readings (one every 10 s).
+      await p.getByText("watts").first().waitFor({ timeout: 40000 }).catch(() => console.log("60-gpus", "FAILED: no GPU charts"));
+      await p.waitForTimeout(32000);
     }],
     ["04-containers", {}, async (p) => go(p, "/hosts/local/containers")],
     ["21-containers-dark", { dark: true }, async (p) => go(p, "/hosts/local/containers")],

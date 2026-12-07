@@ -5,6 +5,7 @@ import { shortGpuUuid, useGpuInfo, useGpuReadings } from "../../api/gpu";
 import { useHost } from "../../api/hosts";
 import type { Gpu, GpuReading } from "../../api/types";
 import { formatBytes } from "../../format";
+import { LazyTimeSeriesChart } from "../../components/charts/LazyTimeSeriesChart";
 import { GpuCard } from "../../components/GpuCard";
 import { Badge, ErrorBanner, IconButton, Loading, PageHeader, panelClass } from "../../components/ui";
 
@@ -97,6 +98,73 @@ function DeviceCard({ d, ready, r, waiting }: { d: Gpu; ready: boolean; r: GpuRe
   );
 }
 
+/** One set of readings, kept in the page for the charts. */
+interface Sample {
+  t: number;
+  readings: GpuReading[];
+}
+
+/** The page keeps at most an hour of readings (one every 10 s). */
+const MAX_SAMPLES = 360;
+/** Readings further apart than this are drawn as a gap (the tab was in the background). */
+const GAP_SECONDS = 25;
+
+/**
+ * The readings since the page was opened, oldest first. Nothing is stored on
+ * the server: the list starts empty on every visit and for every host.
+ */
+function useGpuSamples(hostId: string, at: number | undefined, readings: GpuReading[]): Sample[] {
+  const [state, setState] = useState<{ hostId: string; samples: Sample[] }>({ hostId, samples: [] });
+  let samples = state.hostId === hostId ? state.samples : [];
+  // A new reading arrived: add it while rendering (no effect, so no extra frame).
+  if (at && readings.length > 0 && (samples.length === 0 || samples[samples.length - 1].t < at)) {
+    samples = [...samples, { t: at, readings }].slice(-MAX_SAMPLES);
+    setState({ hostId, samples });
+  }
+  return samples;
+}
+
+function GpuCharts({ d, samples }: { d: Gpu; samples: Sample[] }) {
+  const mine = samples.map((s) => s.readings.find((r) => r.uuid === d.uuid));
+  const times = samples.map((s) => s.t);
+  const to = times[times.length - 1];
+  // At least five minutes wide, so the first points do not fill the chart.
+  const from = Math.min(times[0], to - 300);
+  const common = { times, step: GAP_SECONDS, from, to, height: 110 };
+  const col = (pick: (r: GpuReading) => number | null) => mine.map((r) => (r ? pick(r) : null));
+  const has = (values: (number | null)[]) => values.some((v) => v !== null);
+  const load = col((r) => r.load);
+  const temperature = col((r) => r.temperature);
+  const memory = col((r) => r.memoryUsed);
+  const power = col((r) => r.power);
+  const total = [...mine].reverse().find((r) => r?.memoryTotal)?.memoryTotal ?? undefined;
+  return (
+    <li>
+      <h3 className="mb-2 text-sm font-medium text-muted">
+        GPU {d.index}
+        {d.model ? ` · ${d.model}` : ""}
+      </h3>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-4">
+        {has(load) && <LazyTimeSeriesChart {...common} title="Load" unit="percent" top={100} series={[{ key: "load", label: "Load", values: load }]} />}
+        {has(temperature) && (
+          <LazyTimeSeriesChart {...common} title="Temperature" unit="number" detail="°C" series={[{ key: "temp", label: "Temperature", values: temperature }]} />
+        )}
+        {has(memory) && (
+          <LazyTimeSeriesChart
+            {...common}
+            title="Memory"
+            unit="bytes"
+            top={total}
+            detail={total ? `of ${formatBytes(total)}` : undefined}
+            series={[{ key: "mem", label: "Used", values: memory }]}
+          />
+        )}
+        {has(power) && <LazyTimeSeriesChart {...common} title="Power" unit="number" detail="watts" series={[{ key: "power", label: "Power", values: power }]} />}
+      </div>
+    </li>
+  );
+}
+
 /** /hosts/:hostId/gpus: the host's GPUs and whether containers can use them. */
 export function HostGpusPage() {
   const { hostId = "" } = useParams();
@@ -106,6 +174,7 @@ export function HostGpusPage() {
   // Readings are taken only where Docker can hand a GPU to a container.
   const rq = useGpuReadings(hostId, !!g?.available);
   const readings = rq.data?.readings ?? [];
+  const samples = useGpuSamples(hostId, rq.data?.at, readings);
   const live = readings.length > 0;
   const waiting = !!g?.available && rq.isPending;
   const note = !g?.available ? "" : (rq.error?.message ?? rq.data?.note ?? "");
@@ -158,6 +227,29 @@ export function HostGpusPage() {
               </ul>
             </section>
           ) : null}
+
+          {live && (
+            <section aria-labelledby="gpu-history" className="space-y-3">
+              <div>
+                <h2 id="gpu-history" className="text-base font-semibold">
+                  Since you opened this page
+                </h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  One point every 10 seconds, for up to an hour. The charts are kept in this page only: they start again when you reload
+                  or leave.
+                </p>
+              </div>
+              {samples.length < 2 ? (
+                <p className={`${panelClass} p-4 text-sm text-muted`}>The charts appear with the second reading, in a few seconds.</p>
+              ) : (
+                <ul className="space-y-4">
+                  {devices.map((d) => (
+                    <GpuCharts key={d.uuid} d={d} samples={samples} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           {(n > 0 || g.available) && (
           <section aria-labelledby="gpu-use" className={`${panelClass} space-y-2 p-4 text-sm`}>

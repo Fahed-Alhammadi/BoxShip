@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
-import { Route, Routes } from "react-router";
+import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { HostGpusPage } from "./HostGpusPage";
 import type { GpuInfo, GpuReadings } from "../../api/types";
 import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
@@ -9,6 +10,20 @@ afterEach(() => vi.unstubAllGlobals());
 
 const T4 = { index: 0, uuid: "GPU-0d3a6b1e-7c2f-4a8b-b9d0-e1f2a3b4c5d6", model: "Tesla T4", busId: "0000:0a:00.0" };
 const info: GpuInfo = { available: true, runtime: true, defaultRuntime: "runc", cdi: [], devices: [T4], source: "host" };
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/hosts/h1/gpus"]}>
+        <Routes>
+          <Route path="/hosts/:hostId/gpus" element={<HostGpusPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { client };
+}
 
 function show(g: GpuInfo, readings: GpuReadings | null) {
   const fetchFn = mockFetch((url) => {
@@ -56,6 +71,31 @@ describe("HostGpusPage", () => {
     expect(cell(list, "Fan")).toHaveTextContent("Not reported");
     expect(cell(list, "Power")).toHaveTextContent("Not reported");
     expect(cell(list, "Memory")).toHaveTextContent("Not reported");
+  });
+
+  it("draws charts of the readings taken while the page is open", async () => {
+    let at = 1_800_000_000;
+    const fetchFn = mockFetch((url) => {
+      if (url === "/api/hosts/h1/gpus/readings") {
+        at += 10;
+        return jsonResponse(200, {
+          at,
+          readings: [{ index: 0, uuid: T4.uuid, load: 30 + (at % 7), temperature: 60, memoryUsed: 2 ** 30, memoryTotal: 16 * 2 ** 30, power: null, fan: null }],
+        });
+      }
+      if (url.startsWith("/api/hosts/h1/gpus")) return jsonResponse(200, info);
+      return jsonResponse(404, {});
+    });
+    const { client } = renderPage();
+    expect(await screen.findByText(/The charts appear with the second reading/)).toBeInTheDocument();
+    await client.refetchQueries({ queryKey: ["gpus", "h1", "readings"] });
+    const section = (await screen.findByRole("heading", { name: "Since you opened this page" })).closest("section") as HTMLElement;
+    expect(await within(section).findByText("Load")).toBeInTheDocument();
+    expect(within(section).getByText("Temperature")).toBeInTheDocument();
+    expect(within(section).getByText("Memory")).toBeInTheDocument();
+    // A value the GPU never reported gets no chart.
+    expect(within(section).queryByText("Power")).not.toBeInTheDocument();
+    expect(fetchFn.mock.calls.filter(([u]) => u === "/api/hosts/h1/gpus/readings").length).toBe(2);
   });
 
   it("says why there are no readings", async () => {
