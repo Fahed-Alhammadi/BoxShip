@@ -55,7 +55,7 @@
   <main>
     <section class="hero">
       <div class="wrap hero-text">
-        <a class="news" href="#new"><span class="box" aria-hidden="true"></span>BoxShip 1.9 · free and open source</a>
+        <a class="news" href="#new"><span class="box" aria-hidden="true"></span>BoxShip 1.10 · free and open source</a>
         <h1>Run Docker on all your hosts from one browser tab</h1>
         <p class="lede">BoxShip is a small, self-hosted web app for your servers. See every container, run Compose stacks, watch CPU and memory, and update images with one click and an automatic rollback, on every host, without SSH.</p>
         <div class="actions">
@@ -119,15 +119,34 @@ BOXSHIP_ADMIN_USERNAME=admin
 
     <section class="block" id="new">
       <div class="wrap">
-        <h2>New in 1.9: a calmer page</h2>
+        <h2>New in 1.10: a new interface</h2>
+        <p class="intro">The whole app was redrawn as a dark console with a full-height menu, and every list got the same search, filters and sortable columns.</p>
+        <ul class="features">
+          <li><h3>Dark first</h3><p>BoxShip opens in a dark theme. Light, and "same as the device", are one click away in the top bar or under Settings.</p></li>
+          <li><h3>A dashboard for each host</h3><p>Containers, stacks, images and updates as four figures, then CPU, memory, disk and network with their history, the containers that need a look, storage and recent activity.</p></li>
+          <li><h3>Lists you can sort and filter</h3><p>Sort containers by CPU or memory and filter them by stack and health. Images, volumes, networks and registries sort by any column, and the search stays when you come back.</p></li>
+          <li><h3>A container on seven tabs</h3><p>Overview, Logs, Stats, Console, Processes, Inspect and Settings. Environment values stay hidden until you ask for them.</p></li>
+          <li><h3>A page for GPUs</h3><p>On hosts with a graphics card: each card's model and ID, whether containers can use it, and the Compose lines for a GPU request.</p></li>
+          <li><h3>Fits a phone</h3><p>No page scrolls sideways any more, and buttons in lists and menus are larger on a small screen.</p></li>
+        </ul>
+        <p class="links"><a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.10.0">Read the 1.10.0 release notes</a></p>
+      </div>
+    </section>
+
+    <section class="block release" id="new-1-9">
+      <div class="wrap">
+        <div class="release-head">
+          <h2>New in 1.9: a calmer page</h2>
         <p class="intro">The app is drawn on a white page with thin lines, so the colour that is left means something: the yard, and whatever needs your attention.</p>
+        </div>
+        <div class="release-body">
         <ul class="features">
           <li><h3>Paper, not cards</h3><p>Panels are outlined with a thin line instead of sitting as white cards on a grey background, in light and dark.</p></li>
           <li><h3>Quiet when all is well</h3><p>"Running", "Online" and "Up to date" are outlined with a small coloured dot. Only what needs attention is filled, so it stands out in a long list.</p></li>
-          <li><h3>The yard and the counts together</h3><p>On a host's overview, the yard shares one panel with the number of containers, images, volumes and networks.</p></li>
           <li><h3>A legend that counts</h3><p>Under the yard you see how many containers are running, have an update ready, are unhealthy or are stopped.</p></li>
         </ul>
         <p class="links"><a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.9.0">Read the 1.9.0 release notes</a> · <a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.9.1">1.9.1: the previous image is removed after an update</a> · <a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.9.2">1.9.2: BoxShip removes its own previous image right after updating</a> · <a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.9.3">1.9.3: <code>docker compose up -d</code> leaves updated containers alone</a> · <a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.9.4">1.9.4: live lists and a check button per image</a> · <a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.9.6">1.9.6: a rolled-back version always stays hidden</a> · <a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.9.7">1.9.7: the previous BoxShip image really goes after an update</a></p>
+        </div>
       </div>
     </section>
 
