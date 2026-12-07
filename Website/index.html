@@ -55,7 +55,7 @@
   <main>
     <section class="hero">
       <div class="wrap hero-text">
-        <a class="news" href="#new"><span class="box" aria-hidden="true"></span>BoxShip 1.10 · free and open source</a>
+        <a class="news" href="#new"><span class="box" aria-hidden="true"></span>BoxShip 1.11 · free and open source</a>
         <h1>Run Docker on all your hosts from one browser tab</h1>
         <p class="lede">BoxShip is a small, self-hosted web app for your servers. See every container, run Compose stacks, watch CPU and memory, and update images with one click and an automatic rollback, on every host, without SSH.</p>
         <div class="actions">
@@ -119,8 +119,24 @@ BOXSHIP_ADMIN_USERNAME=admin
 
     <section class="block" id="new">
       <div class="wrap">
-        <h2>New in 1.10: a new interface</h2>
+        <h2>New in 1.11: GPU load and temperature</h2>
+        <p class="intro">The GPUs page now shows what each NVIDIA card is doing, read from the host while you look at it.</p>
+        <ul class="features">
+          <li><h3>Five readings per card</h3><p>Load, temperature, memory in use, power draw and fan speed, read again every 10 seconds while the page is open.</p></li>
+          <li><h3>Honest about gaps</h3><p>A value a card does not report, such as the fan of a passive card, is shown as "Not reported", never as zero.</p></li>
+          <li><h3>Nothing to set up</h3><p>BoxShip asks the host's own <code>nvidia-smi</code> through a short-lived helper container without network or privileges. Nothing runs while nobody looks, and no line changes in your compose file.</p></li>
+        </ul>
+        <p class="links"><a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.11.0">Read the 1.11.0 release notes</a></p>
+      </div>
+    </section>
+
+    <section class="block release" id="new-1-10">
+      <div class="wrap">
+        <div class="release-head">
+          <h2>New in 1.10: a new interface</h2>
         <p class="intro">The whole app was redrawn as a dark console with a full-height menu, and every list got the same search, filters and sortable columns.</p>
+        </div>
+        <div class="release-body">
         <ul class="features">
           <li><h3>Dark first</h3><p>BoxShip opens in a dark theme. Light, and "same as the device", are one click away in the top bar or under Settings.</p></li>
           <li><h3>A dashboard for each host</h3><p>Containers, stacks, images and updates as four figures, then CPU, memory, disk and network with their history, the containers that need a look, storage and recent activity.</p></li>
@@ -130,6 +146,7 @@ BOXSHIP_ADMIN_USERNAME=admin
           <li><h3>Fits a phone</h3><p>No page scrolls sideways any more, and buttons in lists and menus are larger on a small screen.</p></li>
         </ul>
         <p class="links"><a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.10.0">Read the 1.10.0 release notes</a></p>
+        </div>
       </div>
     </section>
 
