@@ -44,11 +44,11 @@ export function CommandPalette({ hostId }: { hostId: string | null }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden h-10 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md bg-white/10 px-3 text-left text-sm text-nav-muted hover:bg-white/15 disabled:cursor-default md:flex md:max-w-md"
+        className="hidden h-9 w-56 min-w-0 cursor-pointer items-center gap-2.5 rounded-md border border-line bg-surface px-3 text-left text-sm text-muted hover:border-line-strong disabled:cursor-default md:flex xl:w-72"
       >
         <Search aria-hidden="true" className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">Search containers and pages</span>
-        <kbd aria-hidden="true" className="rounded-sm border border-nav-line px-1.5 font-sans text-xs">
+        <kbd aria-hidden="true" className="rounded-sm border border-line px-1.5 font-sans text-xs">
           Ctrl K
         </kbd>
       </button>
@@ -122,7 +122,7 @@ function PaletteDialog({ hostId, onClose }: { hostId: string | null; onClose: ()
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Search">
           <div className="absolute inset-0 bg-backdrop" onClick={() => onClose()} />
-          <div className="relative mx-auto mt-[12vh] w-[min(40rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-line-strong bg-surface text-fg shadow-2xl">
+          <div className="relative mx-auto mt-[12vh] w-[min(40rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line-strong bg-surface-2 text-fg shadow-pop">
             <div className="flex items-center gap-3 border-b border-line px-4">
               <Search aria-hidden="true" className="size-5 shrink-0 text-muted" />
               <input

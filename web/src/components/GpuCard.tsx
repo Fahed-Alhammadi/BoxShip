@@ -1,10 +1,23 @@
 import { useId } from "react";
+import { Link } from "react-router";
 import { shortGpuUuid, useGpuInfo, useRefreshGpuInfo } from "../api/gpu";
 import { RefreshCw } from "lucide-react";
 import { Badge, Button, ErrorBanner, table } from "./ui";
 
 /** Host Overview: GPU support (available, runtime, devices) with a Refresh button. */
-export function GpuCard({ hostId }: { hostId: string }) {
+export function GpuCard({
+  hostId,
+  title = "GPU",
+  devices = true,
+  detailsTo,
+}: {
+  hostId: string;
+  title?: string;
+  /** false leaves the list of GPUs out (the GPUs page shows them as cards). */
+  devices?: boolean;
+  /** Where "View GPUs" leads; shown only when the host lists GPUs. */
+  detailsTo?: string;
+}) {
   const q = useGpuInfo(hostId);
   const refresh = useRefreshGpuInfo(hostId);
   const g = q.data;
@@ -14,9 +27,15 @@ export function GpuCard({ hostId }: { hostId: string }) {
     <section aria-labelledby={titleId} aria-busy={q.isPending || refresh.isPending} className="rounded-lg border border-line bg-surface p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 id={titleId} className="flex items-center gap-2 text-sm font-semibold">
-          GPU
+          {title}
           {g && <Badge tone={g.available ? "ok" : "idle"}>{g.available ? "Available" : "Not available"}</Badge>}
         </h2>
+        <div className="flex items-center gap-3">
+        {detailsTo && g && g.devices.length > 0 && (
+          <Link to={detailsTo} className="text-sm text-accent hover:underline">
+            View GPUs
+          </Link>
+        )}
         <Button
           aria-label="Refresh GPU support"
           onClick={() => refresh.mutate()}
@@ -25,6 +44,7 @@ export function GpuCard({ hostId }: { hostId: string }) {
           <RefreshCw aria-hidden="true" />
           {refresh.isPending ? "Checking…" : "Refresh"}
         </Button>
+        </div>
       </div>
 
       {q.isPending && <p className="text-sm text-muted">Checking GPU support…</p>}
@@ -47,7 +67,7 @@ export function GpuCard({ hostId }: { hostId: string }) {
             )}
           </dl>
 
-          {g.devices.length > 0 ? (
+          {!devices ? null : g.devices.length > 0 ? (
             <div className="overflow-x-auto rounded-md border border-line">
               <table className={`${table.table} min-w-[24rem]`}>
                 <caption className="sr-only">GPUs of this host</caption>

@@ -1,30 +1,30 @@
 import { Suspense, useEffect, useState, type MouseEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useMatch } from "react-router";
-import { Menu, Moon, Sun, X } from "lucide-react";
+import { ChevronRight, Menu, Moon, Sun, X } from "lucide-react";
 import { useHost } from "../api/hosts";
 import { displayName } from "../api/types";
 import { FORCED_PASSWORD_PATH } from "../config";
 import { useAuth } from "../auth/context";
-import { useBranding } from "../branding/useBranding";
-import { tabTitleFor, useTabTitle } from "../tabTitle";
+import { crumbsFor, tabTitleFor, useTabTitle } from "../tabTitle";
 import { useTheme } from "../theme";
 import { Avatar } from "./Avatar";
-import { BrandMark } from "./BrandMark";
 import { CommandPalette } from "./CommandPalette";
 import { PageFallback } from "./PageFallback";
-import { HostSwitcher, Sidebar, useNavHost } from "./Sidebar";
+import { HostStatusBadge } from "./HostStatusBadge";
+import { HostSwitcher, Sidebar, useNavHost, useSidebarCollapsed } from "./Sidebar";
 import { Loading } from "./ui";
 
 export function Layout() {
   const { state } = useAuth();
   const { pathname } = useLocation();
-  const { appName } = useBranding();
   const hostMatch = useMatch("/hosts/:hostId/*");
   const hostId = hostMatch?.params.hostId ?? null;
   const [drawer, setDrawer] = useState(false);
   const [theme, toggleTheme] = useTheme();
   const navHost = useNavHost(hostId);
-  useTabTitle(tabTitleFor(pathname, useHost(hostId ?? "").host?.name));
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  const { host } = useHost(hostId ?? "");
+  useTabTitle(tabTitleFor(pathname, host?.name));
 
   useEffect(() => {
     if (!drawer) return;
@@ -49,27 +49,53 @@ export function Layout() {
   };
 
   const barButton =
-    "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-nav-muted hover:bg-nav-hover hover:text-white";
+    "inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-fg lg:size-9";
+  const crumbs = crumbsFor(pathname, host?.name);
 
   return (
     <div className="min-h-screen">
-      {/* The bridge: brand, which host you are on, search, theme and account. */}
-      <header className="fixed inset-x-0 top-0 z-30 flex h-15 items-center gap-2 border-b border-nav-line bg-nav-bg px-3 text-nav-fg sm:gap-4 sm:px-5">
-        <button
-          type="button"
-          aria-label="Open navigation"
-          onClick={() => setDrawer(true)}
-          className={`${barButton} lg:hidden`}
-        >
+      <aside className={`fixed inset-y-0 left-0 z-30 hidden lg:block ${collapsed ? "w-16" : "w-58"}`}>
+        <Sidebar hostId={navHost} collapsed={collapsed} onToggle={toggleCollapsed} />
+      </aside>
+
+      {/* The top bar: where you are, which host, search, theme and account. */}
+      <header
+        className={`fixed top-0 right-0 left-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-chrome px-3 sm:gap-3 sm:px-4 lg:px-6 ${
+          collapsed ? "lg:left-16" : "lg:left-58"
+        }`}
+      >
+        <button type="button" aria-label="Open navigation" onClick={() => setDrawer(true)} className={`${barButton} lg:hidden`}>
           <Menu className="size-5" />
         </button>
-        <Link to="/" className="flex shrink-0 items-center gap-2.5 lg:w-[13.25rem]">
-          <BrandMark size={32} />
-          <span className="font-wide hidden truncate text-xl font-bold tracking-tight text-white sm:block">{appName}</span>
-        </Link>
+        <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 sm:block">
+          <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+            {crumbs.map((c, i) => {
+              const last = i === crumbs.length - 1;
+              return (
+                <li key={c.to} className={`flex items-center gap-1.5 ${last ? "min-w-0" : "shrink-0"}`}>
+                  {i > 0 && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted" />}
+                  {last ? (
+                    <span aria-current="page" className="truncate font-medium">
+                      {c.label}
+                    </span>
+                  ) : (
+                    <Link to={c.to} className="text-muted hover:text-fg">
+                      {c.label}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+            {host && (
+              <li className="ml-1.5 shrink-0">
+                <HostStatusBadge status={host.status} />
+              </li>
+            )}
+          </ol>
+        </nav>
+        <span className="flex-1 sm:hidden" />
         <HostSwitcher hostId={navHost} />
         <CommandPalette hostId={navHost} />
-        <span className="flex-1" />
         <button
           type="button"
           onClick={toggleTheme}
@@ -82,39 +108,33 @@ export function Layout() {
         <Link
           to="/settings/account"
           aria-label="Your account"
-          title={`${state.user.username}, ${state.user.isAdmin ? "administrator" : "user"}`}
-          className="flex shrink-0 items-center gap-2.5 rounded-md p-1 hover:bg-nav-hover"
+          title={`${displayName(state.user)}, ${state.user.isAdmin ? "administrator" : "user"}`}
+          className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md hover:bg-surface-2 lg:h-9 lg:min-w-9 xl:px-1.5"
         >
-          <Avatar name={displayName(state.user)} size={32} />
-          <span className="hidden max-w-48 truncate pr-1.5 text-sm font-semibold text-white xl:block">
-            {displayName(state.user)}
-          </span>
+          <Avatar name={displayName(state.user)} size={28} />
+          <span className="hidden max-w-40 truncate text-sm font-medium xl:block">{displayName(state.user)}</span>
         </Link>
       </header>
-
-      <aside className="fixed top-15 bottom-0 left-0 z-20 hidden w-60 lg:block">
-        <Sidebar hostId={navHost} />
-      </aside>
 
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="absolute inset-0 bg-backdrop" onClick={() => setDrawer(false)} />
-          <aside className="absolute inset-y-0 left-0 w-64 shadow-2xl" onClick={closeOnLink}>
+          <aside className="absolute inset-y-0 left-0 w-64 shadow-pop" onClick={closeOnLink}>
             <Sidebar hostId={navHost} />
           </aside>
           <button
             type="button"
             aria-label="Close navigation"
             onClick={() => setDrawer(false)}
-            className="absolute top-3 left-[17rem] inline-flex size-9 cursor-pointer items-center justify-center rounded-md bg-surface text-fg shadow"
+            className="absolute top-1.5 left-[16.5rem] inline-flex size-11 cursor-pointer items-center justify-center rounded-md border border-line bg-surface text-fg"
           >
             <X className="size-5" />
           </button>
         </div>
       )}
 
-      <div className="pt-15 lg:pl-60">
-        <main className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 lg:px-9 lg:py-7">
+      <div className={`pt-14 ${collapsed ? "lg:pl-16" : "lg:pl-58"}`}>
+        <main className="mx-auto w-full max-w-[1800px] p-4 sm:p-6">
           <Suspense fallback={<PageFallback />}>
             <Outlet />
           </Suspense>

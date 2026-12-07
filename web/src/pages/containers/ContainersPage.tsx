@@ -21,7 +21,8 @@ import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../..
 import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2, Box } from "lucide-react";
-import { Badge, Button, ButtonLink, ErrorBanner, IconButton, IconLink, PageHeader, SearchField, Switch, table, TableMessage, Notice, FilterToggle } from "../../components/ui";
+import { concerns } from "../../components/NeedsAttention";
+import { Badge, Button, ButtonLink, ErrorBanner, IconButton, IconLink, PageHeader, SearchField, Switch, table, TableMessage, Notice, FilterToggle, FilterSelect, SortTh, sortRows, useSort } from "../../components/ui";
 import { yardBoxes } from "../../components/HostYard";
 import { Yard } from "../../components/Yard";
 import { formatPercent } from "../../components/charts/scale";
@@ -48,6 +49,19 @@ type StateFilter = (typeof STATE_FILTERS)[number];
 function matchesState(c: Container, f: StateFilter): boolean {
   return f === "stopped" ? STOPPED_STATES.has(c.state) : c.state === f;
 }
+
+const HEALTHS = ["any", "healthy", "unhealthy", "none"] as const;
+type HealthFilter = (typeof HEALTHS)[number];
+
+/** A container's health as the engine's status line tells it ("Up 2 days (healthy)"). */
+function healthOf(c: Container): Exclude<HealthFilter, "any"> | "starting" {
+  if (c.status.includes("(unhealthy)")) return "unhealthy";
+  if (c.status.includes("(healthy)")) return "healthy";
+  if (c.status.includes("(health: starting)")) return "starting";
+  return "none";
+}
+
+type SortKey = "name" | "state" | "cpu" | "memory";
 
 /** Row cells: tighter than the shared table so a host's containers fit on one screen. */
 const cell = "px-3 py-2";
@@ -96,8 +110,25 @@ export function ContainersPage() {
   const rawState = params.get("state");
   const stateFilter = STATE_FILTERS.find((f) => f === rawState);
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
+  // Search and filters live in the address, so going back from a container returns to the same list.
+  const search = params.get("q") ?? "";
+  // "-" stands for containers outside any compose project (a project name never starts with "-").
+  const stackParam = params.get("stack");
+  const stack = stackParam === null ? null : stackParam === "-" ? "" : stackParam;
+  const health = HEALTHS.find((h) => h === params.get("health")) ?? "any";
+  const setParam = (key: string, value: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        if (value) n.set(key, value);
+        else n.delete(key);
+        return n;
+      },
+      { replace: true },
+    );
+  const setSearch = (v: string) => setParam("q", v);
   const [showStopped, setShowStopped] = useState(false);
+  const [sort, onSort] = useSort<SortKey>(["cpu", "memory"]);
   const [grouped, setGroupedState] = useState(readGrouped);
   const setGrouped = (on: boolean) => {
     setGroupedState(on);
@@ -146,13 +177,24 @@ export function ContainersPage() {
     const needle = search.trim().toLowerCase();
     return (list.data ?? []).filter((c) => {
       if (outdatedOnly && !isOutdated(updateIndex.byContainer.get(c.id))) return false;
+      if (stack !== null && c.composeProject !== stack) return false;
+      if (health !== "any" && healthOf(c) !== health) return false;
       if (stateFilter) {
         if (!matchesState(c, stateFilter)) return false;
       } else if (!showStopped && STOPPED_STATES.has(c.state)) return false;
       if (!needle) return true;
       return [c.name, c.image, c.composeProject, c.id].some((f) => f.toLowerCase().includes(needle));
     });
-  }, [list.data, search, showStopped, stateFilter, outdatedOnly, updateIndex]);
+  }, [list.data, search, showStopped, stateFilter, outdatedOnly, updateIndex, stack, health]);
+
+  // The compose projects on the host, for the stack filter.
+  const projects = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of list.data ?? []) counts.set(c.composeProject, (counts.get(c.composeProject) ?? 0) + 1);
+    return [...counts.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+  }, [list.data]);
+  // What is wrong with a container, by ID: crashed and unhealthy ones are marked in the list.
+  const trouble = useMemo(() => new Map(concerns(list.data ?? []).map((x) => [x.id, x])), [list.data]);
 
   // Latest stored CPU and memory by container name; the columns show only when history has any.
   const metricRows = useContainerRows(hostId).data;
@@ -167,14 +209,20 @@ export function ContainersPage() {
   const boxes = useMemo(() => yardBoxes(list.data ?? [], updateIndex, host), [list.data, updateIndex, host]);
   // Rows in the order shown: piled by project like the yard, or as the engine lists them.
   const groups: [string, Container[]][] = useMemo(() => {
-    if (!grouped) return [["", visible]];
+    const sorted = sortRows(visible, sort, {
+      name: (c) => c.name,
+      state: (c) => c.state,
+      cpu: (c) => usage.get(c.name)?.cpu,
+      memory: (c) => usage.get(c.name)?.memUsed,
+    });
+    if (!grouped) return [["", sorted]];
     // Projects in the yard's order; containers without one share a last group.
     const piles = new Map<string, Container[]>();
-    for (const c of visible) piles.set(c.composeProject, [...(piles.get(c.composeProject) ?? []), c]);
+    for (const c of sorted) piles.set(c.composeProject, [...(piles.get(c.composeProject) ?? []), c]);
     const alone = piles.get("");
     piles.delete("");
     return [...piles.entries(), ...(alone ? ([["", alone]] as [string, Container[]][]) : [])];
-  }, [grouped, visible]);
+  }, [grouped, visible, sort, usage]);
 
   // Ticked rows, in the order shown, and what each bulk action applies to.
   const shown = useMemo(() => groups.flatMap(([, rows]) => rows), [groups]);
@@ -264,6 +312,28 @@ export function ContainersPage() {
         >
           Show stopped
         </FilterToggle>
+        {projects.length > 1 && (
+          <FilterSelect
+            label="Stack"
+            value={stackParam ?? ""}
+            onChange={(v) => setParam("stack", v)}
+            options={[
+              { id: "", label: "All stacks" },
+              ...projects.map(([name, count]) => ({ id: name || "-", label: name || "No stack", count })),
+            ]}
+          />
+        )}
+        <FilterSelect
+          label="Health"
+          value={health}
+          onChange={(v) => setParam("health", v === "any" ? "" : v)}
+          options={[
+            { id: "any", label: "Any health" },
+            { id: "healthy", label: "Healthy" },
+            { id: "unhealthy", label: "Unhealthy" },
+            { id: "none", label: "No health check" },
+          ]}
+        />
         <OutdatedFilter count={outdatedCount} />
         <Switch className="sm:ml-auto" checked={grouped} onChange={(e) => setGrouped(e.target.checked)}>
           Group by project
@@ -302,10 +372,10 @@ export function ContainersPage() {
           <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="containers" disabled={bulk.busy} />
-              <th className={th}>Container</th>
-              <th className={th}>State</th>
-              {showUsage && <th className={`${th} text-right`}>CPU</th>}
-              {showUsage && <th className={`${th} text-right`}>Memory</th>}
+              <SortTh className={th} label="Container" k="name" sort={sort} onSort={onSort} />
+              <SortTh className={th} label="State" k="state" sort={sort} onSort={onSort} />
+              {showUsage && <SortTh className={th} label="CPU" k="cpu" sort={sort} onSort={onSort} right />}
+              {showUsage && <SortTh className={th} label="Memory" k="memory" sort={sort} onSort={onSort} right />}
               <th className={th}>Ports</th>
               {!grouped && <th className={th}>Project</th>}
               <th className={`${th} text-right`}>Actions</th>
@@ -363,7 +433,8 @@ export function ContainersPage() {
                       </td>
                       <td className={`${cell} whitespace-nowrap`}>
                         <div className="flex items-center gap-2">
-                          <Badge tone={stateTone(c.state)}>{sentenceCase(c.state)}</Badge>
+                          <Badge tone={trouble.get(c.id)?.tone ?? stateTone(c.state)}>{sentenceCase(c.state)}</Badge>
+                          {trouble.get(c.id)?.what === "Unhealthy" && <Badge tone="bad">Unhealthy</Badge>}
                           <span className="text-xs text-muted">{c.status}</span>
                         </div>
                       </td>

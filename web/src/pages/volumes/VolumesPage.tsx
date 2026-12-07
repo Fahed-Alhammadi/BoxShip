@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../../api/client";
@@ -7,7 +7,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { Plus, Trash2, HardDrive } from "lucide-react";
-import { Badge, Button, ErrorBanner, inputClass, IconButton, FilterSelect, PageHeader, SearchField, TableMessage, When, table } from "../../components/ui";
+import { Badge, Button, ErrorBanner, inputClass, IconButton, FilterSelect, PageHeader, SearchField, SortTh, sortRows, useSort, TableMessage, When, table } from "../../components/ui";
 import { formatBytes } from "../../format";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
@@ -174,13 +174,18 @@ export function VolumesPage() {
     );
   }
 
+  const [sort, onSort] = useSort<"name" | "driver" | "created" | "used">(["created", "used"]);
   const needle = search.trim().toLowerCase();
-  const rows = (list.data ?? []).filter((v) => {
-    const used = v.usedBy.length > 0;
-    if (useFilter === "used" && !used) return false;
-    if (useFilter === "unused" && used) return false;
-    return !needle || [v.name, v.driver, ...v.usedBy].some((f) => f.toLowerCase().includes(needle));
-  });
+  const rows = sortRows(
+    (list.data ?? []).filter((v) => {
+      const used = v.usedBy.length > 0;
+      if (useFilter === "used" && !used) return false;
+      if (useFilter === "unused" && used) return false;
+      return !needle || [v.name, v.driver, ...v.usedBy].some((f) => f.toLowerCase().includes(needle));
+    }),
+    sort,
+    { name: (v) => v.name, driver: (v) => v.driver, created: (v) => v.created, used: (v) => v.usedBy.length },
+  );
   const page = `/hosts/${encodeURIComponent(hostId)}/volumes`;
   const selection = useSelection(rows.map((v) => v.name));
   const bulk = useBulk(
@@ -241,10 +246,10 @@ export function VolumesPage() {
           <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="volumes" disabled={bulk.busy} />
-              <th scope="col" className={table.th}>Name</th>
-              <th scope="col" className={table.th}>Driver</th>
-              <th scope="col" className={table.th}>Created</th>
-              <th scope="col" className={table.th}>Used by</th>
+              <SortTh label="Name" k="name" sort={sort} onSort={onSort} />
+              <SortTh label="Driver" k="driver" sort={sort} onSort={onSort} />
+              <SortTh label="Created" k="created" sort={sort} onSort={onSort} />
+              <SortTh label="Used by" k="used" sort={sort} onSort={onSort} />
               <th scope="col" className={`${table.th} text-right`}>Actions</th>
             </tr>
           </thead>
@@ -275,7 +280,17 @@ export function VolumesPage() {
                 </td>
                 <td className="px-4 py-2.5">
                   {v.usedBy.length > 0 ? (
-                    <span>In use by {v.usedBy.join(", ")}</span>
+                    <span>
+                      In use by{" "}
+                      {v.usedBy.map((name, i) => (
+                        <Fragment key={name}>
+                          {i > 0 && ", "}
+                          <Link to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(name)}`} className="text-accent hover:underline">
+                            {name}
+                          </Link>
+                        </Fragment>
+                      ))}
+                    </span>
                   ) : (
                     <span className="text-muted">Unused</span>
                   )}

@@ -289,7 +289,7 @@ export function LoginFrame({ children }: { children: ReactNode }) {
             </div>
           ))}
         </div>
-        <p className="font-wide mt-9 max-w-[15em] text-3xl leading-tight font-bold">
+        <p className="font-wide mt-9 max-w-[16em] text-3xl leading-tight font-semibold">
           Every container on every host, in one place.
         </p>
       </div>

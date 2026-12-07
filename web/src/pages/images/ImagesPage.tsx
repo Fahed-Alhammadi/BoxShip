@@ -10,7 +10,7 @@ import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../..
 import { RollbackImageChip } from "../../components/updates/RollbackImageChip";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { Download, FileDown, Hammer, Tag, Trash2, Upload, Package } from "lucide-react";
-import { Badge, Button, ButtonLink, ErrorBanner, IconButton, PageHeader, FilterSelect, SearchField, inputClass, iconButtonClass, table, TableMessage, Notice, When, WrappingRef } from "../../components/ui";
+import { Badge, Button, ButtonLink, ErrorBanner, IconButton, PageHeader, FilterSelect, SearchField, SortTh, sortRows, useSort, inputClass, iconButtonClass, table, TableMessage, Notice, When, WrappingRef } from "../../components/ui";
 import { formatBytes, shortId } from "../../format";
 
 const FILTERS = [
@@ -98,14 +98,21 @@ export function ImagesPage() {
     onSettled: refresh,
   });
 
+  const [sort, onSort] = useSort<"image" | "usage" | "created" | "size">(["usage", "created", "size"]);
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return (list.data ?? []).filter(
+    const rows = (list.data ?? []).filter(
       (img) =>
         matches(img, filter) &&
         (!needle || img.id.toLowerCase().includes(needle) || img.repoTags.some((t) => t.toLowerCase().includes(needle))),
     );
-  }, [list.data, filter, search]);
+    return sortRows(rows, sort, {
+      image: (i) => i.repoTags[0] ?? "\uffff",
+      usage: (i) => i.containers,
+      created: (i) => i.created,
+      size: (i) => i.size,
+    });
+  }, [list.data, filter, search, sort]);
 
   const largest = Math.max(1, ...visible.map((i) => i.size));
   const selection = useSelection(useMemo(() => visible.map((i) => i.id), [visible]));
@@ -180,10 +187,10 @@ export function ImagesPage() {
           <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="images" disabled={bulk.busy} />
-              <th className={table.th}>Image</th>
-              <th className={table.th}>Usage</th>
-              <th className={table.th}>Created</th>
-              <th className={`${table.th} text-right`}>Size</th>
+              <SortTh label="Image" k="image" sort={sort} onSort={onSort} />
+              <SortTh label="Usage" k="usage" sort={sort} onSort={onSort} />
+              <SortTh label="Created" k="created" sort={sort} onSort={onSort} />
+              <SortTh label="Size" k="size" sort={sort} onSort={onSort} right />
               <th className={`${table.th} text-right`}>Actions</th>
             </tr>
           </thead>

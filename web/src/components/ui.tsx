@@ -1,7 +1,7 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router";
-import { Check, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X } from "lucide-react";
 import { formatDate, formatDay, formatExact } from "../format";
 
 /**
@@ -83,7 +83,7 @@ export function ButtonLink({
 /** The look of icon-only buttons and links (row actions). */
 export function iconButtonClass(tone: "default" | "danger" = "default"): string {
   const color = tone === "danger" ? "hover:bg-bad-bg hover:text-bad" : "hover:bg-idle-bg hover:text-fg";
-  return `inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors [&_svg]:size-4 ${color}`;
+  return `inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted transition-colors lg:size-8 [&_svg]:size-4 ${color}`;
 }
 
 /** An icon-only link that looks like IconButton; `label` is its accessible name and tooltip. */
@@ -188,9 +188,9 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="font-wide text-2xl leading-tight font-bold tracking-tight sm:text-3xl">{title}</h2>
+          <h2 className="font-wide text-2xl font-semibold">{title}</h2>
           {children}
         </div>
         {description && <p className="text-base text-muted">{description}</p>}
@@ -209,7 +209,7 @@ export const panelClass = "rounded-lg border border-line bg-surface";
 
 /** Classes for the data tables, so every list reads the same. */
 export const table = {
-  wrap: `overflow-x-auto ${panelClass}`,
+  wrap: `relative overflow-x-auto ${panelClass}`,
   table: "w-full text-left text-sm",
   head: "border-b border-line text-xs text-muted",
   th: "px-4 py-2.5 font-medium whitespace-nowrap",
@@ -388,7 +388,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.id)}
           className={`cursor-pointer border-r border-line px-3 text-sm font-semibold transition-colors last:border-r-0 ${
             value === o.id
-              ? "bg-nav-bg text-white dark:bg-accent dark:text-accent-fg"
+              ? "bg-accent-soft text-accent"
               : "text-muted hover:bg-surface-2 hover:text-fg"
           }`}
         >
@@ -402,7 +402,7 @@ export function Segmented<T extends string>({
 /** "‹ Containers": the way back from a detail page to its list. */
 export function BackLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="inline-flex items-center gap-0.5 text-sm text-muted hover:text-accent">
+    <Link to={to} className="-my-2 inline-flex min-h-10 items-center gap-0.5 text-sm text-muted hover:text-accent lg:my-0 lg:min-h-0">
       <ChevronLeft aria-hidden="true" className="size-4" />
       {children}
     </Link>
@@ -434,7 +434,7 @@ export function DetailHeader({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <H className="font-wide text-2xl leading-tight font-bold tracking-tight [overflow-wrap:anywhere]">{title}</H>
+            <H className="font-wide text-2xl font-semibold [overflow-wrap:anywhere]">{title}</H>
             {badges}
           </div>
           {subtitle && <div className="text-sm [overflow-wrap:anywhere] text-muted">{subtitle}</div>}
@@ -532,5 +532,72 @@ export function Switch({
       />
       {children}
     </label>
+  );
+}
+
+/** Which column a table is sorted by; null keeps the order the server gave. */
+export interface SortState<K extends string> {
+  key: K;
+  desc: boolean;
+}
+
+/**
+ * Sorting for a table: click a heading to sort by it, again to turn the
+ * order round, a third time to go back to the server's order.
+ * `descFirst` columns (sizes, counts, dates) start with the largest.
+ */
+export function useSort<K extends string>(descFirst: readonly K[] = []): [SortState<K> | null, (key: K) => void] {
+  const [sort, setSort] = useState<SortState<K> | null>(null);
+  const onSort = (key: K) =>
+    setSort((cur) => {
+      const first = descFirst.includes(key);
+      if (cur?.key !== key) return { key, desc: first };
+      return cur.desc === first ? { key, desc: !first } : null;
+    });
+  return [sort, onSort];
+}
+
+/** `rows` in the order `sort` asks for; `pick` gives each column's value. Missing values go last. */
+export function sortRows<T, K extends string>(
+  rows: readonly T[],
+  sort: SortState<K> | null,
+  pick: Record<K, (row: T) => string | number | null | undefined>,
+): T[] {
+  if (!sort) return [...rows];
+  const get = pick[sort.key];
+  const dir = sort.desc ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    const x = get(a);
+    const y = get(b);
+    if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+    return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir;
+  });
+}
+
+/** A column heading that sorts its table (see useSort). */
+export function SortTh<K extends string>({
+  label,
+  k,
+  sort,
+  onSort,
+  right,
+  className = table.th,
+}: {
+  label: string;
+  k: K;
+  sort: SortState<K> | null;
+  onSort: (key: K) => void;
+  right?: boolean;
+  className?: string;
+}) {
+  const on = sort?.key === k;
+  const Arrow = on && sort.desc ? ArrowDown : ArrowUp;
+  return (
+    <th scope="col" className={`${className} ${right ? "text-right" : ""}`} aria-sort={on ? (sort.desc ? "descending" : "ascending") : undefined}>
+      <button type="button" onClick={() => onSort(k)} className="-my-2 inline-flex min-h-10 cursor-pointer items-center gap-1 font-[inherit] hover:text-fg lg:my-0 lg:min-h-0">
+        {label}
+        <Arrow aria-hidden="true" className={`size-3.5 ${on ? "text-accent" : "opacity-0"}`} />
+      </button>
+    </th>
   );
 }

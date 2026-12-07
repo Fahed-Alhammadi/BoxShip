@@ -129,8 +129,8 @@ export function HostsPage() {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 space-y-0.5">
-          <h1 className="font-wide text-2xl leading-tight font-bold tracking-tight sm:text-3xl">Hosts</h1>
+        <div className="min-w-0 space-y-2">
+          <h1 className="font-wide text-2xl font-semibold">Hosts</h1>
           {data && data.length > 0 ? (
             <Totals hosts={data} rows={rows} />
           ) : (

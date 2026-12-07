@@ -30,6 +30,8 @@ const regId = (re) => (regs.registries ?? regs).find((r) => re.test(r.name))?.id
 const browser = await chromium.launch();
 async function page({ dark = false, anon = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
+  // The app opens dark unless a theme was chosen on this device.
+  await ctx.addInitScript((t) => localStorage.setItem("boxship-theme", t), dark ? "dark" : "light");
   if (!anon) {
     const n = admin.cookie.split("=")[0];
     await ctx.addCookies([{ name: n, value: admin.cookie.slice(n.length + 1), url: BASE }]);

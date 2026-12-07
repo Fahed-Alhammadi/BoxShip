@@ -1,9 +1,10 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { ChevronRight, Plus, KeyRound } from "lucide-react";
 import { kindLabel, useRegistries } from "../../api/registries";
 import type { Registry, RegistryKind } from "../../api/types";
 import { SettingsHeader, settingsPage } from "../../components/SettingsList";
-import { Badge, ButtonLink, ErrorBanner, table, IconLink, TableMessage } from "../../components/ui";
+import { Badge, ButtonLink, ErrorBanner, table, IconLink, SearchField, SortTh, sortRows, useSort, TableMessage } from "../../components/ui";
 import { useAdminId } from "../users/shared";
 
 const KIND_TILE: Record<RegistryKind, { text: string; className: string }> = {
@@ -68,7 +69,15 @@ export function RegistriesPage() {
   const adminId = useAdminId();
   const isAdmin = adminId !== null;
   const registries = useRegistries();
-  const list = Array.isArray(registries.data) ? registries.data : [];
+  const all = Array.isArray(registries.data) ? registries.data : [];
+  const [search, setSearch] = useState("");
+  const [sort, onSort] = useSort<"name" | "address">();
+  const needle = search.trim().toLowerCase();
+  const list = sortRows(
+    all.filter((r) => !needle || [r.name, r.address, r.username, kindLabel(r.kind)].some((f) => f.toLowerCase().includes(needle))),
+    sort,
+    { name: (r) => r.name, address: (r) => r.address },
+  );
   const cols = isAdmin ? 4 : 3;
 
   return (
@@ -90,12 +99,15 @@ export function RegistriesPage() {
         }
       />
       {registries.error && <ErrorBanner>{registries.error.message}</ErrorBanner>}
+      {all.length > 0 && (
+        <SearchField label="Search registries" placeholder="Search name, address, user…" value={search} onChange={setSearch} />
+      )}
       <div className={table.wrap}>
         <table aria-label="Registries" className={`${table.table} min-w-[36rem]`}>
           <thead className={table.head}>
             <tr>
-              <th className={table.th}>Name</th>
-              <th className={table.th}>Address and user</th>
+              <SortTh label="Name" k="name" sort={sort} onSort={onSort} />
+              <SortTh label="Address and user" k="address" sort={sort} onSort={onSort} />
               <th className={table.th}>Sharing</th>
               {isAdmin && (
                 <th className={`${table.th} text-right`}>
@@ -111,11 +123,12 @@ export function RegistriesPage() {
             {registries.isPending && !registries.error && (
               <TableMessage cols={cols} loading />
             )}
-            {registries.isSuccess && list.length === 0 && (
+            {registries.isSuccess && all.length === 0 && (
               <TableMessage cols={cols} icon={<KeyRound />}>
-{isAdmin ? "No registries yet. Pulls are anonymous until you add one." : "No shared registries."}
-</TableMessage>
+                {isAdmin ? "No registries yet. Pulls are anonymous until you add one." : "No shared registries."}
+              </TableMessage>
             )}
+            {all.length > 0 && list.length === 0 && <TableMessage cols={cols}>No registry matches the search.</TableMessage>}
           </tbody>
         </table>
       </div>

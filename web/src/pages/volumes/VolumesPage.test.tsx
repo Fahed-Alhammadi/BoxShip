@@ -30,7 +30,10 @@ describe("VolumesPage", () => {
     renderPage();
     const user = userEvent.setup();
 
-    expect(await screen.findByText("In use by backup, web")).toBeInTheDocument();
+    // the containers that use a volume are links to them
+    const backup = await screen.findByRole("link", { name: "backup" });
+    expect(backup.parentElement).toHaveTextContent("In use by backup, web");
+    expect(backup).toHaveAttribute("href", expect.stringContaining("/containers/backup"));
     const anonRow = screen.getByText(anon.slice(0, 12)).closest("tr")!;
     expect(within(anonRow).getByText("Anonymous")).toBeInTheDocument();
     expect(screen.getAllByText("Unused", { selector: "span" })).toHaveLength(2);

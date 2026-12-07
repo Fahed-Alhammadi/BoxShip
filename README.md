@@ -147,7 +147,7 @@ BoxShip is released under the [MIT License](LICENSE). It includes
 [hashicorp/yamux](https://github.com/hashicorp/yamux) under the
 [Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/),
 [go-webauthn/webauthn](https://github.com/go-webauthn/webauthn) under the
-[BSD 3-Clause License](https://github.com/go-webauthn/webauthn/blob/master/LICENSE) and the Archivo and IBM Plex Mono typefaces under
+[BSD 3-Clause License](https://github.com/go-webauthn/webauthn/blob/master/LICENSE) and the Inter and JetBrains Mono typefaces under
 the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 ---

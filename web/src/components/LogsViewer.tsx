@@ -27,11 +27,14 @@ interface LogBuffer {
 interface Props {
   hostId: string;
   container: Pick<Container, "id" | "name">;
-  onClose: () => void;
+  /** Closes the drawer; leave out with `inline`. */
+  onClose?: () => void;
+  /** Drawn in the page (a container's Logs tab) instead of as a drawer over it. */
+  inline?: boolean;
 }
 
 /** Right-hand drawer showing a container's logs, streamed over a WebSocket when following. */
-export function LogsViewer({ hostId, container, onClose }: Props) {
+export function LogsViewer({ hostId, container, onClose, inline = false }: Props) {
   const [follow, setFollow] = useState(true);
   const [timestamps, setTimestamps] = useState(false);
   const [tail, setTail] = useState(500);
@@ -50,7 +53,7 @@ export function LogsViewer({ hostId, container, onClose }: Props) {
   );
 
   function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") onClose();
+    if (e.key === "Escape") onClose?.();
   }
 
   function download() {
@@ -67,16 +70,22 @@ export function LogsViewer({ hostId, container, onClose }: Props) {
     <aside
       aria-label={`Logs for ${container.name}`}
       onKeyDown={onKeyDown}
-      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-3xl flex-col border-l border-line bg-surface shadow-2xl"
+      className={
+        inline
+          ? "flex h-[calc(100vh-19rem)] min-h-96 flex-col overflow-hidden rounded-lg border border-line bg-surface"
+          : "fixed inset-y-0 right-0 z-40 flex w-full max-w-3xl flex-col border-l border-line bg-surface shadow-pop"
+      }
     >
-      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-        <h2 className="truncate text-sm font-semibold">
-          Logs: <span className="font-mono">{container.name}</span>
-        </h2>
-        <IconButton label="Close logs" onClick={onClose}>
-          <X aria-hidden="true" />
-        </IconButton>
-      </div>
+      {!inline && (
+        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+          <h2 className="truncate text-sm font-semibold">
+            Logs: <span className="font-mono">{container.name}</span>
+          </h2>
+          <IconButton label="Close logs" onClick={() => onClose?.()}>
+            <X aria-hidden="true" />
+          </IconButton>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface-2 px-4 py-2 text-sm">
         <label className="flex items-center gap-1.5">
           <input type="checkbox" className="accent-[var(--accent)]" checked={follow} onChange={(e) => setFollow(e.target.checked)} />

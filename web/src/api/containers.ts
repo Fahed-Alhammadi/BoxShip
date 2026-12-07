@@ -29,6 +29,7 @@ export interface ContainerInspect {
     WorkingDir?: string;
     User?: string;
     Tty?: boolean;
+    Env?: string[] | null;
     Labels?: Record<string, string> | null;
   };
   HostConfig?: {

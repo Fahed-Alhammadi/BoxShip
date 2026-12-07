@@ -21,6 +21,7 @@ const BoxShipUpdatesPage = lazyPage(() => import("./pages/settings/BoxShipUpdate
 const ExternalStackPage = lazyPage(() => import("./pages/stacks/ExternalStackPage"), "ExternalStackPage");
 const EmailSettingsPage = lazyPage(() => import("./pages/settings/EmailSettingsPage"), "EmailSettingsPage");
 const EventsPage = lazyPage(() => import("./pages/EventsPage"), "EventsPage");
+const HostGpusPage = lazyPage(() => import("./pages/gpus/HostGpusPage"), "HostGpusPage");
 const HostMetricsPage = lazyPage(() => import("./pages/metrics/HostMetricsPage"), "HostMetricsPage");
 const HostOverviewPage = lazyPage(() => import("./pages/HostOverviewPage"), "HostOverviewPage");
 const HostSettingsPage = lazyPage(() => import("./pages/hosts/HostSettingsPage"), "HostSettingsPage");
@@ -56,6 +57,7 @@ export function App() {
         <Route path="/hosts/:hostId" element={<HostLayout />}>
           <Route index element={<HostOverviewPage />} />
           <Route path="metrics" element={<HostMetricsPage />} />
+          <Route path="gpus" element={<HostGpusPage />} />
           <Route path="containers" element={<ContainersPage />} />
           <Route path="containers/new" element={<ContainerFormPage mode="create" />} />
           <Route path="containers/:id" element={<ContainerDetailPage />} />

@@ -1,118 +1,123 @@
 @import "tailwindcss";
-@import "@fontsource-variable/archivo/wdth.css";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource-variable/inter/wght";
+@import "@fontsource-variable/jetbrains-mono/wght";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * The container yard on paper. The top bar is the brand navy and the
- * sidebar a quiet tint (--chrome); the page itself (--page) is white paper
- * where panels are drawn with a hairline, not lifted with a shadow. --bg is
- * the well inside a panel (logs, console, code). Colour belongs to the
- * yard and to things that need attention: a box per container, blue when
- * it runs, amber when an update is ready, red when it is unhealthy.
+ * An operations console. The page (--page) sits behind cards (--surface)
+ * drawn with a 1px line; --surface-2 is a raised or hovered surface and
+ * --bg the well inside a card (logs, console, code). The sidebar and top
+ * bar use --chrome. Colour is kept for state: green runs, amber waits,
+ * red needs a look, and the accent marks where you are and what you can
+ * press. Dark is the default theme; :root holds the light one.
  */
 :root {
-  --page: #ffffff;
-  --chrome: #f3f5f9;
-  --bg: #f1f4f8;
+  --page: #f4f7fb;
+  --chrome: #ffffff;
+  --bg: #eef2f7;
   --surface: #ffffff;
-  --surface-2: #f6f8fb;
-  --fg: #0d1b33;
-  --muted: #4f5d75;
-  --line: #e1e6ee;
-  --line-strong: #c9d2df;
-  --accent: #015ad0;
+  --surface-2: #eaf0f6;
+  --fg: #152033;
+  --muted: #526176;
+  --line: #dce3ed;
+  --line-strong: #c3cedc;
+  --accent: #0369a1;
   /* The arrow of a drop-down list, in the muted colour. */
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f5d75' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23526176' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --accent-fg: #ffffff;
-  --ok: #0f6b37;
-  --ok-bg: #dff4e7;
-  --warn: #8a5300;
-  --warn-bg: #fdf0d5;
-  --bad: #b42318;
-  --bad-bg: #fde7e4;
-  --idle: #475569;
-  --idle-bg: #e6ebf2;
+  --ok: #15803d;
+  --ok-bg: #dcfce7;
+  --warn: #b45309;
+  --warn-bg: #fef3c7;
+  --bad: #b91c1c;
+  --bad-bg: #fee2e2;
+  --idle: #526176;
+  --idle-bg: #eaf0f6;
+  /* Chart series: the accent first, violet for the second line. */
+  --chart-1: #0369a1;
+  --chart-2: #7c3aed;
+  --gpu: #4d7c0f;
 
-  --nav-bg: #09224a;
-  --nav-bg-2: #0c2a5a;
-  --nav-fg: #dfe7f3;
-  --nav-muted: #94a8c7;
-  --nav-line: rgb(255 255 255 / 0.08);
+  /* Brand panels (sign-in art, initials tiles) stay navy in both themes. */
+  --nav-bg: #111925;
+  --nav-bg-2: #192535;
+  --nav-fg: #e8edf6;
+  --nav-muted: #9caabe;
+  --nav-line: rgb(255 255 255 / 0.1);
   --nav-hover: rgb(255 255 255 / 0.06);
-  --nav-active: rgb(30 217 255 / 0.12);
-  --nav-rail: #1ed9ff;
-  --backdrop: rgb(11 18 32 / 0.5);
-  --accent-soft: #e3eefc;
-  --box: #1565d8;
-  --box-warn: #f2a51a;
+  --nav-active: rgb(56 189 248 / 0.14);
+  --nav-rail: #38bdf8;
+  --backdrop: rgb(12 17 27 / 0.5);
+  --accent-soft: #e0f0fa;
+  --box: #0284c7;
+  --box-warn: #f59e0b;
   --box-warn-fg: #3b2500;
-  --box-bad: #c2382b;
-  --box-idle: #8a97a8;
-  --box-self: #1ed9ff;
+  --box-bad: #dc2626;
+  --box-idle: #8291a8;
+  --box-self: #38bdf8;
+  --pop-shadow: 0 8px 24px rgb(21 32 51 / 0.12);
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --page: #10161f;
-  --chrome: #0b1019;
-  --bg: #0b111c;
-  --surface: #161d29;
-  --surface-2: #1b2331;
-  --fg: #e8edf5;
-  --muted: #a3aec2;
-  --line: #263043;
-  --line-strong: #354157;
-  --accent: #3ba1fd;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3aec2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --accent-fg: #0b1220;
-  --ok: #7ee2a2;
-  --ok-bg: #12301f;
-  --warn: #f8d27a;
-  --warn-bg: #352a0e;
-  --bad: #fca5a0;
-  --bad-bg: #3a1718;
-  --idle: #b9c3d3;
-  --idle-bg: #232c3b;
+  --page: #0c111b;
+  --chrome: #111925;
+  --bg: #0a0f18;
+  --surface: #131c29;
+  --surface-2: #192535;
+  --fg: #e8edf6;
+  --muted: #9caabe;
+  --line: #273346;
+  --line-strong: #3a4a62;
+  --accent: #38bdf8;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239caabe' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --accent-fg: #06202e;
+  --ok: #22c55e;
+  --ok-bg: #11291f;
+  --warn: #f59e0b;
+  --warn-bg: #33260c;
+  --bad: #f87171;
+  --bad-bg: #3a1a1d;
+  --idle: #9caabe;
+  --idle-bg: #1e2a3b;
+  --chart-1: #38bdf8;
+  --chart-2: #a78bfa;
+  --gpu: #76b900;
 
-  --nav-bg: #08132a;
-  --nav-bg-2: #0c1c38;
-  --nav-fg: #dfe7f3;
-  --nav-muted: #8ea1bf;
   --backdrop: rgb(0 0 0 / 0.6);
-  --accent-soft: #14305a;
-  --box: #2f7fe6;
-  --box-warn: #f2a51a;
-  --box-bad: #f0705f;
-  --box-idle: #5d6c84;
+  --accent-soft: #12324a;
+  --box: #38bdf8;
+  --box-warn: #f59e0b;
+  --box-bad: #ef4444;
+  --box-idle: #5b6b83;
+  --pop-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
   color-scheme: dark;
 }
 
 /*
- * Type scale: one step larger than Tailwind's defaults so dense tables and
- * labels stay readable (xs 13, sm 15, base 16).
+ * Type scale on a 14 px base: labels 12-13, text 14, card titles 15-16,
+ * page titles 24, the large figures 28.
  */
 @theme {
-  --text-xs: 0.8125rem;
-  --text-xs--line-height: 1.25rem;
-  /* Monospace (images, ports, IDs): Plex Mono looks a size smaller than the sans. */
-  --text-code: 0.875rem;
-  --text-code--line-height: 1.375rem;
-  --text-sm: 0.9375rem;
-  --text-sm--line-height: 1.375rem;
-  --text-base: 1rem;
-  --text-base--line-height: 1.5rem;
-  --text-lg: 1.1875rem;
-  --text-lg--line-height: 1.75rem;
-  --text-xl: 1.375rem;
-  --text-xl--line-height: 1.875rem;
-  --text-2xl: 1.625rem;
-  --text-2xl--line-height: 2.125rem;
-  --text-3xl: 1.875rem;
-  --text-3xl--line-height: 2.25rem;
-  /* Boxy on purpose: panels and controls share one small corner. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  /* Monospace (images, ports, IDs). */
+  --text-code: 0.8125rem;
+  --text-code--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.125rem;
+  --text-xl--line-height: 1.625rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 2.125rem;
+  /* Controls 6 px, cards 8-10 px. */
   --radius-md: 0.375rem;
   --radius-lg: 0.5rem;
   --radius-xl: 0.625rem;
@@ -138,6 +143,9 @@
   --color-bad-bg: var(--bad-bg);
   --color-idle: var(--idle);
   --color-idle-bg: var(--idle-bg);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-gpu: var(--gpu);
   --color-nav-bg: var(--nav-bg);
   --color-nav-bg-2: var(--nav-bg-2);
   --color-nav-fg: var(--nav-fg);
@@ -154,8 +162,9 @@
   --color-box-bad: var(--box-bad);
   --color-box-idle: var(--box-idle);
   --color-box-self: var(--box-self);
-  --font-sans: "Archivo Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow-pop: var(--pop-shadow);
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 html {
@@ -166,9 +175,9 @@ body {
   background: var(--page);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  line-height: 1.45;
+  font-feature-settings: "cv11", "ss03";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -264,9 +273,15 @@ input[type="checkbox"]:not(.sr-only):disabled {
   }
 }
 
-/* Titles use the wider cut of the typeface, like the lettering on a container. */
+/* Titles: the text face, drawn a little tighter. */
 @utility font-wide {
-  font-stretch: 112%;
+  letter-spacing: -0.015em;
+}
+
+/* Figures that change in place (metrics, counts) keep their width. */
+@utility figures {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 /* One shipping box of the yard: ribs drawn over the state colour. */
@@ -275,4 +290,13 @@ input[type="checkbox"]:not(.sr-only):disabled {
   background:
     repeating-linear-gradient(90deg, transparent 0 6px, rgb(255 255 255 / 0.22) 6px 7px),
     var(--yard-fill, var(--box));
+}
+
+/* A box that scrolls sideways also holds its absolutely placed children
+   (screen-reader-only labels in a wide table). Without this they sit at
+   their place in the page and make the whole page scroll sideways. */
+@layer base {
+  .overflow-x-auto {
+    position: relative;
+  }
 }

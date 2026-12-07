@@ -14,7 +14,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { Plus, Trash2, Network } from "lucide-react";
-import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, SearchField, TableMessage, table } from "../../components/ui";
+import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, FilterSelect, SearchField, SortTh, sortRows, useSort, TableMessage, table } from "../../components/ui";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
@@ -217,9 +217,18 @@ export function NetworksPage() {
     onSettled: refresh,
   });
 
+  const [sort, onSort] = useSort<"name" | "driver" | "scope" | "containers">(["containers"]);
+  const [useFilter, setUseFilter] = useState<"all" | "used" | "unused" | "builtin">("all");
   const needle = search.trim().toLowerCase();
-  const rows = (list.data ?? []).filter(
-    (n) => !needle || [n.name, n.driver, n.id, subnetsText(n)].some((f) => f.toLowerCase().includes(needle)),
+  const rows = sortRows(
+    (list.data ?? []).filter((n) => {
+      if (useFilter === "used" && n.containers === 0) return false;
+      if (useFilter === "unused" && (n.containers > 0 || n.predefined)) return false;
+      if (useFilter === "builtin" && !n.predefined) return false;
+      return !needle || [n.name, n.driver, n.id, subnetsText(n)].some((f) => f.toLowerCase().includes(needle));
+    }),
+    sort,
+    { name: (n) => n.name, driver: (n) => n.driver, scope: (n) => n.scope, containers: (n) => n.containers },
   );
   const page = `/hosts/${encodeURIComponent(hostId)}/networks`;
   // Built-in networks cannot be removed, so they cannot be ticked.
@@ -254,7 +263,20 @@ export function NetworksPage() {
           </>
         }
       />
-      <SearchField label="Search networks" placeholder="Search name, driver, subnet…" value={search} onChange={setSearch} />
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField label="Search networks" placeholder="Search name, driver, subnet…" value={search} onChange={setSearch} />
+        <FilterSelect
+          label="Show"
+          value={useFilter}
+          onChange={setUseFilter}
+          options={[
+            { id: "all", label: "All networks" },
+            { id: "used", label: "In use" },
+            { id: "unused", label: "Unused" },
+            { id: "builtin", label: "Built-in" },
+          ]}
+        />
+      </div>
 
       {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
@@ -276,11 +298,11 @@ export function NetworksPage() {
           <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="networks" disabled={bulk.busy} />
-              <th scope="col" className={table.th}>Name</th>
-              <th scope="col" className={table.th}>Driver</th>
-              <th scope="col" className={table.th}>Scope</th>
+              <SortTh label="Name" k="name" sort={sort} onSort={onSort} />
+              <SortTh label="Driver" k="driver" sort={sort} onSort={onSort} />
+              <SortTh label="Scope" k="scope" sort={sort} onSort={onSort} />
               <th scope="col" className={table.th}>Subnets</th>
-              <th scope="col" className={table.th}>Containers</th>
+              <SortTh label="Containers" k="containers" sort={sort} onSort={onSort} />
               <th scope="col" className={`${table.th} text-right`}>Actions</th>
             </tr>
           </thead>

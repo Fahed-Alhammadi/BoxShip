@@ -36,7 +36,7 @@ interface Props {
 }
 
 /** Tiny inline-SVG line chart, coloured with the accent token. No chart library. */
-export function Sparkline({ values, max, capacity, label, width = 160, height = 36 }: Props) {
+export function Sparkline({ values, max, capacity, label, width = 160, height = 36, tone = "text-accent" }: Props & { tone?: string }) {
   const d = sparklinePath(values, width, height, max, capacity);
   return (
     <svg
@@ -44,7 +44,7 @@ export function Sparkline({ values, max, capacity, label, width = 160, height = 
       aria-label={label}
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
-      className="h-9 w-full text-accent"
+      className={`h-9 w-full ${tone}`}
     >
       {d && (
         <>

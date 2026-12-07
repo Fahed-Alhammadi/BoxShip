@@ -370,6 +370,14 @@ function StackEditor() {
             <Card title="Details">
               <Facts
                 rows={[
+                  [
+                    "Source",
+                    <>
+                      {{ editor: "Written here", template: "Template", git: "Git", adopted: "Adopted" }[s.sourceKind] ?? s.sourceKind}
+                      {s.sourceRef && s.deployedAt && <span className="block text-xs break-all text-muted">{s.sourceRef}</span>}
+                    </>,
+                  ],
+                  ["Created", `${formatDate(s.createdAt)}${s.createdBy ? ` by ${s.createdBy}` : ""}`],
                   ["Saved", `${formatDate(s.updatedAt)}${s.updatedBy ? ` by ${s.updatedBy}` : ""}`],
                   ["Last deploy", s.deployedAt ? formatDate(s.deployedAt) : "Never"],
                   ["Services", <span className="tabular-nums">{s.serviceCount}</span>],

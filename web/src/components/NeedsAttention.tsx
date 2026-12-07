@@ -46,7 +46,7 @@ export function NeedsAttention({ hostId }: { hostId: string }) {
   return (
     <section aria-labelledby="needs-attention" className="rounded-lg border border-line bg-surface">
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-        <h2 id="needs-attention" className="text-base font-bold">
+        <h2 id="needs-attention" className="text-base font-semibold">
           Needs attention
         </h2>
         {all.length > 0 && <Badge tone="bad">{all.length}</Badge>}

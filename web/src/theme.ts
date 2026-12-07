@@ -1,15 +1,22 @@
 import { useCallback, useSyncExternalStore } from "react";
 
+/** The theme the page is drawn in. */
 export type Theme = "light" | "dark";
+/** What the user picked: one of the two, or whatever the device uses. */
+export type ThemeChoice = Theme | "system";
+
+export const THEME_CHOICES: readonly ThemeChoice[] = ["dark", "light", "system"];
 
 const KEY = "boxship-theme";
+/** BoxShip is a dark console unless the user picks otherwise. */
+const DEFAULT_CHOICE: ThemeChoice = "dark";
 const listeners = new Set<() => void>();
-let override: Theme | null = null; // used when localStorage is unavailable
+let override: ThemeChoice | null = null; // used when localStorage is unavailable
 
-function stored(): Theme | null {
+function stored(): ThemeChoice | null {
   try {
     const v = localStorage.getItem(KEY);
-    if (v === "light" || v === "dark") return v;
+    if (v === "light" || v === "dark" || v === "system") return v;
   } catch {
     // storage blocked: fall through to the in-memory choice
   }
@@ -20,8 +27,13 @@ function system(): Theme {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+export function currentChoice(): ThemeChoice {
+  return stored() ?? DEFAULT_CHOICE;
+}
+
 export function currentTheme(): Theme {
-  return stored() ?? system();
+  const choice = currentChoice();
+  return choice === "system" ? system() : choice;
 }
 
 function apply() {
@@ -29,28 +41,38 @@ function apply() {
   listeners.forEach((l) => l());
 }
 
-/** Applies the saved or system theme, following system changes until the user picks one. */
+function save(choice: ThemeChoice) {
+  override = choice;
+  try {
+    localStorage.setItem(KEY, choice);
+  } catch {
+    // not persisted; the in-memory override still applies for this page view
+  }
+  apply();
+}
+
+/** Applies the saved theme, and follows the device while the choice is "system". */
 export function initTheme(): void {
   apply();
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
-    if (!stored()) apply();
+    if (currentChoice() === "system") apply();
   });
 }
 
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+/** The theme in use, and a switch between light and dark. */
 export function useTheme(): [Theme, () => void] {
-  const theme = useSyncExternalStore((cb) => {
-    listeners.add(cb);
-    return () => listeners.delete(cb);
-  }, currentTheme);
-  const toggle = useCallback(() => {
-    const next: Theme = currentTheme() === "dark" ? "light" : "dark";
-    override = next;
-    try {
-      localStorage.setItem(KEY, next);
-    } catch {
-      // not persisted; the in-memory override still applies for this page view
-    }
-    apply();
-  }, []);
+  const theme = useSyncExternalStore(subscribe, currentTheme);
+  const toggle = useCallback(() => save(currentTheme() === "dark" ? "light" : "dark"), []);
   return [theme, toggle];
+}
+
+/** The user's choice (dark, light or system), and how to change it. */
+export function useThemeChoice(): [ThemeChoice, (choice: ThemeChoice) => void] {
+  const choice = useSyncExternalStore(subscribe, currentChoice);
+  return [choice, save];
 }

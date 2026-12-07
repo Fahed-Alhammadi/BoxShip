@@ -49,6 +49,9 @@ export function RunnerBanner({ runner }: { runner: RunnerInfo }) {
 }
 
 /** Stacks of a host: BoxShip's own, then external compose projects. */
+/** Where a stack's compose file came from. */
+const SOURCES: Record<string, string> = { editor: "Written here", template: "Template", git: "Git", adopted: "Adopted" };
+
 export function StacksPage() {
   const { hostId = "" } = useParams();
   const location = useLocation();
@@ -151,6 +154,7 @@ export function StacksPage() {
               <SelectAllCell selection={selection} noun="stacks" disabled={bulk.busy} />
               <th className={table.th}>Name</th>
               <th className={table.th}>Status</th>
+              <th className={table.th}>Source</th>
               <th className={table.th}>Services</th>
               <th className={table.th}>Last deploy</th>
               <th className={`${table.th} text-right`}>Actions</th>
@@ -186,6 +190,16 @@ export function StacksPage() {
                       )}
                     </div>
                   </td>
+                  <td className={table.td}>
+                    <div className="max-w-56">
+                      <p>{SOURCES[s.sourceKind] ?? s.sourceKind}</p>
+                      {s.sourceRef && (
+                        <p className="truncate text-xs text-muted" title={s.sourceRef}>
+                          {s.sourceRef}
+                        </p>
+                      )}
+                    </div>
+                  </td>
                   <td className={`${table.td} tabular-nums`}>{s.serviceCount}</td>
                   <td className={`${table.td} text-muted`}>
                     <When iso={s.deployedAt} empty="Never" />
@@ -201,13 +215,13 @@ export function StacksPage() {
               );
             })}
             {list.isSuccess && stacks.length === 0 && (
-              <TableMessage cols={6} icon={<Layers />}>
+              <TableMessage cols={7} icon={<Layers />}>
                 {allStacks.length === 0
                   ? "No stacks yet. Create one, or adopt an external stack below."
                   : "No stacks match. Clear the search or the filter."}
               </TableMessage>
             )}
-            {list.isPending && <TableMessage cols={6} loading />}
+            {list.isPending && <TableMessage cols={7} loading />}
           </tbody>
         </table>
       </div>
