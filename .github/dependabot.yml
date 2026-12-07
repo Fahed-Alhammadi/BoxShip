@@ -32,7 +32,7 @@ updates:
       web-minor:
         update-types: [minor, patch]
 
-  # Container base images (node for the UI build, golang for the binary, alpine for the image).
+  # Container base images (node for the UI build, golang for the binary, debian for the image, docker for its command line).
   # The Node major is a deliberate choice (24 = LTS): no major bumps.
   - package-ecosystem: docker
     directory: /

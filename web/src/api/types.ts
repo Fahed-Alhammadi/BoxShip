@@ -500,6 +500,32 @@ export interface GpuInfo {
   reason?: string;
 }
 
+/** One GPU's state as nvidia-smi reported it; null = the GPU does not report it (never 0). */
+export interface GpuReading {
+  index: number;
+  uuid: string;
+  /** Percent, 0-100. */
+  load: number | null;
+  /** °C */
+  temperature: number | null;
+  /** Bytes. */
+  memoryUsed: number | null;
+  memoryTotal: number | null;
+  /** Watts. */
+  power: number | null;
+  /** Percent, 0-100. */
+  fan: number | null;
+}
+
+/** GET /api/hosts/{h}/gpus/readings */
+export interface GpuReadings {
+  readings: GpuReading[] | null;
+  /** Unix seconds of the reading; 0 = none. */
+  at: number;
+  /** Why there are no readings. */
+  note?: string;
+}
+
 /** GET /api/branding (public). Text is plain text: always rendered as text nodes. */
 export interface Branding {
   appName: string;

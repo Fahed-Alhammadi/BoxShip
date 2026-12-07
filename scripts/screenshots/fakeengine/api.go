@@ -594,6 +594,11 @@ func (e *Engine) createContainer(w http.ResponseWriter, r *http.Request) {
 		c.Helper, c.helperCmd = true, args
 		c.Health = ""
 	}
+	// The GPU readings helper runs the host's nvidia-smi instead of boxship.
+	if ep := anyStrings(body["Entrypoint"]); len(ep) == 1 && strings.HasSuffix(ep[0], "/nvidia-smi") {
+		c.Helper, c.helperCmd = true, []string{"nvidia-smi", "query"}
+		c.Health = ""
+	}
 	// Mounts from Binds and Mounts.
 	for _, b := range anyStrings(hc["Binds"]) {
 		parts := strings.Split(b, ":")
@@ -876,6 +881,17 @@ func (e *Engine) helperOutput(cmd []string, mounts []Mount) (string, string, int
 		return "", "", 0
 	}
 	switch cmd[1] {
+	case "query": // nvidia-smi --query-gpu=index,uuid,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,fan.speed
+		if len(e.P.GPUs) == 0 {
+			return "No devices were found\n", "", 6
+		}
+		var b strings.Builder
+		for i, g := range e.P.GPUs {
+			// A model at work: values move a little with the clock.
+			t := time.Now().Unix() / 10
+			fmt.Fprintf(&b, "%d, %s, %d, %d, %d, 12288, %.2f, %d\n", i, g.UUID, 62+t%9, 64+t%3, 7412+t%40, 118.4+float64(t%7), 46+t%4)
+		}
+		return b.String(), "", 0
 	case "statfs":
 		type ans struct {
 			Total uint64 `json:"total"`

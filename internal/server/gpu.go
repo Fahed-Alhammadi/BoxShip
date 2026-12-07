@@ -19,8 +19,8 @@ import (
 
 // GPU support per host (Milestone 5, Task B3.2): availability from the
 // engine (an "nvidia" runtime or nvidia.com/gpu CDI devices in docker
-// info), the GPU list from the host probe (/proc/driver/nvidia). No
-// nvidia-smi and no helper container.
+// info), the GPU list from the host probe (/proc/driver/nvidia). Load and
+// temperature come from the GPU helper, see gpu_readings.go.
 
 const (
 	gpuCacheTTL     = 5 * time.Minute  // a good answer

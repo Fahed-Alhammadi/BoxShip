@@ -33,7 +33,7 @@ a small agent on your other hosts and connects out to the server, so they need n
 - **Compose stacks.** Write and deploy `compose.yaml` in the browser with checks as you type, adopt
   existing Compose projects, and start apps from a catalogue of templates.
 - **Metrics and GPUs.** Live and historical CPU, memory, disk and network for every host and
-  container, and NVIDIA GPU support in the container form.
+  container. NVIDIA GPU support in the container form, and each GPU's load and temperature.
 - **Safe updates.** See which images are out of date and update containers and stacks with one
   click. If the new version fails, the old one comes back by itself. BoxShip updates itself and its
   agents the same way. Nothing is updated without a click, unless you switch on automatic updates

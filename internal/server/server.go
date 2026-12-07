@@ -153,9 +153,10 @@ type server struct {
 	templateState templateState // routes_templates.go (B4): the template catalogue and its cache, …
 
 	// Milestone 5 per-area state, same rules.
-	metricsState  metricsState  // metrics_handlers.go (B1)
-	gpuState      gpuState      // gpu.go (B3): the per-host GPU info cache, …
-	brandingState brandingState // branding.go (B4)
+	metricsState     metricsState     // metrics_handlers.go (B1)
+	gpuState         gpuState         // gpu.go (B3): the per-host GPU info cache, …
+	gpuReadingsState gpuReadingsState // gpu_readings.go: the per-host GPU readings cache
+	brandingState    brandingState    // branding.go (B4)
 
 	// Milestone 6 per-area state, same rules.
 	updatesState    updatesState    // updates_check.go (B1)
