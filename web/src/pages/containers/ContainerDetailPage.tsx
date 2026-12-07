@@ -20,28 +20,38 @@ import { RenameDialog } from "../../components/RenameDialog";
 import { StatsPanel } from "../../components/StatsPanel";
 import { ContainerHistory } from "../../components/metrics/ContainerHistory";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Globe, Pencil, Play, RotateCw, ScrollText, Square } from "lucide-react";
+import { Copy, Eye, EyeOff, Globe, Pause, Pencil, Play, RotateCw, Square, SquareTerminal, TextCursorInput } from "lucide-react";
 import { ContainerUpdateBanner } from "../../components/updates/ContainerUpdateBanner";
 import { MenuButton, MenuDivider, MenuLink, RowMenu } from "../../components/RowMenu";
-import { Badge, BackLink, Button, ButtonLink, Card, DetailHeader, ErrorBanner, Facts, table, Loading, TableMessage, When } from "../../components/ui";
-import { shortId, sentenceCase } from "../../format";
+import { Badge, BackLink, Button, ButtonLink, Card, DetailHeader, ErrorBanner, Facts, table, Loading, TableMessage, When, type Tone } from "../../components/ui";
+import { useContainerRows } from "../../api/metrics";
+import { formatPercent, formatRate } from "../../components/charts/scale";
+import { Meter } from "../../components/charts/Meter";
+import { percentOf } from "../../components/charts/scale";
+import { formatBytes, shortId, sentenceCase } from "../../format";
 import { SELF_REFUSED, actionsFor, stateTone } from "./containerState";
 
 const TABS = [
-  { id: "info", label: "Info" },
+  { id: "info", label: "Overview" },
   { id: "logs", label: "Logs" },
-  { id: "console", label: "Console" },
   { id: "stats", label: "Stats" },
+  { id: "console", label: "Console" },
   { id: "processes", label: "Processes" },
   { id: "inspect", label: "Inspect" },
+  { id: "settings", label: "Settings" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 const TAB_IDS = TABS.map((t) => t.id);
 
 /** State actions shown as header buttons; the rest go in the "More actions" menu. */
-const stateIcons = { start: Play, stop: Square, restart: RotateCw, unpause: Play } as const;
+const stateIcons = { start: Play, stop: Square, restart: RotateCw, pause: Pause, unpause: Play } as const;
 
-/** Container detail: header actions and tabs Info · Logs · Console · Stats · Processes · Inspect (tab in `?tab=`). */
+const healthTone: Record<string, Tone> = { healthy: "ok", unhealthy: "bad", starting: "warn" };
+
+/** Environment values are hidden until asked for: they often hold passwords and keys. */
+const MASK = "••••••••";
+
+/** Container detail: header actions and tabs Overview · Logs · Stats · Console · Processes · Inspect · Settings (tab in `?tab=`). */
 export function ContainerDetailPage() {
   const { hostId = "", id = "" } = useParams();
   const navigate = useNavigate();
@@ -61,6 +71,8 @@ export function ContainerDetailPage() {
   const running = state === "running";
   const self = !!c && isSelfContainer(host, c.Id);
   const page = `${list}/${encodeURIComponent(id)}`;
+  const health = c?.State?.Health?.Status && c.State.Health.Status !== "none" ? c.State.Health.Status : "";
+  const project = c?.Config?.Labels?.["com.docker.compose.project"] ?? "";
 
   const mutation = useMutation({
     mutationFn: (req: { action: ContainerAction } | { remove: true }) =>
@@ -101,10 +113,29 @@ export function ContainerDetailPage() {
         badges={
           <>
             <Badge tone={stateTone(state)}>{sentenceCase(state || "unknown")}</Badge>
+            {health && <Badge tone={healthTone[health] ?? "idle"}>{health === "starting" ? "Health check starting" : sentenceCase(health)}</Badge>}
             {self && <Badge tone="idle">BoxShip</Badge>}
           </>
         }
-        subtitle={<span className="font-mono text-code">{c.Config?.Image}</span>}
+        subtitle={
+          <>
+            <span className="font-mono text-code">{c.Config?.Image}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>
+                Host{" "}
+                <Link to={`/hosts/${encodeURIComponent(hostId)}`} className="font-medium text-fg hover:text-accent hover:underline">
+                  {host?.name ?? hostId}
+                </Link>
+              </span>
+              {project && <span>Stack {project}</span>}
+              {running && c.State?.StartedAt && (
+                <span>
+                  Up since <When iso={c.State.StartedAt} />
+                </span>
+              )}
+            </span>
+          </>
+        }
         actions={
           <>
             {inline.map((a) => {
@@ -114,12 +145,16 @@ export function ContainerDetailPage() {
                   <I
                     aria-hidden="true"
                     // Filled stop/start glyphs, as in the container list.
-                    {...(a.action === "restart" ? {} : { fill: "currentColor", className: "!size-3.5" })}
+                    {...(a.action === "restart" || a.action === "pause" ? {} : { fill: "currentColor", className: "!size-3.5" })}
                   />
                   {a.label}
                 </Button>
               );
             })}
+            <Button disabled={!running} title={running ? undefined : "The console needs a running container"} onClick={() => setTab("console")}>
+              <SquareTerminal aria-hidden="true" />
+              Console
+            </Button>
             {!self && (
               <ButtonLink to={`${page}/edit`}>
                 <Pencil aria-hidden="true" />
@@ -162,8 +197,8 @@ export function ContainerDetailPage() {
 
       <Tabs tabs={TABS} active={tab} onChange={setTab} label="Container sections" idPrefix="container-tab" />
       <TabPanel active={tab} idPrefix="container-tab">
-        {tab === "info" && <InfoTab c={c} hostId={hostId} address={hostLinkAddress(host)} />}
-        {tab === "logs" && <LogsTab hostId={hostId} container={{ id: c.Id, name }} />}
+        {tab === "info" && <InfoTab c={c} hostId={hostId} name={name} address={hostLinkAddress(host)} />}
+        {tab === "logs" && <LogsViewer inline hostId={hostId} container={{ id: c.Id, name }} />}
         {tab === "console" && (
           <Card>
             <ConsolePanel hostId={hostId} containerId={c.Id} running={running} />
@@ -176,9 +211,35 @@ export function ContainerDetailPage() {
           </div>
         )}
         {tab === "processes" && <ProcessesTab hostId={hostId} id={c.Id} running={running} />}
-        {tab === "inspect" && (
-          <Card>
-            <JsonView value={c} label="Container inspect" />
+        {tab === "inspect" && <InspectTab c={c} />}
+        {tab === "settings" && (
+          <Card title="Configuration">
+            <div className="max-w-2xl space-y-3 text-sm">
+              <p>
+                A container's image, ports, mounts, environment and limits are fixed when it is created. Editing them makes BoxShip
+                create a new container with the new configuration and remove this one; data in volumes and bind mounts is kept,
+                anything written inside the container itself is lost.
+              </p>
+              {self ? (
+                <p className="text-muted">This is the container BoxShip runs in, so it cannot be edited from here.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <ButtonLink to={`${page}/edit`} variant="primary">
+                    <Pencil aria-hidden="true" />
+                    Edit configuration
+                  </ButtonLink>
+                  <ButtonLink to={`${page}/duplicate`}>
+                    <Copy aria-hidden="true" />
+                    Duplicate
+                  </ButtonLink>
+                  <Button onClick={() => setRenaming(true)}>
+                    <TextCursorInput aria-hidden="true" />
+                    Rename
+                  </Button>
+                </div>
+              )}
+              <p className="text-muted">Renaming does not recreate the container.</p>
+            </div>
           </Card>
         )}
       </TabPanel>
@@ -235,7 +296,107 @@ function argv(a: string[] | null | undefined): string {
 const publishedPort =
   "inline-flex items-center gap-1 rounded border border-accent/40 bg-accent/10 px-1.5 font-mono text-code leading-6 text-accent";
 
-function InfoTab({ c, hostId, address }: { c: ContainerInspect; hostId: string; address: string }) {
+/** The container's last stored CPU, memory and network use. */
+function UsageCard({ hostId, name, running }: { hostId: string; name: string; running: boolean }) {
+  const rows = useContainerRows(hostId);
+  const u = (Array.isArray(rows.data) ? rows.data : []).find((r) => r.name === name)?.latest ?? null;
+  let body;
+  if (!running) body = <p className="text-sm text-muted">Resource use is measured while the container is running.</p>;
+  else if (!u) body = <p className="text-sm text-muted">No sample yet. Live values are on the Stats tab.</p>;
+  else
+    body = (
+      <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-3">
+        <div className="space-y-1">
+          <p className="text-sm text-muted">CPU</p>
+          <p className="figures text-xl font-semibold">{formatPercent(u.cpu)}</p>
+          <p className="text-xs text-muted">100 % is one full core</p>
+        </div>
+        <div className="space-y-2">
+          <Meter
+            label="Memory"
+            value={u.memLimit ? percentOf(u.memUsed, u.memLimit) : null}
+            detail={u.memUsed != null ? `${formatBytes(u.memUsed)}${u.memLimit ? ` of ${formatBytes(u.memLimit)}` : ""}` : "—"}
+          />
+        </div>
+        <div className="space-y-1">
+          <p className="text-sm text-muted">Network</p>
+          <p className="figures text-sm font-medium">
+            ↓ {formatRate(u.netRx)} · ↑ {formatRate(u.netTx)}
+          </p>
+        </div>
+      </div>
+    );
+  return (
+    <Card title="Resources" className="xl:col-span-2">
+      {body}
+    </Card>
+  );
+}
+
+/** The variables the container was started with; values stay hidden until asked for. */
+function EnvCard({ env }: { env: string[] }) {
+  const [shown, setShown] = useState(false);
+  const Icon = shown ? EyeOff : Eye;
+  return (
+    <Card
+      title={`Environment (${env.length})`}
+      flush
+      className="xl:col-span-2"
+      actions={
+        env.length > 0 && (
+          <Button onClick={() => setShown((v) => !v)}>
+            <Icon aria-hidden="true" />
+            {shown ? "Hide values" : "Show values"}
+          </Button>
+        )
+      }
+    >
+      {env.length === 0 ? (
+        <p className="px-4 pb-4 text-sm text-muted">No environment variables.</p>
+      ) : (
+        <div className="overflow-x-auto border-t border-line">
+          <table className={table.table}>
+            <tbody>
+              {env.map((line) => {
+                const at = line.indexOf("=");
+                const key = at < 0 ? line : line.slice(0, at);
+                return (
+                  <tr key={line} className={table.row}>
+                    <td className={`${table.td} pl-4 align-top font-mono text-code break-all text-muted`}>{key}</td>
+                    <td className={`${table.td} font-mono text-code break-all`}>{shown ? (at < 0 ? "" : line.slice(at + 1)) : MASK}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** The engine's own document, with environment values hidden until asked for. */
+function InspectTab({ c }: { c: ContainerInspect }) {
+  const [shown, setShown] = useState(false);
+  const env = c.Config?.Env ?? [];
+  const value =
+    shown || env.length === 0
+      ? c
+      : { ...c, Config: { ...c.Config, Env: env.map((line) => (line.includes("=") ? `${line.slice(0, line.indexOf("="))}=${MASK}` : line)) } };
+  return (
+    <Card>
+      {env.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+          <p>{shown ? "Environment values are shown." : "Environment values are hidden. Copy also leaves them out."}</p>
+          <Button onClick={() => setShown((v) => !v)}>{shown ? "Hide environment values" : "Show environment values"}</Button>
+        </div>
+      )}
+      <JsonView value={value} label="Container inspect" />
+    </Card>
+  );
+}
+
+function InfoTab({ c, hostId, name, address }: { c: ContainerInspect; hostId: string; name: string; address: string }) {
   const st = c.State ?? {};
   const ports = Object.entries(c.NetworkSettings?.Ports ?? {}).flatMap(([port, binds]) =>
     binds?.length
@@ -263,6 +424,7 @@ function InfoTab({ c, hostId, address }: { c: ContainerInspect; hostId: string; 
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+      <UsageCard hostId={hostId} name={name} running={!!st.Running} />
       <Card title="State">
         <Facts
           rows={[
@@ -404,6 +566,7 @@ function InfoTab({ c, hostId, address }: { c: ContainerInspect; hostId: string; 
           </div>
         )}
       </Card>
+      <EnvCard env={c.Config?.Env ?? []} />
       <Card title="Labels" flush className="xl:col-span-2">
         {labels.length === 0 ? (
           <p className="px-4 pb-4 text-sm text-muted">No labels.</p>
@@ -429,23 +592,6 @@ function InfoTab({ c, hostId, address }: { c: ContainerInspect; hostId: string; 
         )}
       </Card>
     </div>
-  );
-}
-
-/** Logs open in the side panel used by the container list. */
-function LogsTab({ hostId, container }: { hostId: string; container: { id: string; name: string } }) {
-  const [open, setOpen] = useState(true);
-  return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">Logs open in a side panel.</p>
-        <Button onClick={() => setOpen(true)} disabled={open}>
-          <ScrollText aria-hidden="true" />
-          Open logs
-        </Button>
-      </div>
-      {open && <LogsViewer hostId={hostId} container={container} onClose={() => setOpen(false)} />}
-    </Card>
   );
 }
 

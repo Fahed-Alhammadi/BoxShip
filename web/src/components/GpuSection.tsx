@@ -176,7 +176,60 @@ export function GpuSection({ hostId, value, onChange, error }: GpuSectionProps) 
           {errorText("capabilities")}
         </fieldset>
       )}
+
+      {(mode === "all" || mode === "count" || mode === "devices") && value && (
+        <>
+          <p className="text-xs text-muted">
+            Access does not set GPU memory aside and is not exclusive: other containers can use the same GPU.
+          </p>
+          <ComposePreview text={gpuComposeText({ ...value, capabilities: caps })} />
+        </>
+      )}
     </div>
+  );
+}
+
+/** The same request as a Compose service's `deploy` block. */
+export function gpuComposeText(v: GpuSpec): string {
+  const which =
+    v.mode === "devices"
+      ? `device_ids: [${(v.deviceIds ?? []).map((d) => JSON.stringify(d)).join(", ")}]`
+      : `count: ${v.mode === "count" ? (v.count ?? 0) : "all"}`;
+  return [
+    "deploy:",
+    "  resources:",
+    "    reservations:",
+    "      devices:",
+    "        - driver: nvidia",
+    `          ${which}`,
+    `          capabilities: [${(v.capabilities ?? []).join(", ")}]`,
+  ].join("\n");
+}
+
+function ComposePreview({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <details className="rounded-md border border-line text-sm">
+      <summary className="cursor-pointer px-3 py-2 font-medium">The same in a Compose file</summary>
+      <div className="space-y-2 border-t border-line p-3">
+        <p className="text-xs text-muted">Goes under the service. BoxShip sets this for you on a container; copy it for a stack.</p>
+        <pre className="overflow-x-auto rounded-md bg-bg p-3 font-mono text-code">{text}</pre>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="cursor-pointer rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm hover:bg-surface-2"
+            onClick={() => {
+              void navigator.clipboard?.writeText(text).then(() => setCopied(true));
+            }}
+          >
+            Copy
+          </button>
+          <span role="status" className="text-xs text-muted">
+            {copied ? "Copied" : ""}
+          </span>
+        </div>
+      </div>
+    </details>
   );
 }
 

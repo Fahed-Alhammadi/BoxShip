@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A new look for the whole web interface.** BoxShip now opens in a dark theme; light and "same as
+  the device" are under Settings → Appearance and with the button in the top bar. The menu is a
+  sidebar the full height of the window, grouped into Workspace, Docker, Operations and
+  Administration, and it folds down to icons. The top bar shows where you are, the host, the
+  search and your account. Text is set in Inter, code in JetBrains Mono.
+- **The host overview is a dashboard.** Four figures (containers, stacks, images, updates), the
+  host's CPU, memory, disk and network with their history, the containers that need a look first,
+  storage and recent activity.
+- **Containers.** The list can be sorted by name, state, CPU and memory and filtered by stack and
+  health; search and filters stay when you come back from a container. A container's page has the
+  tabs Overview, Logs, Stats, Console, Processes, Inspect and Settings. Environment values are
+  hidden until you choose to show them.
+- **Images, Volumes, Networks and Registries** have sortable columns. Networks has a filter (in
+  use, unused, built-in), Volumes links to the containers that use each volume, and Registries has
+  a search.
+- **Stacks** show where each one came from and when it was created.
+- **Updates and Events** have a search, and Users has a filter for administrators, users and
+  accounts without two-factor sign-in.
+- **Metrics** starts with the host's system, kernel, Docker version, CPUs and memory.
+
+### Added
+
+- **A GPUs page** for hosts that report a GPU: each card's model, ID and PCI address, and whether
+  containers can use it. The menu item appears only on such hosts. BoxShip still does not read a
+  GPU's load, memory or temperature; the page says so instead of showing zeros.
+- **The Compose lines for a GPU request.** A container's GPU section shows the same request as a
+  Compose `deploy` block, with a Copy button.
+
+### Fixed
+
+- **Pages no longer scroll sideways on a phone.** Containers, Updates, Users, Registries and
+  BoxShip updates did. Buttons in lists, column headings and menus are larger on a phone.
+
 ## 1.9.7 — 2026-12-06
 
 ### Fixed

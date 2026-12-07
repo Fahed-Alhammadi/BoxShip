@@ -6,11 +6,13 @@ import { Avatar } from "../components/Avatar";
 import { ActionRow, NavRow, RowGroup, Tile, settingsPage } from "../components/SettingsList";
 import { Logo } from "../components/Logo";
 import { APP_NAME } from "../config";
-import { useTheme } from "../theme";
+import { THEME_CHOICES, useThemeChoice, type ThemeChoice } from "../theme";
+
+const THEME_NAMES: Record<ThemeChoice, string> = { dark: "Dark", light: "Light", system: "Same as the device" };
 
 export function SettingsPage() {
   const { state } = useAuth();
-  const [theme, toggleTheme] = useTheme();
+  const [choice, setChoice] = useThemeChoice();
   if (state.status !== "authenticated") return null;
   const { user } = state;
   const name = displayName(user);
@@ -42,8 +44,8 @@ export function SettingsPage() {
             </Tile>
           }
           title="Appearance"
-          value={theme === "dark" ? "Dark" : "Light"}
-          onClick={toggleTheme}
+          value={THEME_NAMES[choice]}
+          onClick={() => setChoice(THEME_CHOICES[(THEME_CHOICES.indexOf(choice) + 1) % THEME_CHOICES.length])}
         />
       </RowGroup>
 

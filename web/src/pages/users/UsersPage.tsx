@@ -8,7 +8,7 @@ import { usersKey, useUsers, type AdminUser } from "../../api/users";
 import { Avatar } from "../../components/Avatar";
 import { SettingsHeader, settingsPage } from "../../components/SettingsList";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Badge, Button, ErrorBanner, SearchField, table, IconLink, TableMessage } from "../../components/ui";
+import { Badge, Button, ErrorBanner, FilterSelect, SearchField, table, IconLink, TableMessage } from "../../components/ui";
 import { CreateTeamDialog } from "./CreateTeamDialog";
 import { CreateUserDialog } from "./CreateUserDialog";
 import { AdminOnlyNote, useAdminId } from "./shared";
@@ -75,17 +75,33 @@ function UsersTab({ selfId }: { selfId: number }) {
   const navigate = useNavigate();
   const teamNames = new Map((teams.data ?? []).map((t) => [t.id, t.name]));
   const q = query.trim().toLowerCase();
-  const list = (users.data ?? []).filter(
+  const [role, setRole] = useState<"all" | "admins" | "users" | "no2fa">("all");
+  const all = users.data ?? [];
+  const list = all.filter(
     (u) =>
-      !q ||
+      (role === "all" || (role === "admins" ? u.isAdmin : role === "users" ? !u.isAdmin : !u.twoFactorEnabled)) &&
+      (!q ||
       [u.username, displayName(u), u.email].some((s) => s.toLowerCase().includes(q)) ||
-      u.teamIds.some((id) => teamNames.get(id)?.toLowerCase().includes(q)),
+        u.teamIds.some((id) => teamNames.get(id)?.toLowerCase().includes(q))),
   );
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SearchField label="Search users" placeholder="Search names, emails or teams" value={query} onChange={setQuery} />
+        <div className="flex flex-wrap items-center gap-3">
+          <SearchField label="Search users" placeholder="Search names, emails or teams" value={query} onChange={setQuery} />
+          <FilterSelect
+            label="Show"
+            value={role}
+            onChange={setRole}
+            options={[
+              { id: "all", label: "All users", count: all.length },
+              { id: "admins", label: "Administrators", count: all.filter((u) => u.isAdmin).length },
+              { id: "users", label: "Users", count: all.filter((u) => !u.isAdmin).length },
+              { id: "no2fa", label: "Without two-factor", count: all.filter((u) => !u.twoFactorEnabled).length },
+            ]}
+          />
+        </div>
         <Button variant="primary" onClick={() => setAdding(true)}>
           <Plus aria-hidden="true" />
           Add user

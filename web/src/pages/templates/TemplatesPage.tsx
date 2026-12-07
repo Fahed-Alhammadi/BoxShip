@@ -48,7 +48,7 @@ export function TemplatesPage() {
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`h-7 cursor-pointer rounded-md border px-2.5 text-xs font-medium transition-colors ${
+      className={`h-9 cursor-pointer rounded-md border px-3 text-xs lg:h-7 lg:px-2.5 font-medium transition-colors ${
         active ? "border-accent/40 bg-accent/10 text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-fg"
       }`}
     >

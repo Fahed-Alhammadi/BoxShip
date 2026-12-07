@@ -11,7 +11,7 @@ import {
 } from "../api/events";
 import { Box, ChevronDown, Eraser, HardDrive, Network, Package, Pause, Play, Server } from "lucide-react";
 import { formatExact, sentenceCase } from "../format";
-import { Badge, Button, ErrorBanner, inputClass, PageHeader, panelClass, type Tone } from "../components/ui";
+import { Badge, Button, ErrorBanner, inputClass, PageHeader, panelClass, SearchField, type Tone } from "../components/ui";
 
 /** The page keeps at most this many events (newest first). */
 export const MAX_EVENTS = 1000;
@@ -110,6 +110,8 @@ export function EventsPage() {
   const [events, setEvents] = useState<Row[]>([]);
   const [status, setStatus] = useState<Status>("connecting");
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const needle = search.trim().toLowerCase();
   const pausedRef = useRef(false);
   const seq = useRef(0);
 
@@ -199,6 +201,10 @@ export function EventsPage() {
   const statusTone: Tone =
     types.length === 0 ? "idle" : status === "live" ? (paused ? "warn" : "ok") : status === "reconnecting" ? "warn" : "idle";
 
+  const shown = needle
+    ? events.filter((e) => [e.type, e.action, e.actorName, e.actorId].some((f) => (f ?? "").toLowerCase().includes(needle)))
+    : events;
+
   return (
     <section className="space-y-4">
       <PageHeader
@@ -270,6 +276,8 @@ export function EventsPage() {
 
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
 
+      <SearchField label="Search events" placeholder="Search action or object…" value={search} onChange={setSearch} />
+
       <div className={`overflow-hidden ${panelClass}`}>
         <div
           aria-hidden="true"
@@ -282,9 +290,11 @@ export function EventsPage() {
         </div>
         {events.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted">No events yet. Start, stop or create something on this host.</p>
+        ) : shown.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted">No event shown matches the search.</p>
         ) : (
           <ol aria-label="Events" className="divide-y divide-line">
-            {events.map((e) => (
+            {shown.map((e) => (
               <EventRow key={e.seq} hostId={hostId} e={e} />
             ))}
           </ol>
@@ -292,6 +302,7 @@ export function EventsPage() {
       </div>
       {events.length > 0 && (
         <p className="text-xs text-muted tabular-nums">
+          {needle ? `${shown.length} of ` : ""}
           {events.length} event{events.length === 1 ? "" : "s"} shown (newest first, at most {MAX_EVENTS}).
         </p>
       )}

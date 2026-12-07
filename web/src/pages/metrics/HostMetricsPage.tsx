@@ -1,14 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { useParams } from "react-router";
-import { useHost } from "../../api/hosts";
+import { useHost, useOverview } from "../../api/hosts";
 import { LIVE_WINDOW, useHostHistory, useHostLive, useMetricsSummary, type HostLiveState, type LiveSample } from "../../api/metrics";
-import type { Disk, HostMetrics, MetricsRange } from "../../api/types";
+import type { Disk, MetricsRange } from "../../api/types";
 import { formatBytes } from "../../format";
-import { LazyTimeSeriesChart } from "../../components/charts/LazyTimeSeriesChart";
 import { Meter } from "../../components/charts/Meter";
 import { formatNumber, formatPercent, formatRate, percentOf } from "../../components/charts/scale";
 import { GpuCard } from "../../components/GpuCard";
-import { column, everyText, timeWindow } from "../../components/metrics/ContainerHistory";
+import { everyText } from "../../components/metrics/ContainerHistory";
+import { HistoryCharts } from "../../components/metrics/HistoryCharts";
 import { clampRange, HistoryOffNote, MetricsNotes, RangePicker, useRetentionHours } from "../../components/metrics/common";
 import { mainDisk } from "../../components/metrics/HostSummaryStrip";
 import { Sparkline } from "../../components/Sparkline";
@@ -136,43 +136,29 @@ function LiveTiles({ live, disks }: { live: HostLiveState; disks: Disk[] }) {
   );
 }
 
-function HistoryCharts({ data, range, nowSec }: { data: HostMetrics; range: MetricsRange; nowSec: number }) {
-  const points = Array.isArray(data.host?.points) ? data.host.points : [];
-  const step = data.host?.step ?? 60;
-  const times = points.map((p) => p.t);
-  const { from, to } = timeWindow(points, step, range, nowSec);
-  const common = { times, step, from, to };
-  const memTotal = [...points].reverse().find((p) => p.memTotal)?.memTotal ?? undefined;
-  const diskTotal = [...points].reverse().find((p) => p.diskTotal)?.diskTotal ?? undefined;
+/** What the host is: system, engine and size, on one line of facts. */
+function SystemFacts({ hostId }: { hostId: string }) {
+  const info = useOverview(hostId).data?.info;
+  if (!info) return null;
+  const facts: [string, ReactNode][] = [
+    ["System", info.os],
+    ["Kernel", info.kernelVersion],
+    ["Architecture", info.arch],
+    ["Docker", info.serverVersion],
+    ["CPUs", info.cpus],
+    ["Memory", formatBytes(info.memTotal)],
+  ];
   return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-      <LazyTimeSeriesChart {...common} title="CPU" unit="percent" top={100} detail="of all CPUs" series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]} />
-      <LazyTimeSeriesChart
-        {...common}
-        title="Memory"
-        unit="bytes"
-        top={memTotal}
-        detail={memTotal ? `of ${formatBytes(memTotal)}` : undefined}
-        series={[{ key: "mem", label: "Used", values: column(points, "memUsed") }]}
-      />
-      <LazyTimeSeriesChart
-        {...common}
-        title="Network"
-        unit="rate"
-        series={[
-          { key: "rx", label: "In", values: column(points, "netRx") },
-          { key: "tx", label: "Out", values: column(points, "netTx") },
-        ]}
-      />
-      <LazyTimeSeriesChart
-        {...common}
-        title="Disk"
-        unit="bytes"
-        top={diskTotal}
-        detail={diskTotal ? `Docker data, of ${formatBytes(diskTotal)}` : "Docker data"}
-        series={[{ key: "disk", label: "Used", values: column(points, "diskUsed") }]}
-      />
-    </div>
+    <dl aria-label="Host system" className="flex flex-wrap gap-x-8 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3 text-sm">
+      {facts
+        .filter(([, v]) => v !== undefined && v !== null && v !== "")
+        .map(([k, v]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-xs text-muted">{k}</dt>
+            <dd className="figures [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+    </dl>
   );
 }
 
@@ -217,7 +203,7 @@ function HostMetrics({ hostId }: { hostId: string }) {
       <section className="space-y-3" aria-labelledby="metrics-live">
         <PageHeader
           title="Metrics"
-          description="Live use of this host, its history and its containers."
+          description="Live use of the whole host, its history, and what each container takes of it."
           actions={
             <LiveStatusLine
               live={live}
@@ -229,6 +215,7 @@ function HostMetrics({ hostId }: { hostId: string }) {
         <h3 id="metrics-live" className="sr-only">
           Live values
         </h3>
+        <SystemFacts hostId={hostId} />
         <MetricsNotes notes={notes} />
         {(online || !known) && <LiveTiles live={live} disks={disks} />}
       </section>
@@ -244,7 +231,7 @@ function HostMetrics({ hostId }: { hostId: string }) {
         {historyBody}
       </section>
 
-      <GpuCard hostId={hostId} />
+      <GpuCard hostId={hostId} detailsTo={`/hosts/${encodeURIComponent(hostId)}/gpus`} />
       <ContainerTable hostId={hostId} />
     </div>
   );

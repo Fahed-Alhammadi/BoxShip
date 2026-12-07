@@ -30,7 +30,7 @@ export function useRetentionHours(): number {
 export function RangePicker({ value, onChange, retentionHours }: { value: MetricsRange; onChange: (r: MetricsRange) => void; retentionHours: number }) {
   const ranges = availableRanges(retentionHours);
   return (
-    <div role="radiogroup" aria-label="Time range" className="inline-flex h-8 items-center gap-0.5 rounded-md bg-idle-bg p-0.5">
+    <div role="radiogroup" aria-label="Time range" className="inline-flex h-10 items-center gap-0.5 rounded-md bg-idle-bg p-0.5 lg:h-8">
       {ranges.map((r) => {
         const on = r.value === value;
         return (
@@ -40,7 +40,7 @@ export function RangePicker({ value, onChange, retentionHours }: { value: Metric
             role="radio"
             aria-checked={on}
             onClick={() => onChange(r.value)}
-            className={`h-7 cursor-pointer rounded-[5px] px-2.5 text-sm font-medium tabular-nums transition-colors ${on ? "bg-surface text-fg shadow-xs" : "text-muted hover:text-fg"}`}
+            className={`h-9 cursor-pointer rounded-[5px] px-3 lg:h-7 lg:px-2.5 text-sm font-medium tabular-nums transition-colors ${on ? "bg-surface text-fg shadow-xs" : "text-muted hover:text-fg"}`}
           >
             {r.label}
           </button>

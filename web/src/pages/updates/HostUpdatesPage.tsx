@@ -28,7 +28,7 @@ import type { UpdateJobStarted, UpdateTarget } from "../../api/types";
 import { useAuth } from "../../auth/context";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ArrowUpCircle, Eye, EyeOff, RefreshCw, Undo2, CircleCheck } from "lucide-react";
-import { Badge, Button, ErrorBanner, IconButton, PageHeader, Switch, table, TableMessage, Notice, When, FilterSelect, WrappingRef } from "../../components/ui";
+import { Badge, Button, ErrorBanner, IconButton, PageHeader, Switch, table, TableMessage, Notice, When, FilterSelect, SearchField, WrappingRef } from "../../components/ui";
 import { actionError, jobLook, jobTitle, KeptUntil, StatusChip } from "../../components/updates/shared";
 import { UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
 import { formatDate } from "../../format";
@@ -230,12 +230,20 @@ export function HostUpdatesPage() {
   const plan = useMemo(() => updateAllPlan(targets), [targets]);
   const planCount = plan.containers.length + plan.stacks.length;
 
+  const [search, setSearch] = useState("");
+  const needle = search.trim().toLowerCase();
   const visible = useMemo(
     () =>
       targets
         .filter((t) => matches(t, filter))
+        .filter(
+          (t) =>
+            !needle ||
+            displayRef(t.imageRef).toLowerCase().includes(needle) ||
+            t.containers.some((c) => c.name.toLowerCase().includes(needle) || (c.stack ?? "").toLowerCase().includes(needle)),
+        )
         .sort((a, b) => groupOf(a) - groupOf(b) || order[a.status] - order[b.status] || displayRef(a.imageRef).localeCompare(displayRef(b.imageRef))),
-    [targets, filter],
+    [targets, filter, needle],
   );
   const counts = useMemo(() => {
     const c: Record<Filter, number> = { all: targets.length, updates: 0, "not-checkable": 0, errors: 0 };
@@ -392,6 +400,7 @@ export function HostUpdatesPage() {
       )}
 
       <div className="flex flex-wrap items-center gap-3">
+        <SearchField label="Search updates" placeholder="Search image, container, stack…" value={search} onChange={setSearch} />
         <FilterSelect
           label="Filter images"
           options={FILTERS.map((f) => (q.data ? { ...f, count: counts[f.id] } : f))}
@@ -552,7 +561,9 @@ export function HostUpdatesPage() {
               <TableMessage cols={6} icon={<CircleCheck />}>
 {targets.length === 0
                     ? "Nothing checked yet. Running containers are checked in the background, or use Check now."
-                    : "Nothing to show with this filter."}
+                    : needle
+                      ? "No image, container or stack matches the search."
+                      : "Nothing to show with this filter."}
 </TableMessage>
             )}
             {q.isPending && (

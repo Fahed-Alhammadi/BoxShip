@@ -20,7 +20,7 @@ export function RowMenu({ label, children }: { label: string; children: ReactNod
   );
 }
 
-const menuItem = "px-3 py-1.5 text-left text-sm hover:bg-surface-2";
+const menuItem = "px-3 py-2.5 text-left lg:py-1.5 text-sm hover:bg-surface-2";
 
 export function MenuLink({ to, children }: { to: string; children: ReactNode }) {
   return (

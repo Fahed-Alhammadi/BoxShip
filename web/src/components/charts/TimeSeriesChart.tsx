@@ -40,7 +40,7 @@ export interface TimeSeriesChartProps {
  */
 export const SERIES_STYLES = [
   { className: "text-accent", dash: undefined },
-  { className: "text-orange-600 dark:text-orange-500", dash: "6 4" },
+  { className: "text-chart-2", dash: "6 4" },
   { className: "text-teal-600 dark:text-teal-400", dash: "2 3" },
 ] as const;
 

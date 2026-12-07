@@ -54,11 +54,11 @@ function api(over: (url: string, init: RequestInit) => Response | undefined = ()
 }
 
 describe("ContainerDetailPage", () => {
-  it("shows the Info tab with state, ports, networks and mounts", async () => {
+  it("shows the Overview tab with state, ports, networks and mounts", async () => {
     api();
     renderPage();
     expect(await screen.findByRole("heading", { name: /web/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Info" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("0.0.0.0:8080 → 80/tcp")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "bridge" })).toHaveAttribute("href", "/hosts/local/networks/bridge");
     expect(screen.getByRole("link", { name: "data" })).toHaveAttribute("href", "/hosts/local/volumes/data");
@@ -82,7 +82,7 @@ describe("ContainerDetailPage", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("?tab=inspect");
     expect(screen.getByText(/"com.example"/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "Info" }));
+    await user.click(screen.getByRole("tab", { name: "Overview" }));
     expect(screen.getByTestId("where")).toHaveTextContent(new RegExp(`/containers/${ID}$`));
   });
 

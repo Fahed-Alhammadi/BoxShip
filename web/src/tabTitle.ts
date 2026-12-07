@@ -33,6 +33,7 @@ export function useTabTitle(title: string): void {
 const HOST_PAGES: Record<string, string> = {
   "": "Overview",
   metrics: "Metrics",
+  gpus: "GPUs",
   events: "Events",
   containers: "Containers",
   stacks: "Stacks",
@@ -73,4 +74,32 @@ export function tabTitleFor(pathname: string, hostName?: string): string {
     return SETTINGS_PAGES[first] ?? "Settings";
   }
   return "Hosts";
+}
+
+/** One step of the trail in the top bar; the last one is the page in view. */
+export interface Crumb {
+  label: string;
+  to: string;
+}
+
+/** Where the signed-in page at `pathname` sits: Hosts, the host, its area. */
+export function crumbsFor(pathname: string, hostName?: string): Crumb[] {
+  const [area, first = "", second = ""] = pathname.split("/").filter(Boolean);
+  if (area === "hosts" && first) {
+    const base = `/hosts/${first}`;
+    const out: Crumb[] = [
+      { label: "Hosts", to: "/" },
+      { label: hostName ?? decodeURIComponent(first), to: base },
+    ];
+    const page = HOST_PAGES[second];
+    if (second && page) out.push({ label: page, to: `${base}/${second}` });
+    return out;
+  }
+  if (area === "settings") {
+    const out: Crumb[] = [{ label: "Settings", to: "/settings" }];
+    const page = SETTINGS_PAGES[first];
+    if (first && page) out.push({ label: page, to: `/settings/${first}` });
+    return out;
+  }
+  return [{ label: "Hosts", to: "/" }];
 }

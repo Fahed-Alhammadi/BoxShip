@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { GpuSection, gpuSummary } from "./GpuSection";
+import { GpuSection, gpuSummary , gpuComposeText } from "./GpuSection";
 import type { FieldError, GpuSpec } from "../api/spec";
 import type { GpuInfo } from "../api/types";
 import { jsonResponse, mockFetch, renderWithProviders } from "../test-utils";
@@ -166,5 +166,19 @@ describe("gpuSummary", () => {
     expect(gpuSummary({ mode: "count", count: 3 })).toBe("3 GPUs");
     expect(gpuSummary({ mode: "devices", deviceIds: ["0", "1"] })).toBe("2 selected");
     expect(gpuSummary({ mode: "custom" })).toBe("set outside BoxShip");
+  });
+});
+
+describe("gpuComposeText", () => {
+  it("names chosen GPUs by ID and never sets a count with them", () => {
+    const text = gpuComposeText({ mode: "devices", deviceIds: ["GPU-aaaa", "1"], capabilities: ["gpu", "utility"] });
+    expect(text).toContain('device_ids: ["GPU-aaaa", "1"]');
+    expect(text).not.toContain("count:");
+    expect(text).toContain("capabilities: [gpu, utility]");
+  });
+
+  it("uses count for all GPUs and for a number of them", () => {
+    expect(gpuComposeText({ mode: "all", capabilities: ["gpu"] })).toContain("count: all");
+    expect(gpuComposeText({ mode: "count", count: 2, capabilities: ["gpu"] })).toContain("count: 2");
   });
 });

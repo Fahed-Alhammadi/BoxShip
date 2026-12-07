@@ -146,7 +146,7 @@ function GroupHeader({
   return (
     <div className="mb-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
       <div className="min-w-0">
-        <h2 id={id} className={`font-wide text-base font-semibold ${danger ? "text-bad" : ""}`}>
+        <h2 id={id} className={`text-base font-semibold ${danger ? "text-bad" : ""}`}>
           {title}
         </h2>
         {description && <p className="text-sm text-muted">{description}</p>}

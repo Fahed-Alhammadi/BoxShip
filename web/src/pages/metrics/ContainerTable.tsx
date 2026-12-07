@@ -75,7 +75,7 @@ export function ContainerTable({ hostId }: { hostId: string }) {
                     className={table.th}
                     aria-sort={sort.key === c.key ? (sort.desc ? "descending" : "ascending") : "none"}
                   >
-                    <button type="button" className="inline-flex cursor-pointer items-center gap-1 hover:text-fg" onClick={() => toggle(c.key)}>
+                    <button type="button" className="-my-2 inline-flex min-h-10 cursor-pointer items-center gap-1 hover:text-fg lg:my-0 lg:min-h-0" onClick={() => toggle(c.key)}>
                       {c.label}
                       <span aria-hidden="true" className="w-2">
                         {sort.key === c.key ? (sort.desc ? "↓" : "↑") : ""}

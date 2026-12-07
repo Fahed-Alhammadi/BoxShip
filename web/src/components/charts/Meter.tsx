@@ -10,7 +10,7 @@ export function meterTone(pct: number): MeterTone {
   return "ok";
 }
 
-const fill: Record<MeterTone, string> = { ok: "bg-ok", warn: "bg-warn", bad: "bg-bad" };
+const fill: Record<MeterTone, string> = { ok: "bg-accent", warn: "bg-warn", bad: "bg-bad" };
 
 interface Props {
   label: string;
