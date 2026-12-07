@@ -23,43 +23,46 @@ networks, volumes, Compose stacks, metrics and image updates, for several users 
 access. It ships as one container image for `linux/amd64` and `linux/arm64`. The same image runs as
 a small agent on your other hosts and connects out to the server, so they need no open ports.
 
-![BoxShip container list with state, ports, Compose project, update badges and actions](screenshots/web/04-containers.png)
+![BoxShip container list in the dark theme, with the container yard, state, ports, Compose project, update badges and actions](screenshots/web/21-containers-dark.png)
 
 ## Features
 
-- **Every host in one place.** Containers, images, networks, volumes and events on your local engine
-  and on remote hosts through agents, with live logs, an in-browser console and live stats. Tick several rows to start, stop,
-  restart or remove them together.
+- **Every host in one place.** A dashboard for each host, and its containers, images, networks,
+  volumes and events, on your local engine and on remote hosts through agents. Live logs, an
+  in-browser console and live stats. Lists sort and filter, and several rows can be started,
+  stopped, restarted or removed together.
 - **Compose stacks.** Write and deploy `compose.yaml` in the browser with checks as you type, adopt
   existing Compose projects, and start apps from a catalogue of templates.
-- **Metrics and GPUs.** Live and historical CPU, memory, disk and network for every host and
-  container. NVIDIA GPU support in the container form, and each GPU's load and temperature.
 - **Safe updates.** See which images are out of date and update containers and stacks with one
   click. If the new version fails, the old one comes back by itself. BoxShip updates itself and its
   agents the same way. Nothing is updated without a click, unless you switch on automatic updates
   for a container or stack.
+- **Metrics and GPUs.** Live and historical CPU, memory, disk and network for every host and
+  container. For NVIDIA GPUs: requests in the container form, and each card's load, temperature,
+  memory, power and fan on the host's GPUs page.
 - **Users and teams.** Give people access to the hosts they need, with two-factor sign-in, recovery
   codes, passkeys and saved registry logins.
 - **Email.** Through your own mail server: password reset links, a welcome email, and a note to
   administrators when an automatic update fails or a host stays offline.
-- **Yours.** Your own name, logo and colours, light and dark themes, and settings that apply without
-  a restart.
+- **Yours.** Your own name, logo and colours, dark and light themes, and settings that apply without
+  a restart. No telemetry: nothing about you or your containers leaves your server.
 
 ## Screenshots
 
-| Hosts | Host metrics |
+| Host dashboard | GPUs |
 | --- | --- |
-| ![Hosts page with CPU, memory and disk meters, network rates and update counts for each host](screenshots/web/02-hosts.png) | ![Host metrics with live tiles and 24-hour history charts](screenshots/web/43-host-metrics.png) |
+| ![Host dashboard with container, stack, image and update counts, resource charts and recent activity](screenshots/web/03-host-overview.png) | ![GPUs page with a card's load, temperature, memory, power and fan](screenshots/web/60-gpus.png) |
 | **Stack editor** | **Image updates** |
-| ![Stack editor with compose.yaml, line numbers and warnings](screenshots/web/35-stack-editor.png) | ![Host updates page with old and new digests, Update and Update all](screenshots/web/50-host-updates.png) |
-| **App templates** | **Dark mode** |
-| ![App template catalogue with container and stack templates](screenshots/web/38-templates.png) | ![Container list in dark mode](screenshots/web/21-containers-dark.png) |
+| ![Stack editor with compose.yaml, line numbers and warnings](screenshots/web/35-stack-editor.png) | ![Host updates page with the images that have a newer version, Update and Update all](screenshots/web/50-host-updates.png) |
+| **Hosts** | **Host metrics** |
+| ![Hosts page with CPU, memory and disk meters, network rates and update counts for each host](screenshots/web/32-hosts-dark.png) | ![Host metrics with live tiles and 24-hour history charts](screenshots/web/44-host-metrics-dark.png) |
 
-More screenshots are on the [website](https://fahed-alhammadi.github.io/BoxShip/).
+The [website](https://fahed-alhammadi.github.io/BoxShip/) shows each area with its screen.
 
 ## Quick start
 
-You need Linux with Docker Engine and Docker Compose v2. BoxShip uses two files:
+You need Linux with Docker Engine and Docker Compose v2. GPU readings also need the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/) on the host. BoxShip uses two files:
 
 ```bash
 mkdir boxship && cd boxship
