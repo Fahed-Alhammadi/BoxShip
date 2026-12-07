@@ -34,7 +34,9 @@ func TestGPUHelperRequestLockedDown(t *testing.T) {
 	if len(hc.Binds) != 0 || len(hc.Mounts) != 1 || hc.Mounts[0].Type != mount.TypeTmpfs || hc.Mounts[0].Target != docker.HelperDataDir {
 		t.Fatalf("mounts %+v binds %v", hc.Mounts, hc.Binds)
 	}
-	if hc.Resources.Memory == 0 || hc.Resources.PidsLimit == nil {
+	// Room for the NVIDIA hooks, which run inside these limits (16
+	// processes made them fail with "pthread_create failed").
+	if hc.Resources.Memory < 256<<20 || hc.Resources.PidsLimit == nil || *hc.Resources.PidsLimit < 256 {
 		t.Fatalf("limits %+v", hc.Resources)
 	}
 	if len(hc.DeviceRequests) != 1 {

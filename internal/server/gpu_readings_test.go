@@ -92,6 +92,12 @@ func TestGPUReadingsNotes(t *testing.T) {
 	if got := b3Server(nil, nil).gpuReadings(ctx, h, f); got.Note != gpuNoteNoSMI || len(got.Readings) != 0 {
 		t.Fatalf("old image: %+v", got)
 	}
+	// A start error shows its cause, not the engine's long lead-in.
+	f, h = readingsFake(readingsLine)
+	f.Errs = map[string]error{"ContainerAction:start": errors.New("Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error running createContainer hook #3: exit status 2, stdout: , stderr: runtime/cgo: pthread_create failed: Resource temporarily unavailable\nSIGABRT: abort")}
+	if got := b3Server(nil, nil).gpuReadings(ctx, h, f); !strings.Contains(got.Note, "pthread_create failed") || strings.Contains(got.Note, "shim task") {
+		t.Fatalf("start error: %q", got.Note)
+	}
 	// nvidia-smi failed: its text is shown, cleaned.
 	f, h = readingsFake("NVIDIA-SMI has failed‮\x1b[0m")
 	f.HelperExit = 9

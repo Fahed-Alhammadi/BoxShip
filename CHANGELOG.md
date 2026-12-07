@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **GPU readings failed with "error during container init".** The helper that runs `nvidia-smi`
+  allowed too few processes for the NVIDIA runtime's own start-up step, which runs inside the
+  helper's limits. The limits are larger now (512 processes, 256 MiB).
+- When the helper cannot start, the page shows the cause instead of only the engine's long lead-in
+  to it.
+
 ## 1.11.0 — 2026-12-07
 
 ### Added

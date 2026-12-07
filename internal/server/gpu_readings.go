@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -145,9 +146,20 @@ func (s *server) readGPUReadings(ctx context.Context, h hosts.Host, api docker.A
 		if docker.IsExecMissing(err) {
 			return none(gpuNoteNoSMI)
 		}
-		return none(safeReason("GPU readings could not be taken: " + err.Error()))
+		return none(safeReason("GPU readings could not be taken: " + engineCause(err.Error())))
 	}
 	return GPUReadings{Readings: readings, At: s.now().Unix()}
+}
+
+// engineCause drops the engine's long lead-in to a container start error
+// ("…: runc create failed: unable to start container process: error
+// during container init: "), so the cause fits in the note.
+func engineCause(msg string) string {
+	const lead = "error during container init: "
+	if i := strings.LastIndex(msg, lead); i >= 0 {
+		return msg[i+len(lead):]
+	}
+	return msg
 }
 
 func cloneGPUReadings(r GPUReadings) GPUReadings {

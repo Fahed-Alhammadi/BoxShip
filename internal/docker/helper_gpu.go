@@ -36,6 +36,13 @@ const (
 	// GPUHelperBinary is where the NVIDIA runtime puts nvidia-smi.
 	GPUHelperBinary = "/usr/bin/nvidia-smi"
 
+	// The NVIDIA hooks run inside the helper's own limits when it is
+	// created, and they are Go programs that need threads: with the other
+	// helpers' 16 processes they die with "pthread_create failed"
+	// (seen on a real host with BoxShip 1.11.0).
+	gpuHelperPids   = 512
+	gpuHelperMemory = 256 << 20
+
 	gpuMaxPercent = 100
 	gpuMaxCelsius = 200
 	gpuMaxWatts   = 5000
@@ -73,6 +80,9 @@ func GPUHelperRequest(image string) CreateRequest {
 	req.Config.User = gpuUser
 	req.Host.CapAdd = nil
 	req.Host.Mounts = req.Host.Mounts[1:] // only the /data tmpfs
+	pids := int64(gpuHelperPids)
+	req.Host.Resources.PidsLimit = &pids
+	req.Host.Resources.Memory = gpuHelperMemory
 	// What `docker run --gpus all,capabilities=utility` asks for.
 	req.Host.DeviceRequests = []container.DeviceRequest{{Count: -1, Capabilities: [][]string{{"gpu", "utility"}}}}
 	return req
