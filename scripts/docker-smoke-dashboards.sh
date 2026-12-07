@@ -292,6 +292,14 @@ else
   soft_fail "this runner reports GPU support ($BODY); the no-GPU checks below are skipped"
 fi
 
+step "GPU: readings answer with a note on a host without GPU support"
+call GET "/hosts/local/gpus/readings"
+want 200 "GET gpus/readings"
+jq -e '(.readings | type == "array") and (.at | type == "number")' <<<"$BODY" >/dev/null || fail "gpus/readings answer: $BODY"
+if [ "$GPU_AVAILABLE" = false ]; then
+  jq -e '(.readings | length) == 0 and (.note | length) > 0' <<<"$BODY" >/dev/null || fail "no GPU support but readings or no note: $BODY"
+fi
+
 step "GPU: a container created with a GPU request has it on inspect"
 jcall POST /hosts/local/containers "$(jq -nc --arg n "$GPU" \
   '{spec: {image: "busybox:latest", name: $n, cmd: ["sleep", "600"], gpu: {mode: "all"}}, pull: "never", start: false}')"

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **GPU load and temperature.** The GPUs page shows each NVIDIA GPU's load, temperature, memory in
+  use, power draw and fan speed, read again every 10 seconds while the page is open. A value a GPU
+  does not report is shown as "Not reported", never as zero. BoxShip reads them with the host's own
+  `nvidia-smi`, in a short-lived helper container without network or privileges; nothing runs while
+  nobody looks at the page, and no history is kept. Needs the NVIDIA Container Toolkit on the host,
+  and on agent hosts an agent of this version.
+
+### Changed
+
+- **The image is built on Debian instead of Alpine**, because `nvidia-smi` needs Debian's C library.
+  The image is larger; nothing changes in `docker-compose.yaml` or `.env`. The Docker, Compose and
+  Buildx command lines in the image now come from Docker's own image.
+
 ## 1.10.0 — 2026-12-07
 
 ### Changed

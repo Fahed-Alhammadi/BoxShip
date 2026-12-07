@@ -26,12 +26,21 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -ldflags "-s -w -X github.com/fahed-alhammadi/boxship/internal/version.Version=${VERSION}" \
       -o /out/boxship ./cmd/boxship
 
-# --- Stage 3: runtime image ---
-FROM alpine:3.24
-# docker-cli and docker-cli-compose run stack deploys (`docker compose`);
-# docker-cli-buildx lets compose build images for stacks with `build:`.
-# setpriv: the entrypoint drops from root to PUID:PGID with it.
-RUN apk add --no-cache ca-certificates tzdata docker-cli docker-cli-compose docker-cli-buildx setpriv
+# --- Stage 3: the Docker command line (static binaries, copied below) ---
+FROM docker:29-cli AS dockercli
+
+# --- Stage 4: runtime image ---
+# Debian, for its C library (glibc): the GPU readings helper runs the host's
+# nvidia-smi, which the NVIDIA runtime puts into the container and which needs it.
+FROM debian:13-slim
+# setpriv (util-linux, part of the base image): the entrypoint drops from root to PUID:PGID with it.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata \
+ && rm -rf /var/lib/apt/lists/*
+# docker and its compose plugin run stack deploys (`docker compose`);
+# buildx lets compose build images for stacks with `build:`.
+COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/
 COPY --from=build /out/boxship /usr/local/bin/boxship
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
