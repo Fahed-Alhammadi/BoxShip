@@ -27,7 +27,7 @@ import type {
 import { useAuth } from "../../auth/context";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { FormSection, SettingsHeader, settingsPage } from "../../components/SettingsList";
-import { Badge, Button, ErrorBanner, Facts, table, Loading, Notice, WrappingRef } from "../../components/ui";
+import { Badge, Button, ErrorBanner, Facts, table, Loading, Notice, Switch, WrappingRef } from "../../components/ui";
 import {
   RestartOverlay,
   SELF_UPDATE_JOB_KEY,
@@ -39,6 +39,7 @@ import {
 } from "../../components/updates/shared";
 import { UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
 import { formatDate, sentenceCase } from "../../format";
+import { DatabaseBackups } from "./DatabaseBackups";
 
 /** Used when the server settings cannot be read: the default health wait (120 s) + 120 s. */
 const DEFAULT_RESTART_TIMEOUT = 240;
@@ -93,7 +94,10 @@ function RestartResult({
         {job.error ? `: ${job.error}` : "."}
       </p>
       <p>
-        BoxShip {version} is running. Your data was backed up before the update.
+        BoxShip {version} is running.
+        {job.steps?.some((s) => s.text.startsWith("Database backed up"))
+          ? " Your data was backed up before the update."
+          : ""}
       </p>
     </div>
   );
@@ -226,6 +230,8 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
   const queryClient = useQueryClient();
   const settings = useServerSettings();
   const [pending, setPending] = useState<Pending | null>(null);
+  // Copy the database before a server update (on unless the admin turns it off in the dialog).
+  const [backupFirst, setBackupFirst] = useState(true);
   const [jobId, setJobId] = useState<string | null>(null);
   const [restartJob, setRestartJob] = useState<string | null>(null);
   const [restarted, setRestarted] = useState<string | null>(takeRestartedJob);
@@ -257,7 +263,7 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
 
   const act = useMutation({
     mutationFn: (p: Pending): Promise<UpdateJobStarted> => {
-      if (p.kind === "server") return updateServer(sys.available?.digest ?? "");
+      if (p.kind === "server") return updateServer(sys.available?.digest ?? "", backupFirst);
       if (p.kind === "agent") return updateAgent(p.agent.hostId);
       return updateAllAgents();
     },
@@ -398,7 +404,10 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
               <Button
                 variant="primary"
                 disabled={!canAct}
-                onClick={() => setPending({ kind: "server" })}
+                onClick={() => {
+                  setBackupFirst(true);
+                  setPending({ kind: "server" });
+                }}
               >
                 Update server
               </Button>
@@ -456,12 +465,21 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
           onConfirm={() => run(pending)}
         >
           <p>
-            BoxShip restarts with the new version; you stay signed in. The
-            database is backed up first.
-          </p>
-          <p>
-            If the new version does not start, the current one is restored
+            BoxShip restarts with the new version; you stay signed in. If the
+            new version does not start, the current one is restored
             automatically.
+          </p>
+          <Switch
+            checked={backupFirst}
+            onChange={(e) => setBackupFirst(e.target.checked)}
+            className="pt-1 text-fg"
+          >
+            Back up the database first
+          </Switch>
+          <p className="text-xs">
+            {backupFirst
+              ? "A copy goes to Database backups below; the newest 3 are kept."
+              : "No copy is made: if the new version changes your data, the update cannot be undone with a backup."}
           </p>
         </ConfirmDialog>
       )}
@@ -564,6 +582,7 @@ export function BoxShipUpdatesPage() {
           {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
           {q.isPending && <Loading />}
           {q.data && <UpdatesBody sys={q.data} />}
+          <DatabaseBackups />
           <CheckAllHosts />
         </>
       )}

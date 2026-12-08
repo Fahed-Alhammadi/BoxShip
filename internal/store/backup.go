@@ -14,6 +14,12 @@ import (
 // reBackupName is the only name BackupTo writes: a plain file name in dir.
 var reBackupName = regexp.MustCompile(`^backup-[A-Za-z0-9._-]{1,200}\.db$`)
 
+// ValidBackupName reports whether name is a file name BackupTo could
+// have written ("backup-….db", no path, no "..").
+func ValidBackupName(name string) bool {
+	return reBackupName.MatchString(name) && !strings.Contains(name, "..") && filepath.Base(name) == name
+}
+
 // BackupTo writes a consistent copy of the database to dir/name with
 // VACUUM INTO (Milestone 6: before every server self-update). name must be
 // a plain "backup-….db" file name (nothing outside dir is written) that
@@ -21,7 +27,7 @@ var reBackupName = regexp.MustCompile(`^backup-[A-Za-z0-9._-]{1,200}\.db$`)
 // writes it, and dir with 0700 when missing. Afterwards only the newest
 // keep files named backup-*.db in dir are kept (keep < 1 keeps all).
 func (s *Store) BackupTo(ctx context.Context, dir, name string, keep int) (string, error) {
-	if !reBackupName.MatchString(name) || strings.Contains(name, "..") || filepath.Base(name) != name {
+	if !ValidBackupName(name) {
 		return "", fmt.Errorf("invalid backup name %q", name)
 	}
 	if !filepath.IsAbs(dir) {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -180,13 +179,26 @@ func (o *Orchestrator) CheckServerUpdate(ctx context.Context, digest string) err
 }
 
 // UpdateServer starts a server self-update to digest: it pulls the image
-// by digest (if not downloaded yet), checks it, backs the database up,
+// by digest (if not downloaded yet), checks it, backs the database up
+// (unless ServerUpdateOptions.SkipBackup),
 // keeps the current image as boxship-rollback:server, hands the job
 // over and starts the updater helper on the local engine. The helper
 // restarts BoxShip; Collect (in the new or restored server) finishes
 // the job. Any failure before the hand-over finishes the job as failed
 // with nothing changed.
 func (o *Orchestrator) UpdateServer(ctx context.Context, j *updates.JobHandle, digest string) error {
+	return o.UpdateServerWith(ctx, j, digest, ServerUpdateOptions{})
+}
+
+// ServerUpdateOptions are the admin's choices for one server update.
+type ServerUpdateOptions struct {
+	// SkipBackup leaves out the pre-update database backup. The image
+	// rollback still works; only the copy of the data is missing.
+	SkipBackup bool
+}
+
+// UpdateServerWith is UpdateServer with the admin's choices.
+func (o *Orchestrator) UpdateServerWith(ctx context.Context, j *updates.JobHandle, digest string, opts ServerUpdateOptions) error {
 	fail := func(err error) error {
 		j.Log(updates.LevelError, "%s", err.Error())
 		j.Finish(updates.JobFailed, err)
@@ -214,11 +226,15 @@ func (o *Orchestrator) UpdateServer(ctx context.Context, j *updates.JobHandle, d
 	}
 	j.Log(updates.LevelInfo, "The new image is version %s (%s)", newVersion, meta.ID)
 
-	path, err := o.backup(ctx, newVersion)
-	if err != nil {
-		return fail(fmt.Errorf("the database backup failed, nothing was changed: %w", err))
+	if opts.SkipBackup {
+		j.Log(updates.LevelInfo, "No database backup: it was turned off for this update")
+	} else {
+		path, err := o.backup(ctx, newVersion)
+		if err != nil {
+			return fail(fmt.Errorf("the database backup failed, nothing was changed: %w", err))
+		}
+		j.Log(updates.LevelInfo, "Database backed up to %s", path)
 	}
-	j.Log(updates.LevelInfo, "Database backed up to %s", path)
 
 	args := Args{
 		Kind: KindServer, Target: si.id, OldImage: si.imageID, NewImage: meta.ID, Ref: si.ref.String(),
@@ -317,7 +333,8 @@ var reBackupPart = regexp.MustCompile(`[^A-Za-z0-9.-]`)
 // backup writes the pre-update database copy to DataDir/backups (the
 // newest 3 are kept).
 func (o *Orchestrator) backup(ctx context.Context, to string) (string, error) {
-	if o.cfg.Store == nil || !filepath.IsAbs(o.cfg.DataDir) {
+	dir, err := o.backupDir()
+	if o.cfg.Store == nil || err != nil {
 		return "", errors.New("no data folder")
 	}
 	clean := func(s string) string {
@@ -328,7 +345,7 @@ func (o *Orchestrator) backup(ctx context.Context, to string) (string, error) {
 		return s
 	}
 	name := fmt.Sprintf("backup-%s-to-%s-%s.db", clean(o.version()), clean(to), o.cfg.Now().UTC().Format("20060102T150405Z"))
-	return o.cfg.Store.BackupTo(ctx, filepath.Join(o.cfg.DataDir, "backups"), name, 3)
+	return o.cfg.Store.BackupTo(ctx, dir, name, 3)
 }
 
 // fetch makes sure repo@digest is on the host (pulling it when it is

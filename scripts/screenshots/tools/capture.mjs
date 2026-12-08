@@ -64,6 +64,17 @@ const shots = {
       await p.getByText("watts").first().waitFor({ timeout: 40000 }).catch(() => console.log("60-gpus", "FAILED: no GPU charts"));
       await p.waitForTimeout(32000);
     }],
+    ["61-database-backups", {}, async (p) => {
+      await go(p, "/settings/updates");
+      await p.getByText(/^backup-1\.0\.0-to-1\.0\.1-/).waitFor({ timeout: 10000 }).catch(() => console.log("61-database-backups", "FAILED: no backups listed"));
+      await scrollTo(p, p.getByText("Agents", { exact: true }), 90);
+    }],
+    ["62-update-without-backup", {}, async (p) => {
+      await go(p, "/settings/updates");
+      await p.getByRole("button", { name: "Update server" }).click();
+      await p.getByRole("checkbox", { name: "Back up the database first" }).uncheck({ force: true });
+      await p.waitForTimeout(400);
+    }],
     ["04-containers", {}, async (p) => go(p, "/hosts/local/containers")],
     ["21-containers-dark", { dark: true }, async (p) => go(p, "/hosts/local/containers")],
     ["05-container-info", {}, async (p) => go(p, `/hosts/local/containers/${cid("nextcloud")}`)],

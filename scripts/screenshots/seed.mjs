@@ -5,6 +5,7 @@
 //   node seed.mjs reset-settings   Server settings back to defaults
 import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
+import { chmodSync, mkdirSync, rmSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { login, BASE } from "./tools/api.mjs";
@@ -243,6 +244,23 @@ for (let i = 0; i < 60; i++) {
   if (i === 59) log("self-update: no downloaded offer yet: " + JSON.stringify(st).slice(0, 300));
   await sleep(500);
 }
+// ---------------------------------------------------------------- database backups (53)
+// Two copies like the ones a server update makes (real SQLite files, so their sizes look right).
+{
+  const dir = join(RUN, "server", "backups");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (const [from, to, daysAgo] of [["0.9.0", "1.0.0", 6], ["1.0.0", "1.0.1", 1]]) {
+    const at = new Date(Date.now() - daysAgo * 86400e3);
+    const stamp = at.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    const file = join(dir, `backup-${from}-to-${to}-${stamp}.db`);
+    rmSync(file, { force: true });
+    sql(`VACUUM INTO '${file}';`);
+    chmodSync(file, 0o600);
+    utimesSync(file, at, at);
+  }
+  log("database backups: 2 in run/server/backups");
+}
+
 const sum = await c.get("/updates/summary");
 log("updates summary: " + JSON.stringify(sum).slice(0, 300));
 console.log(`\nseeded. Open ${BASE} and sign in as admin. Users: guest/jonas/lina/omar/sam, password ${USER_PW} (guest: ${USER_PW}-init, must change).`);

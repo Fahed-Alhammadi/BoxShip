@@ -93,7 +93,9 @@ func TestSystemUpdateAPIValidation(t *testing.T) {
 		{`{"digest":"sha256:ABC"}`, 400},
 		{`{"digest":"` + digest + `","force":true}`, 400},
 		{`{"digest":"` + digest + `"} {}`, 400},
+		{`{"digest":"` + digest + `","backup":"no"}`, 400},
 		{`{"digest":"` + digest + `"}`, 409}, // not supported here (not in a container)
+		{`{"digest":"` + digest + `","backup":false}`, 409},
 	}
 	for _, c := range cases {
 		if rec := e.admin.do(e.h, "POST", "/api/system/update", c.body); rec.Code != c.code {
@@ -162,6 +164,7 @@ func TestSelfUpdateRoutesWithoutDeps(t *testing.T) {
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/api/system/update"}, {"POST", "/api/system/update/check"},
 		{"POST", "/api/system/update"}, {"POST", "/api/hosts/" + remoteID + "/agent/update"}, {"POST", "/api/agents/update"},
+		{"GET", "/api/system/backups"}, {"GET", "/api/system/backups/backup-a.db"}, {"DELETE", "/api/system/backups/backup-a.db"},
 	} {
 		if rec := e.admin.do(e.h, c.method, c.path, `{}`); rec.Code != 503 {
 			t.Errorf("%s %s: %d %s", c.method, c.path, rec.Code, rec.Body)

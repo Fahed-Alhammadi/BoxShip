@@ -394,9 +394,44 @@ export interface SystemCheckResult {
   error?: string;
 }
 
-/** POST /api/system/update: the server restarts. */
-export function updateServer(digest: string) {
-  return api.post<UpdateJobStarted>("/system/update", { digest });
+/** POST /api/system/update: the server restarts. backup = copy the database first. */
+export function updateServer(digest: string, backup = true) {
+  return api.post<UpdateJobStarted>("/system/update", { digest, backup });
+}
+
+/** One pre-update database backup (GET /api/system/backups). */
+export interface DatabaseBackup {
+  name: string;
+  size: number;
+  createdAt: string;
+}
+
+/** GET /api/system/backups (admins): newest first. */
+export interface BackupList {
+  folder: string;
+  backups: DatabaseBackup[];
+}
+
+export const backupsKey = ["system", "backups"] as const;
+
+/** The database backups (admins). */
+export function useBackups(enabled: boolean) {
+  return useQuery({
+    queryKey: backupsKey,
+    enabled,
+    queryFn: async (): Promise<BackupList> => {
+      const raw = await api.get<Partial<BackupList> | null>("/system/backups");
+      return { folder: raw?.folder ?? "", backups: Array.isArray(raw?.backups) ? raw.backups : [] };
+    },
+  });
+}
+
+/** The download address of a backup (a plain GET with the session cookie). */
+export const backupDownloadUrl = (name: string) => `/api/system/backups/${encodeURIComponent(name)}`;
+
+/** DELETE /api/system/backups/{name} (admins). */
+export function deleteBackup(name: string) {
+  return api.del(`/system/backups/${encodeURIComponent(name)}`);
 }
 
 /** POST /api/hosts/{h}/agent/update; digest omitted = the server's own. */

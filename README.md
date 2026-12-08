@@ -121,12 +121,16 @@ and Traefik do this by default). Examples for nginx and proxy containers are in 
 
 ## Updating
 
-Update from **Settings → BoxShip updates**, which backs up the database first and restores the
-current version if the new one fails to start, or from the command line:
+Update from **Settings → BoxShip updates**, which backs up the database first (you can turn that
+off for one update) and restores the current version if the new one fails to start, or from the
+command line:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
+
+The same page lists the database backups to download or delete; restoring one is a few commands on
+the server ([guide](docs/guide.md#backups)).
 
 **Back up** the `./data` folder. It holds the database and `secret.key`, without which saved
 passwords and secrets cannot be read.

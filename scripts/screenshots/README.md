@@ -13,7 +13,7 @@ Playwright install (`npm i -g playwright && npx playwright install chromium`; se
 ## Retake everything
 
 ```bash
-scripts/screenshots/retake.sh          # build, up, seed, all 58 shots into screenshots/web, down
+scripts/screenshots/retake.sh          # build, up, seed, all 60 shots into screenshots/web, down
 ```
 
 Then look at every shot before committing (`node tools/sheet.mjs <dir> <out.png> [01,02,…]`
@@ -81,7 +81,7 @@ into `run/server/boxship.db` (`metric_host`, `metric_containers`, `metric_contai
 1-minute points, 15 s for the last 3 h), then runs an update check on both hosts and the
 BoxShip self-update check (downloads the fake 1.0.2 image by digest).
 
-## Screen map (58)
+## Screen map (60)
 
 Light mode unless noted. "atlas" = `/hosts/local`, "nas" = `/hosts/<media-nas id>` (from `GET /api/hosts`).
 Order that keeps state clean: everything else first; **19, 54** after `node seed.mjs reset-settings`;
@@ -148,11 +148,13 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | 58 | forgot-password | signed out: `/login` → **Forgot password?** (shown because the seed switches it on). |
 | 59 | update-progress | taken inside 52, while the image downloads: the progress bar with "Step 1 of 3 · Downloading the new image" (the fake engine slows pulls by digest for this). |
 | 60 | gpus | `/hosts/local/gpus`: the RTX 3060 with load, temperature, memory, power and fan (the fake engine answers the GPU helper's `nvidia-smi`). |
+| 61 | database-backups | `/settings/updates`, scrolled to Agents: the Database backups table with the two copies `seed.mjs` writes into `run/server/backups`. |
+| 62 | update-without-backup | `/settings/updates` → **Update server**: the confirmation with "Back up the database first" switched off. Do NOT confirm. |
 
 ## Not capturable / caveats
 
 - **Running server self-update** (after clicking Update server): needs a real engine to run the helper container. Not captured before either.
-- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 58 shots and not checked in the UI.
+- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 60 shots and not checked in the UI.
 - Live tiles' sparklines start empty and fill over the first minutes; wait ~1-2 min after seeding before shooting 02, 08, 43.
 - The first scheduled update check runs ~2 min after start (the "next" time on 03/50 is then 6 h later).
 - **39** and Gitea "Create stack" need internet (GitHub raw). Everything else is offline (`updatesHubThroughEngine=true`).

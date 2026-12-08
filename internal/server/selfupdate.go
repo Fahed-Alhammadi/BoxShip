@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/fahed-alhammadi/boxship/internal/hosts"
 	"github.com/fahed-alhammadi/boxship/internal/selfupdate"
 	"github.com/fahed-alhammadi/boxship/internal/updates"
@@ -108,7 +110,7 @@ func (s *server) handleSystemUpdateCheck(w http.ResponseWriter, r *http.Request)
 	}
 }
 
-// handleSystemUpdate is POST /api/system/update ({digest}): the server
+// handleSystemUpdate is POST /api/system/update ({digest, backup?}): the server
 // updates itself to the offered version and restarts. 202 {jobId}; 409
 // when it is not possible here, the digest is not the one on offer, or
 // other updates run.
@@ -118,6 +120,8 @@ func (s *server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Digest string `json:"digest"`
+		// Backup: back the database up first; missing = true (older clients).
+		Backup *bool `json:"backup,omitempty"`
 	}
 	if !decodeJSON(w, r, maxSmallBody, &body) {
 		return
@@ -126,6 +130,7 @@ func (s *server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "digest", "invalid digest")
 		return
 	}
+	opts := selfupdate.ServerUpdateOptions{SkipBackup: body.Backup != nil && !*body.Backup}
 	u, _ := currentUser(r.Context())
 	if err := s.SelfUpdate.CheckServerUpdate(r.Context(), body.Digest); err != nil {
 		if errors.Is(err, selfupdate.ErrNotSupported) || errors.Is(err, selfupdate.ErrNotOffered) {
@@ -142,7 +147,7 @@ func (s *server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o, digest := s.SelfUpdate, body.Digest
-	s.runSelfUpdateJob(r, j, func(ctx context.Context) error { return o.UpdateServer(ctx, j, digest) })
+	s.runSelfUpdateJob(r, j, func(ctx context.Context) error { return o.UpdateServerWith(ctx, j, digest, opts) })
 	writeJSON(w, http.StatusAccepted, map[string]string{"jobId": j.ID()})
 }
 
@@ -201,4 +206,69 @@ func (s *server) handleAgentsUpdate(w http.ResponseWriter, r *http.Request) {
 	o := s.SelfUpdate
 	s.runSelfUpdateJob(r, j, func(ctx context.Context) error { return o.UpdateAllAgents(ctx, j) })
 	writeJSON(w, http.StatusAccepted, map[string]string{"jobId": j.ID()})
+}
+
+// handleBackupList is GET /api/system/backups (admins): the pre-update
+// database backups, newest first.
+func (s *server) handleBackupList(w http.ResponseWriter, r *http.Request) {
+	if s.selfUpdateUnavailable(w, false) {
+		return
+	}
+	list, err := s.SelfUpdate.Backups()
+	if err != nil {
+		s.Logger.Error("list database backups", "err", err)
+		writeError(w, http.StatusInternalServerError, "could not read the backup folder")
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+// handleBackupDownload is GET /api/system/backups/{name} (admins): the
+// file as a download. It holds the whole database (password hashes and
+// sealed secrets; secret.key is not in it).
+func (s *server) handleBackupDownload(w http.ResponseWriter, r *http.Request) {
+	if s.selfUpdateUnavailable(w, false) {
+		return
+	}
+	name := chi.URLParam(r, "name")
+	f, info, err := s.SelfUpdate.OpenBackup(name)
+	if errors.Is(err, selfupdate.ErrBackupNotFound) {
+		writeError(w, http.StatusNotFound, "no such backup")
+		return
+	}
+	if err != nil {
+		s.Logger.Error("open database backup", "err", err)
+		writeError(w, http.StatusInternalServerError, "could not read the backup")
+		return
+	}
+	defer f.Close()
+	u, _ := currentUser(r.Context())
+	s.Logger.Info("database backup downloaded", "name", name, "user", u.Username)
+	w.Header().Set("Content-Type", "application/vnd.sqlite3")
+	// name is checked against ^backup-[A-Za-z0-9._-]+\.db$, so it needs no quoting.
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, "", info.ModTime(), f)
+}
+
+// handleBackupDelete is DELETE /api/system/backups/{name} (admins).
+func (s *server) handleBackupDelete(w http.ResponseWriter, r *http.Request) {
+	if s.selfUpdateUnavailable(w, false) {
+		return
+	}
+	name := chi.URLParam(r, "name")
+	err := s.SelfUpdate.DeleteBackup(name)
+	if errors.Is(err, selfupdate.ErrBackupNotFound) {
+		writeError(w, http.StatusNotFound, "no such backup")
+		return
+	}
+	if err != nil {
+		s.Logger.Error("delete database backup", "err", err)
+		writeError(w, http.StatusInternalServerError, "could not delete the backup")
+		return
+	}
+	u, _ := currentUser(r.Context())
+	s.Logger.Info("database backup deleted", "name", name, "user", u.Username)
+	w.WriteHeader(http.StatusNoContent)
 }

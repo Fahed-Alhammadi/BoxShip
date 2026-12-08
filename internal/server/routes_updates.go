@@ -44,6 +44,9 @@ func (s *server) updateRoutes(r chi.Router) {
 	r.With(requireAdmin).Get("/system/update", s.handleSystemUpdateStatus)
 	r.With(requireAdmin).Post("/system/update/check", s.handleSystemUpdateCheck)
 	r.With(requireAdmin).Post("/system/update", s.handleSystemUpdate)
+	r.With(requireAdmin).Get("/system/backups", s.handleBackupList)
+	r.With(requireAdmin).Get("/system/backups/{name}", s.handleBackupDownload)
+	r.With(requireAdmin).Delete("/system/backups/{name}", s.handleBackupDelete)
 	r.With(requireAdmin).Post("/hosts/{hostID}/agent/update", s.handleAgentUpdate)
 	r.With(requireAdmin).Post("/agents/update", s.handleAgentsUpdate)
 }

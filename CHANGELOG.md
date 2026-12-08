@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Database backups in Settings → BoxShip updates.** The copies BoxShip makes before a server
+  update are listed with their date and size, and can be downloaded or deleted (admins only).
+  The guide explains how to restore one on the server.
+- **The pre-update backup is optional.** The Update server confirmation has a switch "Back up the
+  database first", on by default. Turned off, the update runs without a copy and its log says so;
+  rolling back to the previous version still works.
+
 ## 1.13.0 — 2026-12-08
 
 ### Removed

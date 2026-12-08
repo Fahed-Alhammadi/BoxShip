@@ -433,7 +433,10 @@ release notes.
 **Update server:**
 
 1. BoxShip copies its database to `/data/backups/` (`backup-<from>-to-<to>-<time>.db`, the
-   last three are kept). If the copy fails, nothing changes.
+   last three are kept). If the copy fails, nothing changes. The confirmation has a switch
+   **Back up the database first** (on each time it opens); turned off, no copy is made and the
+   job log says so. The image rollback below works either way; only the copy of your data is
+   missing.
 2. It starts a short-lived **updater** container on its own host, from its **current** image (the
    version that is known to work decides about the rollback).
 3. The updater recreates the BoxShip container from the new image with the same settings
@@ -443,6 +446,12 @@ release notes.
    the image tag goes back.
 4. The page shows "Updating BoxShip…" during the restart, reloads when the server answers, and
    shows the result. The updater is removed afterwards. You stay signed in.
+
+**Database backups:** the section below lists the copies with their date and size. **Download**
+saves one to your computer; **Delete** removes it from the server after a confirmation. A backup is
+the whole database: password hashes, two-factor and registry secrets (encrypted with
+`secret.key`, which is not in it), users, stacks and settings, so keep downloaded copies safe.
+Restoring one is done on the server, see [Backups](#backups).
 
 **Agents:** the Agents table lists each agent's version. **Update agent** updates one host,
 **Update all agents** updates every online agent one at a time and stops at the first failure.
@@ -579,6 +588,19 @@ Everything BoxShip keeps is in `./data`: the database (`boxship.db`), `secret.ke
 two-factor secrets, registry passwords and stack `.env` files; without it they cannot be read) and
 the update backups in `./data/backups/`. Back up the whole folder. Each agent's `./data` holds only
 its key; if it is lost, re-pair the host.
+
+**Restoring a database backup.** BoxShip cannot replace its own database while it runs, so this is
+done on the server, in the folder with `docker-compose.yaml`:
+
+```sh
+docker compose stop boxship
+cp data/backups/backup-<from>-to-<to>-<time>.db data/boxship.db
+rm -f data/boxship.db-wal data/boxship.db-shm
+docker compose start boxship
+```
+
+Everything changed after the backup was made is lost. A backup from an older 1.x version works
+with a newer one: database changes within a major version only add.
 
 ### How the container starts
 

@@ -19,9 +19,21 @@ const agent = (over: Partial<AgentUpdate>): AgentUpdate => ({
   ...over,
 });
 
-function api(sys: SystemUpdate, job: UpdateJob = b4Job({ kind: "agent", target: "nas" })) {
+const BACKUP = "backup-1.0.0-to-1.1.0-20261208T043934Z.db";
+const backupList = (names: string[]) => ({
+  folder: "/data/backups",
+  backups: names.map((name) => ({ name, size: 2_621_440, createdAt: "2026-12-08T04:39:34Z" })),
+});
+
+function api(sys: SystemUpdate, job: UpdateJob = b4Job({ kind: "agent", target: "nas" }), backups: string[] = []) {
+  let left = [...backups];
   return mockFetch((url, init) => {
     const method = init.method ?? "GET";
+    if (url === "/api/system/backups" && method === "GET") return jsonResponse(200, backupList(left));
+    if (url.startsWith("/api/system/backups/") && method === "DELETE") {
+      left = left.filter((n) => url !== `/api/system/backups/${n}`);
+      return new Response(null, { status: 204 });
+    }
     if (url === "/api/system/update" && method === "GET") return jsonResponse(200, sys);
     if (url === "/api/settings/server") return jsonResponse(200, { values: { selfUpdateHealthSeconds: 120 } });
     if (url === `/api/updates/jobs/${B4_JOB}`) return jsonResponse(200, job);
@@ -98,6 +110,7 @@ describe("BoxShipUpdatesPage", () => {
       if (url === "/api/system/update" && method === "GET") return jsonResponse(200, b4System());
       if (url === "/api/settings/server") return jsonResponse(200, { values: {} });
       if (url === "/api/system/update/check") return jsonResponse(200, { status: "failed", error: "registry unreachable" });
+      if (url === "/api/system/backups") return jsonResponse(200, backupList([]));
       return jsonResponse(404, { error: "not found" });
     });
     renderPage();
@@ -117,12 +130,45 @@ describe("BoxShipUpdatesPage", () => {
     await user.click(screen.getByRole("button", { name: "Update server" }));
     const dialog = screen.getByRole("dialog", { name: "Update BoxShip to 1.1.0?" });
     expect(dialog).toHaveTextContent("you stay signed in");
-    expect(dialog).toHaveTextContent("The database is backed up first.");
+    expect(within(dialog).getByRole("checkbox", { name: "Back up the database first" })).toBeChecked();
     expect(dialog).toHaveTextContent("the current one is restored automatically");
     await user.click(within(dialog).getByRole("button", { name: "Update server" }));
 
     expect(await screen.findByRole("alertdialog", { name: "Updating BoxShip…" })).toBeInTheDocument();
-    expect(JSON.parse(String(b4Calls(fetch, "POST", "/api/system/update")[0].body))).toEqual({ digest: B4_REMOTE });
+    expect(JSON.parse(String(b4Calls(fetch, "POST", "/api/system/update")[0].body))).toEqual({ digest: B4_REMOTE, backup: true });
+  });
+
+  it("updates the server without a backup when the admin turns it off", async () => {
+    const fetch = api(b4System({ available }));
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Update server" }));
+    const dialog = screen.getByRole("dialog", { name: "Update BoxShip to 1.1.0?" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Back up the database first" }));
+    expect(dialog).toHaveTextContent("No copy is made");
+    await user.click(within(dialog).getByRole("button", { name: "Update server" }));
+    expect(await screen.findByRole("alertdialog", { name: "Updating BoxShip…" })).toBeInTheDocument();
+    expect(JSON.parse(String(b4Calls(fetch, "POST", "/api/system/update")[0].body))).toEqual({ digest: B4_REMOTE, backup: false });
+  });
+
+  it("lists the database backups with a download link and deletes one after confirming", async () => {
+    const fetch = api(b4System(), undefined, [BACKUP]);
+    renderPage();
+    const section = (await screen.findByRole("group", { name: "Database backups" })) as HTMLElement;
+    expect(await within(section).findByText(BACKUP)).toBeInTheDocument();
+    expect(section).toHaveTextContent("/data/backups");
+    expect(section).toHaveTextContent("2.5 MiB");
+    const link = within(section).getByRole("link", { name: `Download ${BACKUP}` });
+    expect(link).toHaveAttribute("href", `/api/system/backups/${BACKUP}`);
+    expect(link).toHaveAttribute("download", BACKUP);
+
+    const user = userEvent.setup();
+    await user.click(within(section).getByRole("button", { name: `Delete ${BACKUP}` }));
+    const dialog = screen.getByRole("dialog", { name: "Delete this backup?" });
+    expect(dialog).toHaveTextContent("cannot be brought back");
+    await user.click(within(dialog).getByRole("button", { name: "Delete backup" }));
+    expect(await within(section).findByText(/No backups yet/)).toBeInTheDocument();
+    expect(b4Calls(fetch, "DELETE", `/api/system/backups/${BACKUP}`)).toHaveLength(1);
   });
 
   it("says when the new version is not downloaded yet", async () => {
@@ -176,7 +222,9 @@ describe("BoxShipUpdatesPage", () => {
         ? jsonResponse(409, { error: "a BoxShip update is running" })
         : url === "/api/system/update"
           ? jsonResponse(200, b4System({ available }))
-          : jsonResponse(404, {}),
+          : url === "/api/system/backups"
+            ? jsonResponse(200, backupList([]))
+            : jsonResponse(404, {}),
     );
     renderPage();
     const user = userEvent.setup();
@@ -201,6 +249,8 @@ describe("BoxShipUpdatesPage", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The update was rolled back: the new version was not healthy");
     expect(alert).toHaveTextContent("BoxShip 1.0.0 is running.");
+    // The fixture job has no "Database backed up" step: the alert does not claim one.
+    expect(alert).not.toHaveTextContent("backed up");
   });
 
   it("shows load errors", async () => {
