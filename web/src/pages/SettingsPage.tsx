@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { ChevronRight, CircleArrowUp, Library, Mail, Palette, Server, SunMoon, Users } from "lucide-react";
+import { ChevronRight, CircleArrowUp, Library, Mail, Server, SunMoon, Users } from "lucide-react";
 import { displayName } from "../api/types";
 import { useAuth } from "../auth/context";
 import { Avatar } from "../components/Avatar";
@@ -93,16 +93,6 @@ export function SettingsPage() {
             }
             title="Email"
             detail="Mail server, notifications and password reset links"
-          />
-          <NavRow
-            to="/settings/branding"
-            icon={
-              <Tile color="#db2777">
-                <Palette />
-              </Tile>
-            }
-            title="Branding"
-            detail="App name, logo, colour and login banner"
           />
           <NavRow
             to="/settings/updates"

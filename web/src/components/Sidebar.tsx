@@ -29,8 +29,8 @@ import { useMetricsSummary } from "../api/metrics";
 import type { HostStatus } from "../api/types";
 import { useUpdatesSummary } from "../api/updates";
 import { useAuth } from "../auth/context";
-import { useBranding } from "../branding/useBranding";
-import { BrandMark } from "./BrandMark";
+import { Logo } from "./Logo";
+import { APP_NAME } from "../config";
 
 type Icon = ComponentType<LucideProps>;
 
@@ -363,7 +363,6 @@ export function Sidebar({
   onToggle?: () => void;
 }) {
   const { state } = useAuth();
-  const { appName } = useBranding();
   if (state.status !== "authenticated") return null;
   const { user } = state;
   const rail = collapsed;
@@ -371,9 +370,9 @@ export function Sidebar({
 
   return (
     <div className="flex h-full flex-col border-r border-line bg-chrome">
-      <Link to="/" title={rail ? appName : undefined} className={`flex h-14 shrink-0 items-center gap-2.5 border-b border-line ${rail ? "justify-center" : "px-4"}`}>
-        <BrandMark size={28} />
-        <span className={rail ? "sr-only" : "truncate text-lg font-semibold tracking-tight"}>{appName}</span>
+      <Link to="/" title={rail ? APP_NAME : undefined} className={`flex h-14 shrink-0 items-center gap-2.5 border-b border-line ${rail ? "justify-center" : "px-4"}`}>
+        <Logo size={28} />
+        <span className={rail ? "sr-only" : "truncate text-lg font-semibold tracking-tight"}>{APP_NAME}</span>
       </Link>
       <div className={`min-h-0 flex-1 overflow-y-auto pb-4 ${rail ? "px-2.5 pt-3" : "px-3"}`}>
         {hostId && <HostNav hostId={hostId} rail={rail} />}

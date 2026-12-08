@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- **Settings → Branding.** The custom app name, logo, browser-tab icon, accent colour and sign-in
+  banner are gone; BoxShip always shows its own name and logo. The `/api/branding` routes no
+  longer exist, so the sign-in page reads nothing before you sign in except whether to offer
+  "Forgot password?" and passkeys. Branding saved by an earlier version stays in the database
+  unused and is no longer shown.
+
 ## 1.12.0 — 2026-12-07
 
 ### Added

@@ -91,15 +91,8 @@ describe("Settings", () => {
     expect(await within(main).findByRole("link", { name: /Registries/ })).toHaveAttribute("href", "/settings/registries");
   });
 
-  it("shows the Branding row to admins only (Milestone 5)", async () => {
+  it("has no Branding row", async () => {
     renderAt("/settings");
-    const row = await screen.findByRole("link", { name: /Branding/ });
-    expect(row).toHaveAttribute("href", "/settings/branding");
-    expect(row).toHaveTextContent("App name, logo, colour and login banner");
-  });
-
-  it("hides the Branding row from non-admins", async () => {
-    renderAt("/settings", false);
     expect(await screen.findByRole("link", { name: "About BoxShip" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Branding/ })).not.toBeInTheDocument();
   });

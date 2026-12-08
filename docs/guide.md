@@ -1,7 +1,7 @@
 # BoxShip guide
 
 The full reference for running BoxShip: remote hosts, stacks, templates, registries, metrics, GPUs,
-branding, image updates, updating BoxShip itself, every setting, reverse proxies and the security
+image updates, updating BoxShip itself, every setting, reverse proxies and the security
 design. For installation and a short overview, see the [README](../README.md).
 
 ## Contents
@@ -13,7 +13,6 @@ design. For installation and a short overview, see the [README](../README.md).
 - [Selecting several items](#selecting-several-items)
 - [Metrics](#metrics)
 - [GPU](#gpu)
-- [Branding](#branding)
 - [Email](#email)
 - [Image updates](#image-updates)
 - [Updating BoxShip](#updating-boxship)
@@ -297,24 +296,6 @@ and which GPUs the host has.
 - **No GPU on the host:** the form and the stack editor warn, but do not refuse (some setups only
   expose GPUs through CDI); if the engine then cannot start the container, its error message is
   shown.
-
-## Branding
-
-**Settings → Branding** (administrators) sets the app name (up to 40 characters), the
-logo, the browser-tab icon, a banner on the sign-in page (plain text, up to 500 characters and 10
-lines) and an accent colour (a hex value; the dark-mode shade is derived from it, and a low
-contrast is pointed out). A live preview shows the sign-in card in light and dark mode, and
-**Reset to BoxShip** puts everything back. Changes apply at once, also on the sign-in page.
-
-- **Images are PNG or JPEG only.** The logo may be up to 1 MiB and 16-1024 pixels per side; the
-  icon must be square, 16-256 pixels, up to 256 KiB. The server decodes every upload and stores a
-  fresh PNG of it, which also drops metadata and anything hidden in the file.
-- **No SVG:** an SVG is a document that can carry scripts and links, and cleaning one reliably
-  needs a parser BoxShip would have to trust; converting it to pixels needs a renderer it does
-  not ship. SVG uploads are refused.
-- The name and banner are shown as plain text everywhere (no Markdown, no links). Branding is
-  public: the sign-in page reads it before anyone signs in.
-- The About page always says "About BoxShip", with BoxShip's own logo and version.
 
 ## Email
 
@@ -718,9 +699,6 @@ its own rate-limit identity.
   server's own clock, and the number of containers and series stored per host is capped, so a
   compromised agent cannot fill the database. The `/proc` mount is read-only. The disk helper runs
   as `nobody` without network or capabilities and only sees two folders read-only.
-- **Branding**. Three read-only routes answer without signing in: the branding the sign-in
-  page needs (name, banner, colour, logo, icon). Images are re-encoded as PNG and
-  served with `nosniff` and a sandboxing content security policy; text is plain text.
 - **Image updates**. An update installs only the image whose digest you saw (pulled by
   digest; the engine checks the content against it), and the old container is removed only after
   the new one has proven itself. Docker Hub is asked with `HEAD` requests only, and the server

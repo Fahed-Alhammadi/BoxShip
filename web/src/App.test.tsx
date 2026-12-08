@@ -153,18 +153,6 @@ describe("App routes", () => {
     await waitFor(() => expect(screen.queryByLabelText("Loading page")).not.toBeInTheDocument());
   });
 
-  // Area B4: branding.
-  const brandingMock: ExtraMock = (url) =>
-    url === "/api/branding"
-      ? jsonResponse(200, { appName: "BoxShip", loginBanner: "", accentColor: "", logo: null, favicon: null })
-      : undefined;
-  const brandingCases: [string, RegExp][] = [["/settings/branding", /^Branding$/]];
-  it.each(brandingCases)("%s renders its page (branding)", async (route, heading) => {
-    renderApp(route, {}, brandingMock);
-    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByLabelText("Loading page")).not.toBeInTheDocument());
-  });
-
   // Milestone 6 routes. Area B4: image updates and BoxShip updates (it
   // adds its API answers to updatesMock when the pages replace the
   // placeholders; the headings stay).

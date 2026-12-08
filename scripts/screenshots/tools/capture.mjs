@@ -3,7 +3,6 @@
 //   main     : everything except the phases below
 //   settings : 19, 54 (run after `node seed.mjs reset-settings`)
 //   job      : 52 and, part-way through the same job, 59 (uses up grafana's update)
-//   brand    : 48, 49 (run after `node seed.mjs branding`)
 // Playwright from a global install; PLAYWRIGHT=<path to its index.mjs> to use another.
 const { chromium } = await import(process.env.PLAYWRIGHT ?? "/opt/homebrew/lib/node_modules/playwright/index.mjs");
 import { mkdirSync } from "node:fs";
@@ -232,10 +231,6 @@ const shots = {
       await p.getByText(/Updated|done|Done/).first().waitFor({ timeout: 60000 }).catch(() => {});
       await p.waitForTimeout(2000);
     }],
-  ],
-  brand: [
-    ["48-branding", {}, async (p) => go(p, "/settings/branding", 2500)],
-    ["49-sign-in-branded", { anon: true }, async (p) => go(p, "/login", 2500)],
   ],
 };
 

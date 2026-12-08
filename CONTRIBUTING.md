@@ -78,7 +78,7 @@ internal/
   auth/  secret/      passwords, sessions, TOTP, recovery codes; data/secret.key sealing
   store/              SQLite store and migrations
   templates/          app templates; safefetch/ is their guarded HTTPS client
-  branding/  settings/  Settings → Branding and Settings → Server
+  settings/           Settings → Server
   config/  validate/  webui/  environment, input checks, the embedded UI
   e2e/                in-process end-to-end tests: server, real agents and fake engines
 web/                  React + TypeScript UI (built into internal/webui/dist and embedded)

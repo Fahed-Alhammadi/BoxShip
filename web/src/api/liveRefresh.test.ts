@@ -28,7 +28,6 @@ describe("startLiveRefresh", () => {
     expect(predicate({ queryKey: ["overview", "local"] })).toBe(true);
     expect(predicate({ queryKey: ["images", "local"] })).toBe(true);
     expect(predicate({ queryKey: ["updates", "host", "local"] })).toBe(true);
-    expect(predicate({ queryKey: ["branding"] })).toBe(false);
   });
 
   it("ignores reads and account changes", async () => {

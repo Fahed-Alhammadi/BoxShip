@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/fahed-alhammadi/boxship/internal/auth"
-	"github.com/fahed-alhammadi/boxship/internal/branding"
 	"github.com/fahed-alhammadi/boxship/internal/config"
 	"github.com/fahed-alhammadi/boxship/internal/docker"
 	"github.com/fahed-alhammadi/boxship/internal/hostprobe"
@@ -108,10 +107,6 @@ func runServer(ctx context.Context, getenv func(string) string) error {
 	if runtime.GOOS == "linux" {
 		localProbe = hostprobe.NewLocal(hostprobe.LocalConfig{HostProc: hostprobe.HostProcPath, OwnProc: hostprobe.OwnProcPath})
 	}
-	brand, err := branding.New(ctx, st)
-	if err != nil {
-		return err
-	}
 	registry := hosts.NewMulti(local, hub)
 	collector := metrics.New(metrics.Config{
 		Store: st, Hosts: registry, Settings: svc.Get, Logger: logger,
@@ -178,7 +173,6 @@ func runServer(ctx context.Context, getenv func(string) string) error {
 
 		LocalProbe: localProbe,
 		Metrics:    collector,
-		Branding:   brand,
 
 		Updates:    checker,
 		Updater:    updater,

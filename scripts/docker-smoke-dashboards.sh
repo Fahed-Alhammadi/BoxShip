@@ -2,8 +2,8 @@
 # Dashboards smoke test on a real engine (Milestone 5): host and container
 # metrics with the server running as PUID with no capabilities and the
 # host's /proc mounted read-only (and without that mount), the disk helper,
-# history, the live socket, an agent host, a GPU request on a host without a
-# GPU, and branding.
+# history, the live socket, an agent host and a GPU request on a host
+# without a GPU.
 # Usage: scripts/docker-smoke-dashboards.sh IMAGE   (e.g. boxship:ci)
 # Needs docker, curl, jq, openssl, python3, base64 and Node 22 or later
 # (scripts/ws-probe.mjs), like the other smoke tests. Network use: busybox
@@ -234,52 +234,9 @@ done
 
 # Checks that need no ticks run while the collector gathers history.
 
-step "branding: a PNG logo is served to anyone as image/png with nosniff and a sandbox CSP"
-base64 -d >"$WORK/logo.png" <<<'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mNQTX5NEmIY1TCqYfhqAAB2SXMQ7LkbdQAAAABJRU5ErkJggg=='
-anon GET /branding/logo
-want 404 "the logo before an upload"
-call PUT /branding/logo -H 'Content-Type: image/png' --data-binary "@$WORK/logo.png"
-want 200 "logo upload"
-jq -e '.width == 16 and .height == 16 and (.url | startswith("/api/branding/logo?v="))' <<<"$BODY" >/dev/null || fail "logo answer: $BODY"
-LOGO_URL="$(jq -r .url <<<"$BODY")"
-anon GET /branding/logo
-want 200 "anonymous GET of the logo"
-[ "$(header content-type)" = image/png ] || fail "logo Content-Type: $(header content-type)"
-[ "$(header x-content-type-options)" = nosniff ] || fail "logo without nosniff: $(cat "$WORK/anon.h")"
-[[ "$(header content-security-policy)" == *sandbox* ]] || fail "logo CSP: $(header content-security-policy)"
-[ "$(head -c 4 "$WORK/anon.body" | tail -c 3)" = PNG ] || fail "the logo is not a PNG"
-anon GET "${LOGO_URL#/api}"
-want 200 "versioned logo"
-[[ "$(header cache-control)" == *immutable* ]] || fail "versioned logo Cache-Control: $(header cache-control)"
-anon HEAD /branding/logo
-want 200 "HEAD of the logo"
-[ "$(header content-type)" = image/png ] || fail "HEAD Content-Type: $(header content-type)"
-
-step "branding: SVG is refused with 415; changes need an admin session"
-call PUT /branding/logo -H 'Content-Type: image/svg+xml' \
-  --data-binary '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
-want 415 "SVG upload"
-call PUT /branding/logo -H 'Content-Type: image/png' \
-  --data-binary '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
-want 415 "SVG declared as PNG"
-anon PUT /branding/logo -H 'X-Requested-With: boxship' -H 'Content-Type: image/png' --data-binary "@$WORK/logo.png"
-want 401 "anonymous upload"
-
-step "branding: the name is public; reset to BoxShip"
-jcall PUT /branding '{"appName":"Smoke Ops","loginBanner":"Smoke test only","accentColor":"#AA3300"}'
-want 200 "set the branding text"
+step "no branding routes: /api/branding needs a session like any other path"
 anon GET /branding
-want 200 "anonymous GET /api/branding"
-jq -e '.appName == "Smoke Ops" and .loginBanner == "Smoke test only" and .accentColor == "#aa3300" and .logo.width == 16' \
-  <<<"$BODY" >/dev/null || fail "public branding: $BODY"
-call DELETE /branding/logo
-want 204 "remove the logo"
-jcall PUT /branding '{"appName":"BoxShip","loginBanner":"","accentColor":""}'
-want 200 "reset the branding text"
-anon GET /branding
-jq -e '.appName == "BoxShip" and .logo == null and .favicon == null' <<<"$BODY" >/dev/null || fail "after reset: $BODY"
-anon GET /branding/logo
-want 404 "the logo after reset"
+want 401 "anonymous GET /api/branding"
 
 step "GPU: this host reports no GPU support, with a reason"
 call GET "/hosts/local/gpus?refresh=1"

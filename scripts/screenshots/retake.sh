@@ -1,6 +1,6 @@
 #!/bin/bash
 # Retake every screenshots/web/*.png from the current working tree:
-# build → up → seed → capture (4 phases, in the order that keeps state clean) → down.
+# build → up → seed → capture (3 phases, in the order that keeps state clean) → down.
 # Usage: scripts/screenshots/retake.sh [outdir]   (default: <repo>/screenshots/web)
 # Needs Go, Node 22+, npm and a global Playwright install (see README.md here).
 set -euo pipefail
@@ -19,7 +19,4 @@ node tools/capture.mjs "$OUT" main
 node seed.mjs reset-settings
 node tools/capture.mjs "$OUT" settings
 node tools/capture.mjs "$OUT" job
-node seed.mjs branding
-node tools/capture.mjs "$OUT" brand
-node seed.mjs reset-branding
 echo "screenshots written to $OUT"

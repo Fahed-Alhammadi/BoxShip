@@ -1,8 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { setTabApp, tabTitleFor, useTabTitle } from "./tabTitle";
-
-afterEach(() => setTabApp("BoxShip"));
+import { tabTitleFor, useTabTitle } from "./tabTitle";
 
 describe("tab title", () => {
   it("names the page and, on a host's pages, the host", () => {
@@ -20,11 +18,9 @@ describe("tab title", () => {
   it("puts the page in front of the app's name and takes it away again", () => {
     const { rerender, unmount } = renderHook(({ t }) => useTabTitle(t), { initialProps: { t: "Images · atlas" } });
     expect(document.title).toBe("Images · atlas · BoxShip");
-    setTabApp("Harbor Ops");
-    expect(document.title).toBe("Images · atlas · Harbor Ops");
     rerender({ t: "Volumes · atlas" });
-    expect(document.title).toBe("Volumes · atlas · Harbor Ops");
+    expect(document.title).toBe("Volumes · atlas · BoxShip");
     unmount();
-    expect(document.title).toBe("Harbor Ops");
+    expect(document.title).toBe("BoxShip");
   });
 });

@@ -10,7 +10,6 @@ import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 // Every page except the first screens (sign-in, its two password pages and the host list) loads
 // on demand; the Suspense fallback lives in Layout and HostLayout.
 const AdoptPage = lazyPage(() => import("./pages/stacks/AdoptPage"), "AdoptPage");
-const BrandingPage = lazyPage(() => import("./pages/settings/BrandingPage"), "BrandingPage");
 const AboutPage = lazyPage(() => import("./pages/AboutPage"), "AboutPage");
 const AccountPage = lazyPage(() => import("./pages/AccountPage"), "AccountPage");
 const ChangePasswordPage = lazyPage(() => import("./pages/account/ChangePasswordPage"), "ChangePasswordPage");
@@ -88,7 +87,6 @@ export function App() {
         <Route path="/settings/account/two-factor" element={<TwoFactorPage />} />
         <Route path="/settings/server" element={<ServerSettingsPage />} />
         <Route path="/settings/email" element={<EmailSettingsPage />} />
-        <Route path="/settings/branding" element={<BrandingPage />} />
         <Route path="/settings/users" element={<UsersPage />} />
         <Route path="/settings/users/:userId" element={<UserDetailPage />} />
         <Route path="/settings/teams/:teamId" element={<TeamDetailPage />} />

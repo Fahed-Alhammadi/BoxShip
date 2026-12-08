@@ -1,4 +1,4 @@
-// Single place for the product name and public links; custom branding replaces the name later.
+// Single place for the product name and public links.
 export const APP_NAME = "BoxShip";
 export const COPYRIGHT = "© 2026 Fahed Alhammadi. All rights reserved.";
 

@@ -1,21 +1,13 @@
 // The browser tab's title: the page first, then the host, then the app's
 // name ("Containers · atlas · BoxShip"), so tabs, history and bookmarks say
-// where they lead. The branding owns the app's name; the page in view owns
-// the rest.
+// where they lead.
 import { useEffect } from "react";
 import { APP_NAME } from "./config";
 
-let app = APP_NAME;
 let page = "";
 
 function render(): void {
-  document.title = page ? `${page} · ${app}` : app;
-}
-
-/** The app's name in the tab title (the built-in name or the branding's). */
-export function setTabApp(name: string): void {
-  app = name || APP_NAME;
-  render();
+  document.title = page ? `${page} · ${APP_NAME}` : APP_NAME;
 }
 
 /** Shows `title` in front of the app's name while the calling page is in view. */
@@ -50,7 +42,6 @@ const SETTINGS_PAGES: Record<string, string> = {
   account: "Account",
   server: "Server",
   email: "Email",
-  branding: "Branding",
   users: "Users and teams",
   teams: "Users and teams",
   registries: "Registries",

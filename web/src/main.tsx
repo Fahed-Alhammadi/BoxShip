@@ -5,7 +5,6 @@ import { BrowserRouter } from "react-router";
 import { App } from "./App";
 import { startLiveRefresh } from "./api/liveRefresh";
 import { AuthProvider } from "./auth/AuthProvider";
-import { BrandingProvider } from "./branding/BrandingProvider";
 import { APP_NAME } from "./config";
 import { initTheme } from "./theme";
 import "./index.css";
@@ -21,13 +20,11 @@ startLiveRefresh(queryClient);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrandingProvider>
-        <BrowserRouter>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
-        </BrowserRouter>
-      </BrandingProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
 );

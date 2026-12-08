@@ -363,8 +363,8 @@ export interface TemplatesResponse {
   templates: Template[] | null;
 }
 
-// ---- Milestone 5: metrics, GPU and branding (mirror internal/metrics,
-// internal/server/gpu_types.go, internal/hostprobe and internal/branding) ----
+// ---- Milestone 5: metrics and GPU (mirror internal/metrics,
+// internal/server/gpu_types.go and internal/hostprobe) ----
 
 /** One host sample (history bucket or live frame); null = not measured (a gap, never 0). */
 export interface HostPoint {
@@ -524,16 +524,6 @@ export interface GpuReadings {
   at: number;
   /** Why there are no readings. */
   note?: string;
-}
-
-/** GET /api/branding (public). Text is plain text: always rendered as text nodes. */
-export interface Branding {
-  appName: string;
-  loginBanner: string;
-  /** "" = the built-in accent; otherwise "#rrggbb". */
-  accentColor: string;
-  logo?: { url: string; width: number; height: number } | null;
-  favicon?: { url: string } | null;
 }
 
 // Milestone 6: image updates and BoxShip updates. These mirror

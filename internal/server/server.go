@@ -11,7 +11,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/fahed-alhammadi/boxship/internal/auth"
-	"github.com/fahed-alhammadi/boxship/internal/branding"
 	"github.com/fahed-alhammadi/boxship/internal/config"
 	"github.com/fahed-alhammadi/boxship/internal/hostprobe"
 	"github.com/fahed-alhammadi/boxship/internal/hosts"
@@ -89,8 +88,6 @@ type Deps struct {
 	// Metrics is the metrics collector (history and live hub); nil in
 	// tests that do not need it (metrics routes then answer without data).
 	Metrics *metrics.Collector
-	// Branding is the admin-set branding; nil means the built-in values.
-	Branding *branding.Service
 
 	// Milestone 6. Each is nil in tests that do not need it (the routes
 	// then answer 503).
@@ -156,7 +153,6 @@ type server struct {
 	metricsState     metricsState     // metrics_handlers.go (B1)
 	gpuState         gpuState         // gpu.go (B3): the per-host GPU info cache, …
 	gpuReadingsState gpuReadingsState // gpu_readings.go: the per-host GPU readings cache
-	brandingState    brandingState    // branding.go (B4)
 
 	// Milestone 6 per-area state, same rules.
 	updatesState    updatesState    // updates_check.go (B1)
@@ -179,11 +175,10 @@ type server struct {
 var publicPaths = []string{"/api/health", "/api/auth/login", "/api/auth/login/2fa", "/api/agent/connect",
 	"/api/auth/forgot", "/api/auth/reset", "/api/auth/passkey/begin", "/api/auth/passkey/finish"}
 
-// publicReadPaths are served without a session for GET and HEAD only: what
-// the login page needs to show the branding (Milestone 5). Changing them
-// (PUT, DELETE) needs an admin session as everywhere else. /auth/options
-// tells the login page whether to offer "Forgot password?" and passkeys.
-var publicReadPaths = []string{"/api/branding", "/api/branding/logo", "/api/branding/favicon", "/api/auth/options"}
+// publicReadPaths are served without a session for GET and HEAD only:
+// /auth/options tells the login page whether to offer "Forgot password?"
+// and passkeys.
+var publicReadPaths = []string{"/api/auth/options"}
 
 // New builds the HTTP handler.
 func New(d Deps) http.Handler {
@@ -264,7 +259,6 @@ func newServer(d Deps) (*server, http.Handler) {
 		s.registryRoutes(api) // routes_registries.go: /registries… (list for everyone, changes admin)
 		s.templateRoutes(api) // routes_templates.go: /templates…, /hosts/{hostID}/templates/{id}/stack
 		// Milestone 5 areas, each from its own file.
-		s.brandingRoutes(api) // routes_branding.go (B4): /branding… (GET public, changes admin)
 		if s.Hosts != nil {
 			// Each area registers its routes from its own file.
 			s.hostRoutes(api)          // host_handlers.go: hosts, overview, disk usage

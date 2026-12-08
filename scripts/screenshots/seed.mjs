@@ -3,11 +3,8 @@
 //                            stacks, registries, 24 h metrics history,
 //                            update checks, short metrics intervals)
 //   node seed.mjs reset-settings   Server settings back to defaults
-//   node seed.mjs branding         custom name, accent, banner, logo, favicon (48, 49)
-//   node seed.mjs reset-branding   default brand again
 import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { deflateSync } from "node:zlib";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { login, BASE } from "./tools/api.mjs";
@@ -28,17 +25,6 @@ if (cmd === "reset-settings") {
   const s = await c.get("/settings/server");
   await c.put("/settings/server", s.defaults);
   log("server settings reset to defaults");
-  process.exit(0);
-}
-if (cmd === "branding") {
-  await brandingOn();
-  process.exit(0);
-}
-if (cmd === "reset-branding") {
-  await c.put("/branding", { appName: "", loginBanner: "", accentColor: "" });
-  await c.del("/branding/logo", undefined, { ok: false });
-  await c.del("/branding/favicon", undefined, { ok: false });
-  log("branding reset");
   process.exit(0);
 }
 if (cmd !== "all") throw new Error("unknown command " + cmd);
@@ -348,50 +334,4 @@ function loadOf(name) {
     qbittorrent: [3.2, 410, 1.3 * MiB, 420e3, 0, 1.3 * MiB], "immich-server": [2.0, 720, 60e3, 30e3, 300e3, 90e3],
   }[name] ?? [0.6, 120, 15e3, 9e3, 2e3, 6e3];
   return { cpu: t[0], mem: t[1] * MiB, rx: t[2], tx: t[3], br: t[4], bw: t[5] };
-}
-
-// ---------------------------------------------------------------- branding
-
-async function brandingOn() {
-  await c.put("/branding", { appName: "Harbor Ops", loginBanner: "Authorised staff only. Sign-ins are logged.", accentColor: "#0f766e" });
-  for (const [kind, size] of [["logo", 256], ["favicon", 64]]) {
-    const r = await fetch(`${BASE}/api/branding/${kind}`, { method: "PUT", headers: { "Content-Type": "image/png", "X-Requested-With": "boxship", "X-CSRF-Token": c.csrf, Cookie: c.cookie }, body: logoPNG(size) });
-    if (!r.ok) throw new Error(`branding ${kind}: ${r.status} ${await r.text()}`);
-  }
-  log("branding: Harbor Ops, teal accent, banner, logo and favicon");
-}
-
-// logoPNG draws a teal rounded tile with a white anchor-like ring (no external files).
-function logoPNG(n) {
-  const px = Buffer.alloc(n * (n * 4 + 1));
-  const r = n * 0.22, cx = n / 2, cy = n / 2;
-  for (let y = 0; y < n; y++) {
-    px[y * (n * 4 + 1)] = 0;
-    for (let x = 0; x < n; x++) {
-      const i = y * (n * 4 + 1) + 1 + x * 4;
-      const dx = Math.max(r - x, 0, x - (n - 1 - r)), dy = Math.max(r - y, 0, y - (n - 1 - r));
-      const inTile = dx * dx + dy * dy <= r * r;
-      const d = Math.hypot(x - cx, y - cy);
-      const ring = d > n * 0.2 && d < n * 0.29;
-      const bar = Math.abs(x - cx) < n * 0.045 && y > n * 0.2 && y < n * 0.8;
-      const cross = Math.abs(y - n * 0.33) < n * 0.04 && Math.abs(x - cx) < n * 0.16;
-      const t = y / n;
-      const [R, G, B] = ring || bar || cross ? [255, 255, 255] : [Math.round(13 + 10 * t), Math.round(148 - 40 * t), Math.round(136 - 30 * t)];
-      px[i] = R; px[i + 1] = G; px[i + 2] = B; px[i + 3] = inTile ? 255 : 0;
-    }
-  }
-  const chunk = (type, data) => {
-    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
-    const td = Buffer.concat([Buffer.from(type), data]);
-    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td) >>> 0);
-    return Buffer.concat([len, td, crc]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(n, 0); ihdr.writeUInt32BE(n, 4); ihdr[8] = 8; ihdr[9] = 6;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(px)), chunk("IEND", Buffer.alloc(0))]);
-}
-function crc32(buf) {
-  let c = ~0;
-  for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); }
-  return ~c;
 }

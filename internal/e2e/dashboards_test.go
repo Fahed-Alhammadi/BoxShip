@@ -4,8 +4,7 @@ package e2e
 // metrics collector (on the wall clock, with a short interval), the local
 // host's probe and each agent's probe reading temporary proc trees copied
 // from internal/hostprobe/testdata, real agents over the tunnel, a raw
-// (hostile) agent, GPU detection from engine-info fixtures and the
-// branding API.
+// (hostile) agent and GPU detection from engine-info fixtures.
 
 import (
 	"bytes"
@@ -14,11 +13,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"image"
-	"image/color"
-	"image/jpeg"
-	"image/png"
-	"io"
 	"log/slog"
 	"math"
 	"net/http"
@@ -36,7 +30,6 @@ import (
 	"github.com/moby/moby/api/types/container"
 
 	"github.com/fahed-alhammadi/boxship/internal/agent"
-	"github.com/fahed-alhammadi/boxship/internal/branding"
 	"github.com/fahed-alhammadi/boxship/internal/compose"
 	"github.com/fahed-alhammadi/boxship/internal/docker"
 	"github.com/fahed-alhammadi/boxship/internal/docker/enginetest"
@@ -151,7 +144,7 @@ func (p *procStepper) Counters(ctx context.Context) (hostprobe.Counters, error) 
 func (p *procStepper) Facts(ctx context.Context) (hostprobe.Facts, error) { return p.inner.Facts(ctx) }
 
 // dashEnv is env with the Milestone 5 dependencies: DB-backed settings,
-// branding, the local probe and a running metrics collector.
+// the local probe and a running metrics collector.
 type dashEnv struct {
 	*env
 	svc       *settings.Service
@@ -170,11 +163,7 @@ func newDashEnv(t *testing.T, tick int, localProbe hostprobe.Probe, before func(
 		if err != nil {
 			t.Fatal(err)
 		}
-		brand, err := branding.New(ctx, d.Store)
-		if err != nil {
-			t.Fatal(err)
-		}
-		d.Settings, d.Branding, d.LocalProbe = svc, brand, localProbe
+		d.Settings, d.LocalProbe = svc, localProbe
 		hub := d.Hub
 		d.Metrics = metrics.New(metrics.Config{
 			Store: d.Store, Hosts: d.Hosts, Logger: d.Logger,
@@ -249,7 +238,7 @@ const gpuCompose = "services:\n  train:\n    image: nvidia/cuda:12.4.0-base-ubun
 // (one with the host's /proc, one without, one too old for host metrics)
 // through the real collector; summary, history, container rows, live
 // view, retention, access; GPU detection, a GPU request through create
-// and recreate, stack GPU warnings; branding.
+// and recreate, stack GPU warnings.
 func TestDashboardsEndToEnd(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -554,10 +543,6 @@ func TestDashboardsEndToEnd(t *testing.T) {
 		}
 	})
 
-	t.Run("branding", func(t *testing.T) {
-		testBranding(t, e, carol)
-	})
-
 	t.Run("delete history: admin only", func(t *testing.T) {
 		if code := carol.json("DELETE", "/api/metrics", nil, nil); code != http.StatusForbidden {
 			t.Fatalf("carol: %d, want 403", code)
@@ -580,148 +565,6 @@ func TestDashboardsEndToEnd(t *testing.T) {
 			}
 		}
 	})
-}
-
-// testBranding: public GET/HEAD of text, logo and favicon; PUT/DELETE for
-// admins only; SVG refused; JPEG stored as PNG; the image headers.
-func testBranding(t *testing.T, e *env, user *browser) {
-	anon := func(method, path string, body []byte, ctype string) (*http.Response, []byte) {
-		t.Helper()
-		req, err := http.NewRequest(method, e.srv.URL+path, bytes.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ctype != "" {
-			req.Header.Set("Content-Type", ctype)
-		}
-		res, err := http.DefaultTransport.RoundTrip(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		b, _ := io.ReadAll(res.Body)
-		return res, b
-	}
-	text := func() map[string]any {
-		t.Helper()
-		res, b := anon("GET", "/api/branding", nil, "")
-		var out map[string]any
-		if res.StatusCode != 200 || json.Unmarshal(b, &out) != nil {
-			t.Fatalf("GET /api/branding: %d %s", res.StatusCode, b)
-		}
-		return out
-	}
-	if got := text(); got["appName"] != "BoxShip" || got["logo"] != nil || got["favicon"] != nil {
-		t.Fatalf("defaults %v", got)
-	}
-	newText := map[string]string{"appName": "Acme Ops", "loginBanner": "Authorised use only.\nCall 555-0100.", "accentColor": "#AA3300"}
-	if code := user.json("PUT", "/api/branding", newText, nil); code != http.StatusForbidden {
-		t.Fatalf("user PUT text: %d, want 403", code)
-	}
-	if res, _ := anon("PUT", "/api/branding", []byte(`{"appName":"x"}`), "application/json"); res.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("anonymous PUT text: %d, want 401", res.StatusCode)
-	}
-	if code := e.admin.json("PUT", "/api/branding", newText, nil); code != 200 {
-		t.Fatalf("admin PUT text: %d", code)
-	}
-	if code := e.admin.json("PUT", "/api/branding", map[string]string{"appName": "Acme‮Ops"}, nil); code != http.StatusBadRequest {
-		t.Fatalf("bidi override in the name: %d, want 400", code)
-	}
-	if got := text(); got["appName"] != "Acme Ops" || got["loginBanner"] != newText["loginBanner"] || got["accentColor"] != "#aa3300" {
-		t.Fatalf("after PUT %v", got)
-	}
-
-	img := func(w, h int, jpg bool) []byte {
-		m := image.NewNRGBA(image.Rect(0, 0, w, h))
-		for i := range w * h {
-			m.Set(i%w, i/w, color.NRGBA{R: uint8(i), G: 90, B: 200, A: 255})
-		}
-		var buf bytes.Buffer
-		if jpg {
-			_ = jpeg.Encode(&buf, m, nil)
-		} else {
-			_ = png.Encode(&buf, m)
-		}
-		return buf.Bytes()
-	}
-	upload := func(b *browser, kind string, body []byte, ctype string) int {
-		t.Helper()
-		code, raw := b.body("PUT", "/api/branding/"+kind, bytes.NewReader(body), "Content-Type", ctype)
-		if code/100 != 2 {
-			t.Logf("PUT %s → %d %s", kind, code, raw)
-		}
-		return code
-	}
-	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script></svg>`)
-	if code := upload(e.admin, branding.KindLogo, svg, "image/svg+xml"); code != http.StatusUnsupportedMediaType {
-		t.Fatalf("SVG upload: %d, want 415", code)
-	}
-	if code := upload(e.admin, branding.KindLogo, svg, "image/png"); code != http.StatusUnsupportedMediaType {
-		t.Fatalf("SVG declared as PNG: %d, want 415", code)
-	}
-	if code := upload(user, branding.KindLogo, img(64, 32, false), "image/png"); code != http.StatusForbidden {
-		t.Fatalf("user upload: %d, want 403", code)
-	}
-	if res, _ := anon("PUT", "/api/branding/logo", img(64, 32, false), "image/png"); res.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("anonymous upload: %d, want 401", res.StatusCode)
-	}
-	if code := upload(e.admin, branding.KindLogo, img(64, 32, false), "image/png"); code != 200 {
-		t.Fatalf("logo upload: %d", code)
-	}
-	if code := upload(e.admin, branding.KindFavicon, img(32, 32, true), "image/jpeg"); code != 200 {
-		t.Fatalf("JPEG favicon upload: %d", code)
-	}
-
-	got := text()
-	logo, _ := got["logo"].(map[string]any)
-	if logo == nil || logo["width"] != 64.0 || logo["height"] != 32.0 || !strings.HasPrefix(fmt.Sprint(logo["url"]), "/api/branding/logo?v=") {
-		t.Fatalf("logo entry %v", got["logo"])
-	}
-	for _, kind := range branding.Kinds {
-		res, body := anon("GET", "/api/branding/"+kind, nil, "")
-		h := res.Header
-		if res.StatusCode != 200 || h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" ||
-			h.Get("Content-Security-Policy") != "default-src 'none'; sandbox" ||
-			h.Get("Content-Disposition") != `inline; filename="`+kind+`.png"` || h.Get("Cache-Control") != "no-cache" || h.Get("ETag") == "" {
-			t.Fatalf("GET %s: %d %v", kind, res.StatusCode, h)
-		}
-		cfg, format, err := image.DecodeConfig(bytes.NewReader(body))
-		if err != nil || format != "png" {
-			t.Fatalf("%s is not a PNG: %s %v", kind, format, err)
-		}
-		if kind == branding.KindFavicon && (cfg.Width != 32 || cfg.Height != 32) {
-			t.Fatalf("favicon %dx%d", cfg.Width, cfg.Height)
-		}
-		head, hb := anon("HEAD", "/api/branding/"+kind, nil, "")
-		if head.StatusCode != 200 || len(hb) != 0 || head.Header.Get("Content-Type") != "image/png" || head.Header.Get("X-Content-Type-Options") != "nosniff" {
-			t.Fatalf("HEAD %s: %d %v (%d bytes)", kind, head.StatusCode, head.Header, len(hb))
-		}
-	}
-	if res, _ := anon("GET", fmt.Sprint(logo["url"]), nil, ""); res.StatusCode != 200 ||
-		res.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" {
-		t.Fatalf("versioned logo: %d %v", res.StatusCode, res.Header)
-	}
-	if res, _ := anon("HEAD", "/api/branding", nil, ""); res.StatusCode != 200 {
-		t.Fatalf("HEAD /api/branding: %d", res.StatusCode)
-	}
-
-	if code := user.json("DELETE", "/api/branding/logo", nil, nil); code != http.StatusForbidden {
-		t.Fatalf("user DELETE: %d, want 403", code)
-	}
-	if res, _ := anon("DELETE", "/api/branding/logo", nil, ""); res.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("anonymous DELETE: %d, want 401", res.StatusCode)
-	}
-	for _, kind := range branding.Kinds {
-		if code := e.admin.json("DELETE", "/api/branding/"+kind, nil, nil); code != http.StatusNoContent {
-			t.Fatalf("admin DELETE %s: %d", kind, code)
-		}
-		if res, _ := anon("GET", "/api/branding/"+kind, nil, ""); res.StatusCode != http.StatusNotFound {
-			t.Fatalf("%s after DELETE: %d", kind, res.StatusCode)
-		}
-	}
-	if got := text(); got["logo"] != nil || got["favicon"] != nil {
-		t.Fatalf("after DELETE %v", got)
-	}
 }
 
 // TestDashboardsLiveEndsWithSession: signing out closes the live view at

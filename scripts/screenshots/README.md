@@ -13,7 +13,7 @@ Playwright install (`npm i -g playwright && npx playwright install chromium`; se
 ## Retake everything
 
 ```bash
-scripts/screenshots/retake.sh          # build, up, seed, all 60 shots into screenshots/web, down
+scripts/screenshots/retake.sh          # build, up, seed, all 58 shots into screenshots/web, down
 ```
 
 Then look at every shot before committing (`node tools/sheet.mjs <dir> <out.png> [01,02,…]`
@@ -27,7 +27,7 @@ cd scripts/screenshots
 SNAPSHOT=head ./build.sh    # same, from the last commit (when web/ is mid-edit and does not build)
 ./up.sh                     # fake engines + server on 127.0.0.1:18080 (refuses if the port is taken)
 node seed.mjs               # hosts, agent, users/teams/grants, stacks, registries, 24 h history, update checks
-node tools/capture.mjs <outdir> main      # then settings / job / brand, see "Screen map" for the order
+node tools/capture.mjs <outdir> main      # then settings / job, see "Screen map" for the order
 ./down.sh                   # stops exactly the PIDs in $WORK/run/pids, removes $WORK/run (KEEP=1 keeps it)
 ```
 
@@ -37,8 +37,7 @@ node tools/capture.mjs <outdir> main      # then settings / job / brand, see "Sc
 - `VERSION=1.0.1` (default) is the running version on server, agent and the fake images;
   `NEWVERSION=1.0.2` (default) is the "newer BoxShip" the fake registry offers (screens 2, 53).
   Set both on `build.sh` and `up.sh` if you want other numbers (e.g. `VERSION=1.0.0 NEWVERSION=1.0.1` like the old shots).
-- Helpers: `node seed.mjs reset-settings` (Server settings back to defaults), `node seed.mjs branding`
-  / `reset-branding`, `node tools/probe.mjs` (GETs every read API, prints failures),
+- Helpers: `node seed.mjs reset-settings` (Server settings back to defaults), `node tools/probe.mjs` (GETs every read API, prints failures),
   `node tools/shoot.mjs <outdir> name=/path,… [dark]` (signed-in Playwright 1440×900 @2x shots;
   `{nas}` = media-nas host id, `{c:<name>}` / `{nc:<name>}` = container id on atlas / media-nas),
   `node tools/interact-check.mjs <outdir>` (console session, Gitea template, 2FA step, dark containers).
@@ -86,7 +85,7 @@ BoxShip self-update check (downloads the fake 1.0.2 image by digest).
 
 Light mode unless noted. "atlas" = `/hosts/local`, "nas" = `/hosts/<media-nas id>` (from `GET /api/hosts`).
 Order that keeps state clean: everything else first; **19, 54** after `node seed.mjs reset-settings`;
-**52** (it consumes one update) near the end; **48, 49** last (`node seed.mjs branding`).
+**52** (it consumes one update) last.
 
 | # | File | Route / steps |
 |---|---|---|
@@ -137,8 +136,7 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | 45 | container-history | `/hosts/local/containers/<prometheus or nextcloud>?tab=stats`, scroll to History, **24 h**. |
 | 46 | gpu-card | `/hosts/local`, scrolled to Resources + GPU + Updates cards. |
 | 47 | container-gpu | `/hosts/local/containers/<ollama>/edit` (or `/containers/new`) → GPU section → **Specific GPUs**, tick GPU 0 and capabilities. |
-| 48 | branding | `node seed.mjs branding`, then `/settings/branding`. |
-| 49 | sign-in-branded | after 48, signed out `/login`. Then `node seed.mjs reset-branding`. |
+| 48, 49 | — | removed with the branding option (numbers kept free). |
 | 50 | host-updates | `/hosts/local/updates`. |
 | 51 | container-update | `/hosts/local/containers/<grafana>` (banner "A newer image is available"). |
 | 52 | update-job | on 51 click **Update** → confirm → job dialog until "done" (works fully: pull by digest, rollback pin, tag move, recreate, health). Uses up grafana's update. |
@@ -154,12 +152,12 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 ## Not capturable / caveats
 
 - **Running server self-update** (after clicking Update server): needs a real engine to run the helper container. Not captured before either.
-- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 60 shots and not checked in the UI.
+- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 58 shots and not checked in the UI.
 - Live tiles' sparklines start empty and fill over the first minutes; wait ~1-2 min after seeding before shooting 02, 08, 43.
 - The first scheduled update check runs ~2 min after start (the "next" time on 03/50 is then 6 h later).
 - **39** and Gitea "Create stack" need internet (GitHub raw). Everything else is offline (`updatesHubThroughEngine=true`).
 - Times in shots are real "now"; container uptimes are relative to `up.sh` start; history is synthetic (CPU spikes every 90 min, daytime network bump).
 - Paths: the BoxShip container's stacks mount and `BOXSHIP_STACKS_DIR` show the rig's `run/stacks` path (the stack runner insists the mount matches); avoid the boxship container's Info/Inspect in shots, or crop.
 - The local host card's network shows the fake `eno1`, ports show both `0.0.0.0` and `::` (as real Docker does).
-- One-time actions change state (52 update, 36 deploy, 23 extra host, branding). `./down.sh && ./up.sh && node seed.mjs` restores everything in ~20 s.
+- One-time actions change state (52 update, 36 deploy, 23 extra host). `./down.sh && ./up.sh && node seed.mjs` restores everything in ~20 s.
 - `build.sh` (working tree) fails while `web/` does not type-check or import; it then retries a plain `vite build`, which still fails on missing exports. Use `SNAPSHOT=head` meanwhile.

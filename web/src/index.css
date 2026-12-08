@@ -210,7 +210,7 @@ select:disabled {
 /*
  * Every tick box looks the same in both themes: a small square that fills
  * with the accent colour when ticked. The mark is a mask, so it takes the
- * colour that reads on the accent (also on a custom branding colour). Boxes
+ * colour that reads on the accent. Boxes
  * hidden behind a switch or a filter chip (.sr-only) keep out of this.
  */
 input[type="checkbox"]:not(.sr-only) {

@@ -241,7 +241,7 @@ jobs:
         run: bash scripts/docker-smoke-agent.sh boxship:ci
       - name: Smoke test of stacks (compose as PUID, same-path folders, build, private registry, Adopt, self-protection, agents, templates)
         run: bash scripts/docker-smoke-stacks.sh boxship:ci
-      - name: Smoke test of dashboards (metrics as PUID with and without /proc, disk helper, history, live view, agent, GPU request without a GPU, branding)
+      - name: Smoke test of dashboards (metrics as PUID with and without /proc, disk helper, history, live view, agent, GPU request without a GPU)
         run: bash scripts/docker-smoke-dashboards.sh boxship:ci
       - name: Smoke test of image updates (local registry; checker, update, automatic and manual rollback, stack without pull, Update all, restart recovery, server self-update and a broken release, agents)
         run: bash scripts/docker-smoke-updates.sh boxship:ci

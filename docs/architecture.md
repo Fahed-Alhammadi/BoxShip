@@ -50,7 +50,7 @@ Everything is in the `/data` volume (`./data` on the host):
 
 | File | Contents |
 |---|---|
-| `boxship.db` | SQLite (pure Go, no cgo): users, teams, grants, sessions, hosts and agent keys, stacks, registries, settings, branding, metrics history, update results and jobs. |
+| `boxship.db` | SQLite (pure Go, no cgo): users, teams, grants, sessions, hosts and agent keys, stacks, registries, settings, metrics history, update results and jobs. |
 | `secret.key` | 32 random bytes created on first start (mode 0600). Encrypts two-factor secrets, registry passwords and stack `.env` files (AES-256-GCM) and keys the recovery-code hashes. Back it up with the database. |
 | `backups/` | A copy of the database made before every server update (the last three). |
 | `self-update/` | One record per updater run, so only the expected updater's result is trusted. |

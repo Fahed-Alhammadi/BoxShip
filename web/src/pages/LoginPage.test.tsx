@@ -3,7 +3,6 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { AuthProvider } from "../auth/AuthProvider";
-import { BrandingProvider } from "../branding/BrandingProvider";
 import { LoginPage } from "./LoginPage";
 import { jsonResponse, mockFetch, renderWithProviders, stubPasskeys, unstubPasskeys, type Handler } from "../test-utils";
 
@@ -78,7 +77,7 @@ describe("Forgot password link", () => {
 });
 
 describe("LoginPage", () => {
-  it("shows BoxShip with the built-in branding", async () => {
+  it("shows the BoxShip logo", async () => {
     simpleLogin(401, { error: "x" });
     expect(await screen.findByRole("heading", { name: "BoxShip" })).toHaveClass("sr-only");
     const wordmark = screen.getByTestId("boxship-wordmark");
@@ -166,66 +165,6 @@ describe("LoginPage", () => {
     const user = await submitCredentials();
     await user.click(await screen.findByRole("button", { name: "‹ Back" }));
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
-  });
-});
-
-describe("LoginPage branding", () => {
-  function renderBranded(branding: unknown) {
-    mockFetch((url) => {
-      if (url === "/api/auth/me") return jsonResponse(401, { error: "not signed in" });
-      if (url === "/api/branding") return jsonResponse(200, branding);
-      return jsonResponse(404, { error: "not found" });
-    });
-    renderWithProviders(
-      <BrandingProvider>
-        <AuthProvider>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-          </Routes>
-        </AuthProvider>
-      </BrandingProvider>,
-      "/login",
-    );
-  }
-
-  const logoUrl = "/api/branding/logo?v=" + "c".repeat(64);
-
-  it("shows the custom name, logo and banner", async () => {
-    renderBranded({
-      appName: "Acme Ops",
-      loginBanner: "Authorised use only.\nCall 4242 for help.",
-      accentColor: "#0f766e",
-      logo: { url: logoUrl, width: 128, height: 128 },
-      favicon: null,
-    });
-    expect(await screen.findByRole("heading", { name: "Acme Ops" })).toBeInTheDocument();
-    const banner = screen.getByTestId("login-banner");
-    expect(banner.textContent).toBe("Authorised use only.\nCall 4242 for help.");
-    expect(banner).toHaveClass("whitespace-pre-line");
-    const img = document.querySelector(`img[src="${logoUrl}"]`);
-    expect(img).toHaveAttribute("height", "64");
-    expect(screen.queryByTestId("boxship-wordmark")).toBeNull();
-    expect(img).toHaveAttribute("alt", "");
-  });
-
-  it("renders a banner with markup as literal text", async () => {
-    const evil = '<img src=x onerror=alert(1)><script>alert(2)</script><a href="https://evil.example">x</a>';
-    renderBranded({ appName: "<b>Acme</b>", loginBanner: evil, accentColor: "", logo: null, favicon: null });
-    expect(await screen.findByRole("heading", { name: "<b>Acme</b>" })).toBeInTheDocument();
-    expect(screen.getByTestId("login-banner").textContent).toBe(evil);
-    expect(document.querySelector('img[src="x"]')).toBeNull();
-    expect(document.body.querySelector("script")).toBeNull();
-    expect(document.querySelector("a[href]")).toBeNull();
-    expect(document.querySelector("b")).toBeNull();
-  });
-
-  it("shows no banner block when the banner is empty", async () => {
-    renderBranded({ appName: "Acme", loginBanner: "", accentColor: "", logo: null, favicon: null });
-    expect(await screen.findByRole("heading", { name: "Acme" })).not.toHaveClass("sr-only");
-    expect(screen.queryByTestId("login-banner")).toBeNull();
-    // A custom name keeps the mark and shows the name as text, never the BoxShip wordmark.
-    expect(screen.getByTestId("boxship-logo")).toBeInTheDocument();
-    expect(screen.queryByTestId("boxship-wordmark")).toBeNull();
   });
 });
 

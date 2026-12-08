@@ -5,10 +5,7 @@ import { KeyRound, ShieldCheck } from "lucide-react";
 import { authOptions } from "../api/account";
 import { ApiError } from "../api/client";
 import { isPasskeyCancelled, passkeyErrorMessage, passkeysSupported } from "../api/passkeys";
-import type { Branding } from "../api/types";
 import { useAuth } from "../auth/context";
-import { useBranding } from "../branding/useBranding";
-import { BrandMark } from "../components/BrandMark";
 import { Wordmark } from "../components/Logo";
 import { APP_NAME } from "../config";
 import { Button, ErrorBanner, inputClass } from "../components/ui";
@@ -44,7 +41,6 @@ function useSignInOptions(): { forgotPassword: boolean; passkeys: boolean } {
 export function LoginPage() {
   useTabTitle("Sign in");
   const { state, login, loginSecondStep, loginWithPasskey } = useAuth();
-  const { appName, loginBanner } = useBranding();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -202,7 +198,7 @@ export function LoginPage() {
   return (
     <LoginFrame>
       <form onSubmit={onPassword} className={card}>
-        <LoginHeader appName={appName} banner={loginBanner} />
+        <LoginHeader />
         {error && <ErrorBanner>{error}</ErrorBanner>}
         <div className="space-y-1">
           <label htmlFor="username" className="block text-sm font-medium">
@@ -299,37 +295,14 @@ export function LoginFrame({ children }: { children: ReactNode }) {
 }
 
 /**
- * The login card's top: the mark, the app name and the admin's banner.
- * With the built-in name and logo it shows the full BoxShip logo (the
- * name stays in the heading for screen readers); a custom name or logo
- * shows the mark and the name as text.
- * Both texts are plain text nodes (never HTML); the banner keeps its line
- * breaks. `preview` (the Branding settings) renders the name without a
- * heading and takes the logo to show.
+ * The login card's top: the full BoxShip logo; the name stays in the
+ * heading for screen readers.
  */
-export function LoginHeader({
-  appName,
-  banner,
-  logo,
-  preview = false,
-}: {
-  appName: string;
-  banner: string;
-  logo?: Branding["logo"];
-  preview?: boolean;
-}) {
-  const current = useBranding().logo;
-  const builtIn = appName === APP_NAME && !(logo === undefined ? current : logo);
-  const nameClass = builtIn ? "sr-only" : "text-xl font-semibold tracking-tight break-words";
+export function LoginHeader() {
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      {builtIn ? <Wordmark height={preview ? 48 : 64} /> : <BrandMark size={64} logo={logo} />}
-      {preview ? <p className={nameClass}>{appName}</p> : <h1 className={nameClass}>{appName}</h1>}
-      {banner && (
-        <p data-testid="login-banner" className="w-full text-left text-sm break-words whitespace-pre-line text-muted">
-          {banner}
-        </p>
-      )}
+      <Wordmark height={64} />
+      <h1 className="sr-only">{APP_NAME}</h1>
     </div>
   );
 }

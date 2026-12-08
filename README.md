@@ -133,7 +133,7 @@ passwords and secrets cannot be read.
 
 ## Documentation
 
-- [Guide](docs/guide.md): remote hosts, stacks, templates, registries, metrics, GPUs, branding,
+- [Guide](docs/guide.md): remote hosts, stacks, templates, registries, metrics, GPUs,
   image updates, every setting, reverse proxies, security notes and known limitations
 - [Architecture](docs/architecture.md): how the server, agents and helpers fit together
 - [Security policy](SECURITY.md): supported versions, reporting a vulnerability, running BoxShip safely

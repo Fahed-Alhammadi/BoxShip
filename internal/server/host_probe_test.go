@@ -169,21 +169,14 @@ func TestMilestone5StubRoutes(t *testing.T) {
 	}
 }
 
-// TestBrandingPathsArePublic: exactly four /api paths answer GET without a
-// session (the login page's branding, and whether it offers "Forgot
-// password?"); changing them needs an admin; every other /api path still
-// needs a session.
-func TestBrandingPathsArePublic(t *testing.T) {
-	want := []string{"/api/auth/options", "/api/branding", "/api/branding/favicon", "/api/branding/logo"}
-	got := slices.Clone(publicReadPaths)
-	slices.Sort(got)
-	if !slices.Equal(got, want) {
-		t.Fatalf("publicReadPaths = %q, want exactly %q", got, want)
-	}
-	for _, p := range publicPaths {
-		if strings.HasPrefix(p, "/api/branding") {
-			t.Fatalf("branding path %s public for every method", p)
-		}
+// TestPublicReadPaths: exactly one /api path answers GET without a session
+// (whether the login page offers "Forgot password?" and passkeys); every
+// other /api path still needs a session, including the removed branding
+// paths.
+func TestPublicReadPaths(t *testing.T) {
+	want := []string{"/api/auth/options"}
+	if !slices.Equal(publicReadPaths, want) {
+		t.Fatalf("publicReadPaths = %q, want exactly %q", publicReadPaths, want)
 	}
 
 	e := newAccessEnv(t, nil)
@@ -195,32 +188,7 @@ func TestBrandingPathsArePublic(t *testing.T) {
 			}
 		}
 	}
-	rec := do(e.h, "GET", "/api/branding", "", nil)
-	var text struct {
-		AppName string `json:"appName"`
-	}
-	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &text) != nil || text.AppName != "BoxShip" {
-		t.Fatalf("GET /api/branding: %d %s", rec.Code, rec.Body)
-	}
-	if rec.Header().Get("Cache-Control") != "no-cache" {
-		t.Errorf("branding cache header %q", rec.Header().Get("Cache-Control"))
-	}
-	// Changes: signed out 401, user 403, admin passes the checks.
-	changes := [][2]string{{"PUT", "/api/branding"}, {"PUT", "/api/branding/logo"}, {"PUT", "/api/branding/favicon"},
-		{"DELETE", "/api/branding/logo"}, {"DELETE", "/api/branding/favicon"}}
-	for _, c := range changes {
-		if rec := do(e.h, c[0], c[1], `{}`, nil); rec.Code != 401 {
-			t.Errorf("signed out %s %s → %d", c[0], c[1], rec.Code)
-		}
-		if rec := e.bob.do(e.h, c[0], c[1], `{}`); rec.Code != 403 {
-			t.Errorf("user %s %s → %d %s", c[0], c[1], rec.Code, rec.Body)
-		}
-		if rec := e.admin.do(e.h, c[0], c[1], `{}`); rec.Code == 401 || rec.Code == 403 || rec.Code == 404 || rec.Code == 405 {
-			t.Errorf("admin %s %s → %d %s", c[0], c[1], rec.Code, rec.Body)
-		}
-	}
-	// Other paths under /api/branding, and look-alikes, need a session.
-	for _, p := range []string{"/api/branding/other", "/api/branding/logo/x", "/api/branding/", "/api/brandings", "/api/branding/logo%2F..%2F..%2Fhosts"} {
+	for _, p := range []string{"/api/branding", "/api/branding/logo", "/api/branding/favicon"} {
 		if rec := do(e.h, "GET", p, "", nil); rec.Code != 401 {
 			t.Errorf("signed out GET %s → %d", p, rec.Code)
 		}
