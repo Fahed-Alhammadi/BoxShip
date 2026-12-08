@@ -85,7 +85,7 @@
         <div class="area-text">
           <h3>Updates that undo themselves</h3>
           <p>BoxShip checks each image against its registry and shows what is behind. One click installs exactly the image you saw and waits until the container is healthy. If it is not, the old container comes back.</p>
-          <ul class="points"><li>Nothing updates without a click, unless you choose Automatic</li><li>Docker Hub checks do not count against your pull limit</li><li>BoxShip and its agents update themselves the same way</li></ul>
+          <ul class="points"><li>Nothing updates without a click, unless you choose Automatic</li><li>Docker Hub checks do not count against your pull limit</li><li>BoxShip and its agents update themselves the same way</li><li>A database backup before each BoxShip update, to download or delete in Settings, or skip</li></ul>
         </div>
         <a class="shot" href="screenshots/web/50-host-updates.png"><img src="screenshots/web/50-host-updates.png" width="1440" height="900" loading="lazy" alt="Updates page of a host: images with a newer version, the containers and stacks that use them, an Automatic switch and an Update button for each"></a>
       </article>
@@ -174,7 +174,7 @@ BOXSHIP_ADMIN_USERNAME=admin
           <ul class="limits">
             <li><span class="box off" aria-hidden="true"></span><span>Standalone Docker engines only: no Kubernetes or Swarm.</span></li>
             <li><span class="box off" aria-hidden="true"></span><span>No update schedules or maintenance windows, and no image signature checks.</span></li>
-            <li><span class="box off" aria-hidden="true"></span><span>A rollback restores the previous image, never data a new version already changed.</span></li>
+            <li><span class="box off" aria-hidden="true"></span><span>A rollback restores the previous image, never data a new version already changed. The database backup from before the update is restored by hand.</span></li>
             <li><span class="box off" aria-hidden="true"></span><span>GPU readings are live only and for NVIDIA cards; there is no reading per container.</span></li>
             <li><span class="box off" aria-hidden="true"></span><span>Serve it at the root of a domain or subdomain; a sub-path behind a proxy is not supported.</span></li>
           </ul>

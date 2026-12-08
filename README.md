@@ -35,8 +35,8 @@ a small agent on your other hosts and connects out to the server, so they need n
   existing Compose projects, and start apps from a catalogue of templates.
 - **Safe updates.** See which images are out of date and update containers and stacks with one
   click. If the new version fails, the old one comes back by itself. BoxShip updates itself and its
-  agents the same way. Nothing is updated without a click, unless you switch on automatic updates
-  for a container or stack.
+  agents the same way, with a database backup first that you can download, delete or skip. Nothing
+  is updated without a click, unless you switch on automatic updates for a container or stack.
 - **Metrics and GPUs.** Live and historical CPU, memory, disk and network for every host and
   container. For NVIDIA GPUs: requests in the container form, and each card's load, temperature,
   memory, power and fan on the host's GPUs page.
@@ -44,8 +44,8 @@ a small agent on your other hosts and connects out to the server, so they need n
   codes, passkeys and saved registry logins.
 - **Email.** Through your own mail server: password reset links, a welcome email, and a note to
   administrators when an automatic update fails or a host stays offline.
-- **Yours.** Your own name, logo and colours, dark and light themes, and settings that apply without
-  a restart. No telemetry: nothing about you or your containers leaves your server.
+- **Yours.** Dark and light themes, and settings that apply without a restart. No telemetry: nothing
+  about you or your containers leaves your server.
 
 ## Screenshots
 
@@ -56,6 +56,8 @@ a small agent on your other hosts and connects out to the server, so they need n
 | ![Stack editor with compose.yaml, line numbers and warnings](screenshots/web/35-stack-editor.png) | ![Host updates page with the images that have a newer version, Update and Update all](screenshots/web/50-host-updates.png) |
 | **Hosts** | **Host metrics** |
 | ![Hosts page with CPU, memory and disk meters, network rates and update counts for each host](screenshots/web/32-hosts-dark.png) | ![Host metrics with live tiles and 24-hour history charts](screenshots/web/44-host-metrics-dark.png) |
+| **Database backups** | **Updating BoxShip** |
+| ![BoxShip updates page with the database backups made before updates, each with Download and Delete](screenshots/web/61-database-backups.png) | ![Update server confirmation with the "Back up the database first" switch turned off](screenshots/web/62-update-without-backup.png) |
 
 The [website](https://fahed-alhammadi.github.io/BoxShip/) shows each area with its screen.
 
