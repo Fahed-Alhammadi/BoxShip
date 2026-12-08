@@ -9,7 +9,7 @@ import { jsonResponse, mockFetch, renderWithProviders } from "../test-utils";
 afterEach(() => vi.unstubAllGlobals());
 
 const defaults = {
-  sessionTtlHours: 168, loginMaxFailures: 5, loginWindowMinutes: 15, logLevel: "info",
+  sessionTtlHours: 168, sessionMaxDays: 30, loginMaxFailures: 5, loginWindowMinutes: 15, logLevel: "info",
   uploadLimitMb: 2048, volumeDownloadLimitMb: 10, consoleIdleMinutes: 30, agentJoinTokenHours: 24,
   stackDeployTimeoutMinutes: 15, stackFileLimitKb: 512, templatesUrl: "", templateCacheMinutes: 60,
   fetchPrivateNetworks: false,
@@ -19,7 +19,7 @@ const defaults = {
   updatesStableSeconds: 10, updatesKeepRollbackDays: 7, selfUpdateDownload: true, selfUpdateHealthSeconds: 120,
 };
 const bounds = {
-  sessionTtlHours: [1, 720], loginMaxFailures: [3, 100], loginWindowMinutes: [1, 1440],
+  sessionTtlHours: [1, 720], sessionMaxDays: [1, 365], loginMaxFailures: [3, 100], loginWindowMinutes: [1, 1440],
   uploadLimitMb: [1, 65536], volumeDownloadLimitMb: [1, 1024], consoleIdleMinutes: [0, 1440],
   agentJoinTokenHours: [1, 168],
   stackDeployTimeoutMinutes: [1, 120], stackFileLimitKb: [16, 4096], templateCacheMinutes: [0, 1440],

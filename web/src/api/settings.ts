@@ -3,6 +3,7 @@ import { api } from "./client";
 
 export interface ServerSettings {
   sessionTtlHours: number;
+  sessionMaxDays: number;
   loginMaxFailures: number;
   loginWindowMinutes: number;
   logLevel: string;

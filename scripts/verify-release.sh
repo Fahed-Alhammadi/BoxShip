@@ -135,9 +135,9 @@ for _ in $(seq 1 90); do
 done
 [ -n "$health" ] || fail "/api/health did not answer within 90 s"
 
-step "/api/health reports $VERSION"
+step "/api/health answers without a session and tells no version"
 [ "$(jq -r .status <<<"$health")" = "ok" ] || fail "health: $health"
-[ "$(jq -r '.version // empty' <<<"$health")" = "$VERSION" ] || fail "health reports '$(jq -r '.version // empty' <<<"$health")', want $VERSION"
+[ -z "$(jq -r '.version // empty' <<<"$health")" ] || fail "health tells the version without a session: $health"
 
 step "runs as $PUID:$PGID with no capabilities, hardened"
 status="$(docker exec "$NAME" cat /proc/1/status)"
@@ -156,6 +156,10 @@ code="$(curl --max-time 15 -sS -c "$JAR" -o "$WORK/login.json" -w '%{http_code}'
 secure="$(awk -F'\t' '$6 == "boxship_session" {print $4}' "$JAR")"
 [ -n "$secure" ] || fail "no boxship_session cookie"
 [ "$secure" = "FALSE" ] || fail "the session cookie is Secure on plain HTTP, so browsers would drop it"
+
+step "/api/health reports $VERSION to a signed-in caller"
+health="$(curl --max-time 10 -fsS -b "$JAR" "$BASE/api/health" || true)"
+[ "$(jq -r '.version // empty' <<<"$health")" = "$VERSION" ] || fail "health reports '$(jq -r '.version // empty' <<<"$health")', want $VERSION"
 
 step "the session works and the local host is online"
 code="$(curl --max-time 15 -sS -b "$JAR" -o "$WORK/hosts.json" -w '%{http_code}' \

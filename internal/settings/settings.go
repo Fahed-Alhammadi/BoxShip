@@ -21,6 +21,7 @@ import (
 // the "server." prefix, the database keys.
 type Server struct {
 	SessionTTLHours       int    `json:"sessionTtlHours"`
+	SessionMaxDays        int    `json:"sessionMaxDays"` // sign in again this long after signing in, however often used
 	LoginMaxFailures      int    `json:"loginMaxFailures"`
 	LoginWindowMinutes    int    `json:"loginWindowMinutes"`
 	LogLevel              string `json:"logLevel"`
@@ -59,6 +60,7 @@ type Server struct {
 func Defaults() Server {
 	return Server{
 		SessionTTLHours:       168,
+		SessionMaxDays:        30,
 		LoginMaxFailures:      5,
 		LoginWindowMinutes:    15,
 		LogLevel:              "info",
@@ -97,6 +99,7 @@ var LogLevels = []string{"debug", "info", "warn", "error"}
 // Bounds are the inclusive [min, max] of each numeric field, by JSON name.
 var Bounds = map[string][2]int{
 	"sessionTtlHours":       {1, 720},
+	"sessionMaxDays":        {1, 365},
 	"loginMaxFailures":      {3, 100},
 	"loginWindowMinutes":    {1, 1440},
 	"uploadLimitMb":         {1, 65536},
@@ -133,6 +136,7 @@ func (e *FieldError) Error() string { return e.Field + ": " + e.Message }
 func (s *Server) ints() map[string]*int {
 	return map[string]*int{
 		"sessionTtlHours":       &s.SessionTTLHours,
+		"sessionMaxDays":        &s.SessionMaxDays,
 		"loginMaxFailures":      &s.LoginMaxFailures,
 		"loginWindowMinutes":    &s.LoginWindowMinutes,
 		"uploadLimitMb":         &s.UploadLimitMB,
@@ -200,7 +204,7 @@ func (s *Server) bools() map[string]*bool {
 // checks only the fields listed here: every key of ints() and strings() must
 // be in it (TestEveryIntFieldIsValidated).
 var fieldOrder = []string{
-	"sessionTtlHours", "loginMaxFailures", "loginWindowMinutes", "logLevel",
+	"sessionTtlHours", "sessionMaxDays", "loginMaxFailures", "loginWindowMinutes", "logLevel",
 	"uploadLimitMb", "volumeDownloadLimitMb", "consoleIdleMinutes", "agentJoinTokenHours",
 	"stackDeployTimeoutMinutes", "stackFileLimitKb", "templatesUrl", "templateCacheMinutes",
 	"metricsIntervalSeconds", "metricsRetentionHours", "metricsMaxContainersPerHost",
@@ -229,6 +233,11 @@ func (s Server) Validate() *FieldError {
 
 // SessionTTL is the session length.
 func (s Server) SessionTTL() time.Duration { return time.Duration(s.SessionTTLHours) * time.Hour }
+
+// SessionMaxAge is the longest a session lasts from sign-in.
+func (s Server) SessionMaxAge() time.Duration {
+	return time.Duration(s.SessionMaxDays) * 24 * time.Hour
+}
 
 // LoginWindow is the failed-login counting window.
 func (s Server) LoginWindow() time.Duration {

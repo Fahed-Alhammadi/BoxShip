@@ -443,14 +443,26 @@ func (s *server) handleHostUpdateJobs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	if jobs == nil {
-		jobs = []updates.Job{}
+	u, _ := currentUser(r.Context())
+	out := make([]updates.Job, 0, len(jobs))
+	for _, j := range jobs {
+		if u.IsAdmin || !selfUpdateJob(j.Kind) {
+			out = append(out, j)
+		}
 	}
-	writeJSON(w, http.StatusOK, jobs)
+	writeJSON(w, http.StatusOK, out)
 }
 
-// handleUpdateJob is GET /api/updates/jobs/{jobID}: admins, the starter, or
-// a user with access to the job's host (else 404).
+// selfUpdateJob reports whether a job updates BoxShip itself (the server or
+// its agents). Only admins can start those, and only admins see them.
+func selfUpdateJob(k updates.JobKind) bool {
+	return k == updates.JobServer || k == updates.JobAgent || k == updates.JobAgentsAll
+}
+
+// handleUpdateJob is GET /api/updates/jobs/{jobID}: admins, or a user who has
+// access to the job's host now (else 404). Starting a job gives no lasting
+// right to read it: a user whose grant was taken away loses its log too.
+// Jobs that update BoxShip itself are for admins only.
 func (s *server) handleUpdateJob(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "jobID")
 	if !validate.JobID(id) {
@@ -473,8 +485,8 @@ func (s *server) handleUpdateJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := currentUser(ctx)
-	allowed := u.IsAdmin || (u.ID != 0 && j.StartedBy == u.ID)
-	if !allowed && j.HostID != "" {
+	allowed := u.IsAdmin
+	if !allowed && j.HostID != "" && !selfUpdateJob(j.Kind) {
 		ok, err := s.canUseHost(ctx, u, j.HostID)
 		if err != nil {
 			s.Logger.Error("check host access", "err", err)

@@ -10,9 +10,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -136,6 +138,9 @@ func (s *server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 // authenticateAgent is the tunnel.Authenticator: the version rule, then the
 // join-token or pinned-key lookup. Refusals use 4003 (version) or 4004.
 func (s *server) authenticateAgent(ctx context.Context, h tunnel.Hello, remote string) (tunnel.Welcome, error) {
+	if msg := s.dialledHostRefusal(ctx, h.DialedHost); msg != "" {
+		return tunnel.Welcome{}, &tunnel.RefusedError{Code: tunnel.CloseAuthFailed, Message: msg}
+	}
 	now := s.now()
 	var (
 		known    store.HostRow
@@ -193,6 +198,39 @@ func (s *server) authenticateAgent(ctx context.Context, h tunnel.Hello, remote s
 		s.Logger.Warn("record agent connect", "host", row.ID, "err", err)
 	}
 	return tunnel.Welcome{HostID: row.ID, HostName: row.Name, LogLevel: s.settings().LogLevel, Warning: warning}, nil
+}
+
+// dialledHostRefusal closes the handshake relay: an agent tricked into
+// dialling a name an attacker controls signs that name, and the attacker can
+// send the same name as Host when it relays the handshake here. When
+// Settings → Email has a public address, the name an agent dialled must be
+// that address's host name (any port), or an IP address: an attacker can
+// relay only through a name the agent was pointed at, and an IP address the
+// admin typed in is not one an attacker can take over. Without a public
+// address nothing changes. The answer is the refusal shown to the agent, or
+// "" when the name is fine.
+func (s *server) dialledHostRefusal(ctx context.Context, dialled string) string {
+	v, _ := s.emailSettings(ctx)
+	if v.PublicURL == "" {
+		return ""
+	}
+	u, err := url.Parse(v.PublicURL)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	name := dialled
+	if h, _, err := net.SplitHostPort(dialled); err == nil {
+		name = h
+	}
+	name = strings.TrimSuffix(strings.Trim(name, "[]"), ".")
+	if _, err := netip.ParseAddr(name); err == nil {
+		return ""
+	}
+	if strings.EqualFold(name, strings.TrimSuffix(u.Hostname(), ".")) {
+		return ""
+	}
+	return fmt.Sprintf("the agent dialled %q, which is not this server's public address (Settings → Email): set BOXSHIP_SERVER_URL to that address or to an IP address of the server",
+		dialled)
 }
 
 // agentExpectedHost is the host name an agent must have dialled: the

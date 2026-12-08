@@ -315,7 +315,9 @@ password if the server asks for them, and the sender address and name.
 - A test email uses the saved settings and shows the mail server's own answer when it refuses.
 - The public address is the address people open BoxShip at (for example
   `https://boxship.example.com`). It is used for the links in emails; BoxShip does not guess it
-  from requests.
+  from requests. When it is set, agents must connect to this name (any port) or to an IP address of
+  the server: an agent whose `BOXSHIP_SERVER_URL` uses another name is refused, which stops a server
+  an attacker controls from relaying the agent's sign-in here.
 
 **What is sent.** Notifications go to every administrator who has an email address:
 
@@ -368,8 +370,8 @@ the image the container runs. Results: **Update** (a newer image exists), **Up t
   to a day, or as long as the registry asks).
 
 **Logins.** Saved logins from Settings → Registries are used for checks. Logins that are not
-shared (administrators only) are used only for the server's own host and for Docker Hub requests
-the server makes for images its own host uses; other hosts get shared logins only. An image on such
+shared (administrators only) are used only for the server's own host; other hosts get shared logins
+only, also for the Docker Hub requests the server makes on their behalf. An image on such
 a host whose registry has only an unshared login is checked anonymously, and the row says when a
 shared login is needed. A login goes only to the registry it belongs to, for that one request.
 
@@ -551,7 +553,8 @@ and applied at once, without a restart. There are no environment variables for t
 
 | Setting | Default | Range |
 |---|---|---|
-| Session length | 168 hours (7 days) | 1-720 hours |
+| Session length (a session not used for this long ends) | 168 hours (7 days) | 1-720 hours |
+| Sign in again after (however often a session is used, it ends this long after signing in) | 30 days | 1-365 days |
 | Failed sign-ins allowed per window (then further tries are refused until it ends) | 5 | 3-100 |
 | Failed sign-in window | 15 minutes | 1-1440 minutes |
 | Upload limit (image build context, image import) | 2048 MB | 1-65536 MB |

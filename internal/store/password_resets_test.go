@@ -134,8 +134,8 @@ func TestPasswordResets(t *testing.T) {
 	if err := s.CreatePasswordReset(ctx, u.ID, []byte("f"), hour, hour.Add(time.Hour), 3); err != nil {
 		t.Fatal(err)
 	}
-	mustExec(t, s, `INSERT INTO sessions VALUES (x'aa', ?, 'csrf', '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`, u.ID)
-	mustExec(t, s, `INSERT INTO sessions VALUES (x'bb', ?, 'csrf', '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`, other.ID)
+	mustExec(t, s, `INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, last_seen_at) VALUES (x'aa', ?, 'csrf', '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`, u.ID)
+	mustExec(t, s, `INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, last_seen_at) VALUES (x'bb', ?, 'csrf', '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`, other.ID)
 	got, err := s.UsePasswordReset(ctx, []byte("e"), hour, "newhash")
 	if err != nil {
 		t.Fatal(err)

@@ -473,18 +473,16 @@ func TestCheckerLoginsScoped(t *testing.T) {
 			t.Fatalf("unexpected login lookup %+v", c)
 		}
 	}
-	// The private Hub image the local host uses (and checked) is checked by
-	// the server with the unshared Hub login for both hosts: the login never
-	// left the server, and it answers nothing the local host does not use.
-	for _, h := range []string{hosts.LocalID, b1Agent} {
-		if c := e.result(t, h, "o/private:1", b1D('2')); c.Status != StatusCurrent {
-			t.Fatalf("%s private hub: %+v", h, c)
-		}
+	// The unshared Hub login answers only for the local host. Agent hosts
+	// are asked anonymously, also for a private repository the local host
+	// uses: the admin's unshared login is no oracle for agent hosts.
+	if c := e.result(t, hosts.LocalID, "o/private:1", b1D('2')); c.Status != StatusCurrent {
+		t.Fatalf("local private hub: %+v", c)
 	}
-	// A private repository only the agent uses is asked anonymously: the
-	// admin's unshared login is no oracle for agent hosts.
-	if c := e.result(t, b1Agent, "o/secret:1", b1D('4')); c.Status != StatusError || !strings.Contains(c.Reason, "not shared") {
-		t.Fatalf("agent-only private hub: %+v", c)
+	for _, ref := range []struct{ ref, id string }{{"o/private:1", b1D('2')}, {"o/secret:1", b1D('4')}} {
+		if c := e.result(t, b1Agent, ref.ref, ref.id); c.Status != StatusError || !strings.Contains(c.Reason, "not shared") {
+			t.Fatalf("agent private hub %s: %+v", ref.ref, c)
+		}
 	}
 	basic := 0
 	for _, r := range e.hub.Requests() {

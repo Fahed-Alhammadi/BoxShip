@@ -82,7 +82,7 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			// The expiry moved forward: renew the cookie to match, or the
 			// browser drops it one session length after sign-in however
 			// active the user is.
-			s.setSessionCookie(w, r, c.Value, s.sessionMaxAge())
+			s.setSessionCookie(w, r, c.Value, max(1, int(s.Sessions.Remaining(sess).Seconds())))
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			got := []byte(r.Header.Get(csrfHeader))
@@ -285,4 +285,6 @@ func isTrusted(a netip.Addr, trusted []netip.Prefix) bool {
 
 // sessionMaxAge is the session cookie Max-Age in seconds: the current
 // session length setting.
-func (s *server) sessionMaxAge() int { return int(s.Sessions.CurrentTTL().Seconds()) }
+func (s *server) sessionMaxAge() int {
+	return int(min(s.Sessions.CurrentTTL(), s.Sessions.CurrentMaxAge()).Seconds())
+}

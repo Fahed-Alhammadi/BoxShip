@@ -29,8 +29,8 @@ func (s *Store) CreateUserMustChange(ctx context.Context, username, passwordHash
 // name, last name and email set in the same insert.
 func (s *Store) CreateUserWithProfile(ctx context.Context, username, passwordHash string, isAdmin bool, firstName, lastName, email string) (User, error) {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO users (username, password_hash, is_admin, must_change_password, created_at, first_name, last_name, email)
-		 VALUES (?, ?, ?, 1, ?, ?, ?, ?)`,
+		`INSERT INTO users (id, username, password_hash, is_admin, must_change_password, created_at, first_name, last_name, email)
+		 VALUES (`+nextUserID+`, ?, ?, ?, 1, ?, ?, ?, ?)`,
 		username, passwordHash, isAdmin, formatTime(time.Now()), firstName, lastName, email)
 	if isUniqueViolation(err) {
 		return User{}, ErrConflict

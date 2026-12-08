@@ -29,10 +29,10 @@ type updatesState struct{}
 const updatesUnavailable = "image updates are not available"
 
 // CheckerLogins returns the checker's login lookup (updates.Config.Logins):
-// the saved login of a registry, opened with box. Owner decision 5:
-// unshared (admin-only) logins only for the local host and Docker Hub
-// requests the server makes itself (which the checker asks for as the
-// local host); agent hosts get shared logins only (an unshared one answers
+// the saved login of a registry, opened with box. Owner decision 5
+// (stricter since 1.15): unshared (admin-only) logins only for the local
+// host; agent hosts get shared logins only, also for the Docker Hub requests
+// the server makes on their behalf (an unshared one answers
 // updates.ErrSharedLoginNeeded, so a refusal says why). An unusable login
 // is logged once and the check goes anonymous. Nothing here logs a user
 // name or password.

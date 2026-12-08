@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **Sessions end 30 days after sign-in**, however often they are used. Settings → Server has a new
+  row "Sign in again after" (1-365 days). Sessions that exist when you update count from their last
+  use.
+- **`/api/health` names the version only to signed-in users.** Anyone who can reach the port still
+  gets `{"status": "ok"}`; the version is no longer told without a session.
+- **Agents must connect to the public address when one is set** (Settings → Email → Public address
+  of BoxShip), or to an IP address of the server. An agent pointed at another name is refused, so a
+  server that relays an agent's sign-in can no longer pose as that agent. Without a public address
+  nothing changes. **Check before updating:** if you set a public address, every agent's
+  `BOXSHIP_SERVER_URL` must use that name or an IP address.
+- **Agent hosts use only shared registry logins, also for Docker Hub checks.** Before, an admin's
+  unshared Docker Hub login was used for an agent host's check of a repository the server's own host
+  also runs. A private repository there now shows that it needs a shared login.
+- **Update jobs follow host access.** Starting a job no longer lets a user read it after their access
+  to the host is taken away, and jobs that update BoxShip itself (the server or its agents) are shown
+  to admins only.
+- **User IDs are never reused.** A new user no longer gets the ID of a deleted one.
+
 ## 1.14.1 — 2026-12-08
 
 ### Added

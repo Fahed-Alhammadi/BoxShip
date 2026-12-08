@@ -391,8 +391,9 @@ func TestB2uPrepareStackUpdate(t *testing.T) {
 	}
 }
 
-// TestB2uJobVisibility: admins, the starter, or users with access to the
-// job's host; everyone else gets 404.
+// TestB2uJobVisibility: admins, or users with access to the job's host now;
+// everyone else gets 404, the starter included (a revoked grant hides the
+// job). Jobs that update BoxShip itself are admin only, also in the list.
 func TestB2uJobVisibility(t *testing.T) {
 	var jobs *updates.Jobs
 	e := newAccessEnv(t, func(d *Deps) {
@@ -420,19 +421,34 @@ func TestB2uJobVisibility(t *testing.T) {
 		t.Fatalf("admin: %d", rec.Code)
 	}
 	b2uWant(t, e.bob.do(e.h, "GET", path(local), ""), 404, "job not found")
-	if rec := e.bob.do(e.h, "GET", path(byBob), ""); rec.Code != 200 {
-		t.Fatalf("starter: %d %s", rec.Code, rec.Body)
-	}
+	// Bob started it but has no grant on that host (any more): hidden.
+	b2uWant(t, e.bob.do(e.h, "GET", path(byBob), ""), 404, "job not found")
 	b2uWant(t, e.bob.do(e.h, "GET", "/api/updates/jobs/"+strings.Repeat("0", 16), ""), 404, "job not found")
 	b2uWant(t, e.bob.do(e.h, "GET", "/api/hosts/local/updates/jobs", ""), 404, "unknown host")
+	byBob.Finish(updates.JobDone, nil) // a BoxShip update waits for other jobs
+	server, err := jobs.Start(ctx, updates.JobServer, "local", "boxship", admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Finish(updates.JobDone, nil)
 	e.exec(t, `INSERT INTO host_users VALUES ('local', ?)`, e.bobID)
 	if rec := e.bob.do(e.h, "GET", path(local), ""); rec.Code != 200 {
 		t.Fatalf("with host access: %d", rec.Code)
 	}
-	if rec := e.bob.do(e.h, "GET", "/api/hosts/local/updates/jobs", ""); rec.Code != 200 {
+	b2uWant(t, e.bob.do(e.h, "GET", path(server), ""), 404, "job not found")
+	rec := e.bob.do(e.h, "GET", "/api/hosts/local/updates/jobs", "")
+	if rec.Code != 200 {
 		t.Fatalf("host jobs with access: %d", rec.Code)
 	}
-	byBob.Finish(updates.JobDone, nil)
+	if body := rec.Body.String(); strings.Contains(body, server.ID()) || !strings.Contains(body, local.ID()) {
+		t.Fatalf("non-admin host job list must hide the server update: %s", body)
+	}
+	if body := e.admin.do(e.h, "GET", "/api/hosts/local/updates/jobs", "").Body.String(); !strings.Contains(body, server.ID()) {
+		t.Fatalf("admins see the server update: %s", body)
+	}
+	if rec := e.admin.do(e.h, "GET", path(server), ""); rec.Code != 200 {
+		t.Fatalf("admin server job: %d", rec.Code)
+	}
 }
 
 // TestB2uRoutesNeedHostAccess: every B2 host route answers "unknown host"

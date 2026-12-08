@@ -42,7 +42,10 @@ agent" (except agents of the previous major version, accepted with a warning so 
 from the UI); other version differences show a warning on the host.
 The agent trusts the server address in `BOXSHIP_SERVER_URL`: point it only at a name you control
 (with HTTPS, a certificate for that name). An agent that connects to someone else's server gives that
-server its host, and a server that can relay its handshake could pose as the agent.
+server its host. Each agent signs the name it dialled; when Settings → Email has a public address,
+the server accepts only that name (any port) or an IP address, so a server that relays the handshake
+of an agent pointed at another name cannot pose as the agent here. Without a public address the
+server accepts the name the request arrived for, so such a relay is not stopped.
 
 ## Where data lives
 

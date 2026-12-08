@@ -715,7 +715,7 @@ func (c *Checker) checkGroup(ctx context.Context, hostID string, api docker.API,
 // engine (shared only within that host).
 func (c *Checker) remote(ctx context.Context, hostID string, api docker.API, p Plan, s settings.Server, rs *runState) (string, string, error) {
 	if p.Registry == validate.DockerHubAddress && !s.UpdatesHubThroughEngine && c.cfg.Hub != nil {
-		login, lerr := c.hubLogin(ctx, hostID, p)
+		login, lerr := c.hubLogin(ctx, hostID)
 		// The answer depends on who asks: share it only between hosts that
 		// ask with the same login.
 		who := "anonymous"
@@ -747,45 +747,12 @@ const hubBackoffKey = "hub"
 
 // hubLogin returns the saved Docker Hub login a check of p for hostID may
 // use. The local host may use any saved login (it never leaves the
-// server). Other hosts get shared logins only, except that the unshared
-// login also answers for a repository the local host itself uses and has
-// checked with Hub, so an agent host cannot use the admin's login to probe
-// which private repositories exist. Without one, lerr is
-// ErrSharedLoginNeeded and a refusal says so.
-func (c *Checker) hubLogin(ctx context.Context, hostID string, p Plan) (*stacks.Auth, error) {
-	if hostID == hosts.LocalID {
-		return c.login(ctx, validate.DockerHubAddress, hosts.LocalID)
-	}
-	login, lerr := c.login(ctx, validate.DockerHubAddress, hostID)
-	if errors.Is(lerr, ErrSharedLoginNeeded) && c.localUsesHubRepo(p.Repo) {
-		return c.login(ctx, validate.DockerHubAddress, hosts.LocalID)
-	}
-	return login, lerr
-}
-
-// localUsesHubRepo reports whether a container on the local host runs an
-// image of repo whose check by Docker Hub succeeded.
-func (c *Checker) localUsesHubRepo(repo string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	st, ok := c.hosts[hosts.LocalID]
-	if !ok {
-		return false
-	}
-	for k, chk := range st.rows {
-		if chk.Source != SourceHub || !(chk.Status == StatusCurrent || chk.Status.HasUpdate()) {
-			continue
-		}
-		if st.groups != nil && len(st.groups[k]) == 0 {
-			continue
-		}
-		if _, named, kind := parseRef(k.ref, k.imageID); kind == refTagged {
-			if reg, path := canonRepo(named); reg+"/"+path == repo {
-				return true
-			}
-		}
-	}
-	return false
+// server). Other hosts get shared logins only, also for checks the server
+// makes itself: an unshared login answering for an agent host would tell
+// that host's users the newest digest of a private repository they cannot
+// pull. Without one, lerr is ErrSharedLoginNeeded and a refusal says so.
+func (c *Checker) hubLogin(ctx context.Context, hostID string) (*stacks.Auth, error) {
+	return c.login(ctx, validate.DockerHubAddress, hostID)
 }
 
 func (c *Checker) askHub(ctx context.Context, hostID string, p Plan, login *stacks.Auth, lerr error, scheduled bool) (string, error) {

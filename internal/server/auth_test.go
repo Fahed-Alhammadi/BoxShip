@@ -82,17 +82,34 @@ func sessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
+// TestHealthNoAuth: /api/health answers without a session but names the
+// version only to a signed-in caller (a stale or forged cookie gets none).
 func TestHealthNoAuth(t *testing.T) {
-	rec := do(newTestHandler(t, nil), "GET", "/api/health", "", nil)
-	if rec.Code != 200 {
-		t.Fatalf("code %d", rec.Code)
+	h := newTestHandler(t, nil)
+	health := func(cookies ...*http.Cookie) map[string]string {
+		t.Helper()
+		rec := do(h, "GET", "/api/health", "", nil, cookies...)
+		if rec.Code != 200 {
+			t.Fatalf("code %d", rec.Code)
+		}
+		var m map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+			t.Fatal(err)
+		}
+		if m["status"] != "ok" {
+			t.Fatalf("body %s", rec.Body)
+		}
+		return m
 	}
-	var m map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
-		t.Fatal(err)
+	if m := health(); m["version"] != "" {
+		t.Fatalf("anonymous health tells the version: %v", m)
 	}
-	if m["status"] != "ok" || m["version"] == "" {
-		t.Fatalf("body %s", rec.Body)
+	if m := health(&http.Cookie{Name: "boxship_session", Value: "made-up"}); m["version"] != "" {
+		t.Fatalf("a made-up cookie gets the version: %v", m)
+	}
+	c := sessionCookie(t, login(h, "admin", testPassword, nil))
+	if m := health(c); m["version"] == "" {
+		t.Fatalf("signed-in health has no version: %v", m)
 	}
 }
 

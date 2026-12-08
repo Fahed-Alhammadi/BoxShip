@@ -205,6 +205,9 @@ func newServer(d Deps) (*server, http.Handler) {
 	if d.Sessions != nil && d.Sessions.TTL == nil {
 		d.Sessions.TTL = func() time.Duration { return d.Settings.Get().SessionTTL() }
 	}
+	if d.Sessions != nil && d.Sessions.MaxAge == nil {
+		d.Sessions.MaxAge = func() time.Duration { return d.Settings.Get().SessionMaxAge() }
+	}
 	if d.Limiter != nil && d.Limiter.Limits == nil && d.Limiter.Max == 0 && d.Limiter.Window == 0 {
 		d.Limiter.Limits = func() (int, time.Duration) {
 			v := d.Settings.Get()
@@ -285,8 +288,15 @@ func newServer(d Deps) (*server, http.Handler) {
 	return s, r
 }
 
-func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version.Version})
+// handleHealth is GET /api/health (public): {status: ok}, plus the version
+// for a signed-in caller only (the restart screen after an update compares
+// it), so the version is not told to anyone who can reach the port.
+func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	body := map[string]string{"status": "ok"}
+	if c, err := r.Cookie(sessionCookieName); err == nil && s.Sessions != nil && s.Sessions.Active(r.Context(), c.Value) {
+		body["version"] = version.Version
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 // settings returns the current server settings.

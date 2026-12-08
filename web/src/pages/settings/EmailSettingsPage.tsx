@@ -420,7 +420,7 @@ function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: stri
           value={form.publicUrl}
           onChange={(v) => set("publicUrl", v)}
           error={errorFor("publicUrl")}
-          hint="The address people open BoxShip at. It is used for links in emails, and Forgot password needs it."
+          hint="The address people open BoxShip at. It is used for links in emails, and Forgot password needs it. When it is set, agents must connect to this name or to an IP address of the server."
         />
       </FormSection>
 

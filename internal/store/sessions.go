@@ -15,13 +15,16 @@ type Session struct {
 	CSRFToken  string
 	ExpiresAt  time.Time
 	LastSeenAt time.Time
+	// CreatedAt is the sign-in time; the session ends a fixed time after it
+	// however often it is used (Settings → Server "sessionMaxDays").
+	CreatedAt time.Time
 }
 
 // CreateSession stores a new session.
 func (s *Store) CreateSession(ctx context.Context, sess Session) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)`,
-		sess.TokenHash, sess.UserID, sess.CSRFToken, formatTime(sess.ExpiresAt), formatTime(sess.LastSeenAt))
+		`INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, last_seen_at, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		sess.TokenHash, sess.UserID, sess.CSRFToken, formatTime(sess.ExpiresAt), formatTime(sess.LastSeenAt), formatTime(sess.CreatedAt))
 	if err != nil {
 		return fmt.Errorf("create session: %w", err)
 	}
@@ -31,10 +34,10 @@ func (s *Store) CreateSession(ctx context.Context, sess Session) error {
 // SessionByTokenHash returns the session or ErrNotFound.
 func (s *Store) SessionByTokenHash(ctx context.Context, hash []byte) (Session, error) {
 	var sess Session
-	var exp, seen string
+	var exp, seen, created string
 	err := s.db.QueryRowContext(ctx,
-		`SELECT token_hash, user_id, csrf_token, expires_at, last_seen_at FROM sessions WHERE token_hash = ?`, hash,
-	).Scan(&sess.TokenHash, &sess.UserID, &sess.CSRFToken, &exp, &seen)
+		`SELECT token_hash, user_id, csrf_token, expires_at, last_seen_at, created_at FROM sessions WHERE token_hash = ?`, hash,
+	).Scan(&sess.TokenHash, &sess.UserID, &sess.CSRFToken, &exp, &seen, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}
@@ -45,6 +48,13 @@ func (s *Store) SessionByTokenHash(ctx context.Context, hash []byte) (Session, e
 		return Session{}, err
 	}
 	if sess.LastSeenAt, err = parseTime(seen); err != nil {
+		return Session{}, err
+	}
+	if created == "" {
+		// Written by an older version after the migration (a rolled-back
+		// server): count from the last use, as the migration does.
+		sess.CreatedAt = sess.LastSeenAt
+	} else if sess.CreatedAt, err = parseTime(created); err != nil {
 		return Session{}, err
 	}
 	return sess, nil

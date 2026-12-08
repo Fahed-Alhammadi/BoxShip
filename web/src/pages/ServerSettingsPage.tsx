@@ -37,9 +37,10 @@ interface FieldDef {
 const groups: { title: string; description: string; fields: FieldDef[] }[] = [
   {
     title: "Sign-in",
-    description: "Session length and the limit on failed sign-ins.",
+    description: "Session length, how long a sign-in lasts at most, and the limit on failed sign-ins.",
     fields: [
       { name: "sessionTtlHours", label: "Session length", unit: "hours", hint: "Applies to new sign-ins and the next activity of current ones." },
+      { name: "sessionMaxDays", label: "Sign in again after", unit: "days", hint: "However often a session is used, it ends this long after signing in." },
       { name: "loginMaxFailures", label: "Failed sign-ins allowed", unit: "attempts" },
       { name: "loginWindowMinutes", label: "Failed sign-in window", unit: "minutes" },
     ],
@@ -181,6 +182,7 @@ function sizeEstimate(form: Form): string | null {
 function toForm(v: ServerSettings): Form {
   return {
     sessionTtlHours: String(v.sessionTtlHours),
+    sessionMaxDays: String(v.sessionMaxDays),
     loginMaxFailures: String(v.loginMaxFailures),
     loginWindowMinutes: String(v.loginWindowMinutes),
     uploadLimitMb: String(v.uploadLimitMb),
@@ -364,6 +366,7 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
     }
     const v: ServerSettings = {
       sessionTtlHours: Number(form.sessionTtlHours),
+      sessionMaxDays: Number(form.sessionMaxDays),
       loginMaxFailures: Number(form.loginMaxFailures),
       loginWindowMinutes: Number(form.loginWindowMinutes),
       uploadLimitMb: Number(form.uploadLimitMb),

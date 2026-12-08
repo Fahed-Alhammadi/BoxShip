@@ -38,7 +38,7 @@ func (u User) FullName() string {
 func (s *Store) CreateUser(ctx context.Context, username, passwordHash string, isAdmin bool) (User, error) {
 	now := time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)`,
+		`INSERT INTO users (id, username, password_hash, is_admin, created_at) VALUES (`+nextUserID+`, ?, ?, ?, ?)`,
 		username, passwordHash, isAdmin, formatTime(now))
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -52,6 +52,12 @@ func (s *Store) CreateUser(ctx context.Context, username, passwordHash string, i
 	}
 	return User{ID: id, Username: username, PasswordHash: passwordHash, IsAdmin: isAdmin, CreatedAt: now}, nil
 }
+
+// nextUserID is the id of a new user: above every id in use and every id
+// ever deleted (user_id_high, kept by a trigger), so an id is never reused
+// and nothing recorded under a deleted user's id passes to a new user.
+const nextUserID = `(SELECT max(coalesce((SELECT max(id) FROM users), 0),
+	coalesce((SELECT last FROM user_id_high WHERE one = 1), 0)) + 1)`
 
 // UserByUsername looks a user up case-insensitively.
 func (s *Store) UserByUsername(ctx context.Context, username string) (User, error) {

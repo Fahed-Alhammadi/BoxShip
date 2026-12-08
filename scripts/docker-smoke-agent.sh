@@ -181,9 +181,11 @@ for _ in $(seq 1 60); do
   [ "$(docker inspect -f '{{.State.Running}}' "$SERVER")" = true ] || fail "the server stopped"
   sleep 1
 done
-VERSION="$(curl --max-time 5 -fsS "$BASE/api/health" | jq -r .version)" || fail "the server is not healthy"
+curl --max-time 5 -fsS "$BASE/api/health" >/dev/null || fail "the server is not healthy"
 login "$JAR" smoke "$PASSWORD"
 want 200 "admin sign-in"
+VERSION="$(curl --max-time 5 -fsS -b "$JAR" "$BASE/api/health" | jq -r '.version // empty')"
+[ -n "$VERSION" ] || fail "signed-in health has no version"
 CSRF="$(jq -r .csrfToken <<<"$BODY")"
 SERVER_ID="$(docker inspect -f '{{.Id}}' "$SERVER")"
 

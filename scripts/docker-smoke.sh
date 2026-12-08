@@ -149,10 +149,10 @@ status="$(docker exec "${PREFIX}-app" cat /proc/1/status)"
 [ "$(awk '/^CapEff:/ {print $2}' <<<"$status")" = "0000000000000000" ] || fail "PID 1 kept capabilities: $(grep ^Cap <<<"$status")"
 [ "$(docker exec "${PREFIX}-app" stat -c %u:%g /data)" = "$PUID:$PGID" ] || fail "/data not owned by $PUID:$PGID"
 
-step "health reports a version"
+step "health answers without a session, but tells no version"
 health="$(curl --max-time 10 -fsS "$BASE/api/health")"
 [ "$(jq -r .status <<<"$health")" = "ok" ] || fail "health status: $health"
-[ -n "$(jq -r '.version // empty' <<<"$health")" ] || fail "health has no version: $health"
+[ -z "$(jq -r '.version // empty' <<<"$health")" ] || fail "health tells the version without a session: $health"
 
 step "login with the right password"
 resp="$(api -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
@@ -163,6 +163,10 @@ body="${resp%$'\n'*}"
 CSRF="$(jq -r '.csrfToken // empty' <<<"$body")"
 [ -n "$CSRF" ] || fail "login returned no csrfToken: $body"
 grep -q boxship_session "$JAR" || fail "no boxship_session cookie set"
+
+step "health reports the version to a signed-in caller"
+health="$(curl --max-time 10 -fsS -b "$JAR" "$BASE/api/health")"
+[ -n "$(jq -r '.version // empty' <<<"$health")" ] || fail "signed-in health has no version: $health"
 
 step "login with a wrong password"
 code="$(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" \

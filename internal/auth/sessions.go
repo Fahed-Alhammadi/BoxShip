@@ -16,7 +16,8 @@ import (
 var ErrInvalidSession = errors.New("invalid session")
 
 const (
-	defaultSessionTTL = 7 * 24 * time.Hour
+	defaultSessionTTL    = 7 * 24 * time.Hour
+	defaultSessionMaxAge = 30 * 24 * time.Hour
 	// slideInterval is how stale LastSeenAt must be before expiry is extended,
 	// so reads do not write on every request.
 	slideInterval = time.Minute
@@ -29,7 +30,11 @@ type Sessions struct {
 	// TTL is read on every sign-in and slide, so a changed setting applies
 	// without a restart. nil (or a non-positive result) means 7 days.
 	TTL func() time.Duration
-	Now func() time.Time // nil means time.Now
+	// MaxAge is the longest a session lasts from sign-in, however often it
+	// is used; read on every check. nil (or a non-positive result) means
+	// 30 days.
+	MaxAge func() time.Duration
+	Now    func() time.Time // nil means time.Now
 }
 
 func (s *Sessions) now() time.Time {
@@ -47,6 +52,26 @@ func (s *Sessions) CurrentTTL() time.Duration {
 		}
 	}
 	return defaultSessionTTL
+}
+
+// CurrentMaxAge is the longest a session lasts from sign-in right now.
+func (s *Sessions) CurrentMaxAge() time.Duration {
+	if s.MaxAge != nil {
+		if d := s.MaxAge(); d > 0 {
+			return d
+		}
+	}
+	return defaultSessionMaxAge
+}
+
+// expiry is the end of a session created at created, slid at now: the
+// sliding TTL, never past the session's maximum age.
+func (s *Sessions) expiry(created, now time.Time) time.Time {
+	exp := now.Add(s.CurrentTTL())
+	if limit := created.Add(s.CurrentMaxAge()); exp.After(limit) {
+		return limit
+	}
+	return exp
 }
 
 func randomToken() (string, error) {
@@ -75,8 +100,9 @@ func (s *Sessions) Create(ctx context.Context, userID int64) (token, csrf string
 		TokenHash:  hashToken(token),
 		UserID:     userID,
 		CSRFToken:  csrf,
-		ExpiresAt:  now.Add(s.CurrentTTL()),
+		ExpiresAt:  s.expiry(now, now),
 		LastSeenAt: now,
+		CreatedAt:  now,
 	})
 	if err != nil {
 		return "", "", err
@@ -106,7 +132,9 @@ func (s *Sessions) ValidateSlide(ctx context.Context, token string) (store.Sessi
 		return store.Session{}, store.User{}, false, err
 	}
 	now := s.now()
-	if !sess.ExpiresAt.After(now) {
+	// The maximum age is checked here too, so a lowered setting applies at
+	// once to sessions that slid further under the old one.
+	if !sess.ExpiresAt.After(now) || !sess.CreatedAt.Add(s.CurrentMaxAge()).After(now) {
 		return store.Session{}, store.User{}, false, ErrInvalidSession
 	}
 	user, err := s.Store.UserByID(ctx, sess.UserID)
@@ -118,7 +146,7 @@ func (s *Sessions) ValidateSlide(ctx context.Context, token string) (store.Sessi
 	}
 	slid := false
 	if now.Sub(sess.LastSeenAt) > slideInterval {
-		expires := now.Add(s.CurrentTTL())
+		expires := s.expiry(sess.CreatedAt, now)
 		if err := s.Store.TouchSession(ctx, hash, now, expires); err != nil {
 			return store.Session{}, store.User{}, false, err
 		}
@@ -126,6 +154,31 @@ func (s *Sessions) ValidateSlide(ctx context.Context, token string) (store.Sessi
 		slid = true
 	}
 	return sess, user, slid, nil
+}
+
+// Remaining is how long sess lasts from now (on the manager's clock): the
+// browser cookie's Max-Age after a slide.
+func (s *Sessions) Remaining(sess store.Session) time.Duration {
+	return sess.ExpiresAt.Sub(s.now())
+}
+
+// Active reports whether token names a live session of an existing user,
+// without sliding its expiry (for answers that only differ for signed-in
+// callers, such as the version on /api/health). Errors count as false.
+func (s *Sessions) Active(ctx context.Context, token string) bool {
+	if token == "" {
+		return false
+	}
+	sess, err := s.Store.SessionByTokenHash(ctx, hashToken(token))
+	if err != nil {
+		return false
+	}
+	now := s.now()
+	if !sess.ExpiresAt.After(now) || !sess.CreatedAt.Add(s.CurrentMaxAge()).After(now) {
+		return false
+	}
+	_, err = s.Store.UserByID(ctx, sess.UserID)
+	return err == nil
 }
 
 // Revoke deletes the session for token; revoking an unknown token is not an error.

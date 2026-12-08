@@ -30,7 +30,7 @@ func TestMigration0002FromM2Database(t *testing.T) {
 		string(body),
 		`INSERT INTO schema_migrations VALUES ('0001_init.sql', '` + now + `')`,
 		`INSERT INTO users (username, password_hash, is_admin, created_at) VALUES ('admin', 'h', 1, '` + now + `')`,
-		`INSERT INTO sessions VALUES (x'01', 1, 'csrf', '` + formatTime(time.Now().Add(time.Hour)) + `', '` + now + `')`,
+		`INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, last_seen_at) VALUES (x'01', 1, 'csrf', '` + formatTime(time.Now().Add(time.Hour)) + `', '` + now + `')`,
 		`INSERT INTO settings VALUES ('server.uploadLimitMb', '10')`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
