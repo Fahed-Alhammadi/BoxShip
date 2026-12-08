@@ -979,10 +979,22 @@ func TestSelfUpdateEndToEnd(t *testing.T) {
 		} else if fi, err := os.Stat(bs[0]); err != nil || fi.Mode().Perm() != 0o600 {
 			t.Errorf("backup %s: %v %v", bs[0], fi.Mode(), err)
 		}
-		for _, o := range local.Containers() {
-			if o.Labels["boxship.helper"] != "" || strings.Contains(o.Name, "-bs-old-") {
-				t.Errorf("left on the server's host: %s (%s)", o.Name, o.State)
+		// The job is finished before the updater container is removed
+		// (selfupdate.collect), so give the removal a moment.
+		var left []string
+		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+			left = left[:0]
+			for _, o := range local.Containers() {
+				if o.Labels["boxship.helper"] != "" || strings.Contains(o.Name, "-bs-old-") {
+					left = append(left, o.Name+" ("+o.State+")")
+				}
 			}
+			if len(left) == 0 || time.Now().After(deadline) {
+				break
+			}
+		}
+		if len(left) > 0 {
+			t.Errorf("left on the server's host: %v", left)
 		}
 		// The restarted server (same database: the admin's session is still
 		// valid, waitJob used it) recorded the rollback.

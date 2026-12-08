@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.14.0 — 2026-12-08
+## 1.14.1 — 2026-12-08
 
 ### Added
 
@@ -10,6 +10,15 @@
 - **The pre-update backup is optional.** The Update server confirmation has a switch "Back up the
   database first", on by default. Turned off, the update runs without a copy and its log says so;
   rolling back to the previous version still works.
+
+### Fixed
+
+- A release test checked too early that the updater container was gone after a BoxShip update
+  (the job finishes just before the container is removed); it now waits a moment.
+
+## 1.14.0 — not published
+
+Its release checks failed (the test above); 1.14.1 has its changes.
 
 ## 1.13.0 — 2026-12-08
 
