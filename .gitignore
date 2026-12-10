@@ -25,3 +25,6 @@ Thumbs.db
 
 # Agent worktrees (local only)
 /.claude/worktrees/
+
+# Redesign blueprint (local reference only)
+/BoxShip-blueprint/
