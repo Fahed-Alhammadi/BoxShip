@@ -51,7 +51,7 @@ a small agent on your other hosts and connects out to the server, so they need n
 
 | Host dashboard | GPUs |
 | --- | --- |
-| ![Host dashboard with container, stack, image and update counts, resource charts and recent activity](screenshots/web/03-host-overview.png) | ![GPUs page with a card's load, temperature, memory, power and fan](screenshots/web/60-gpus.png) |
+| ![Host dashboard with container, stack, image and update counts, a CPU chart beside the resource meters, updates and recent activity](screenshots/web/03-host-overview.png) | ![GPUs page with a card's load, temperature, memory, power and fan](screenshots/web/60-gpus.png) |
 | **Stack editor** | **Image updates** |
 | ![Stack editor with compose.yaml, line numbers and warnings](screenshots/web/35-stack-editor.png) | ![Host updates page with the images that have a newer version, Update and Update all](screenshots/web/50-host-updates.png) |
 | **Hosts** | **Host metrics** |
