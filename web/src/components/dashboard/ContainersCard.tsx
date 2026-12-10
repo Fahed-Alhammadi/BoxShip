@@ -46,7 +46,7 @@ export function ContainersCard({ hostId }: { hostId: string }) {
 
   return (
     <section aria-labelledby="dash-containers" className="min-w-0 rounded-lg border border-line bg-surface">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line px-5 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <h2 id="dash-containers" className="text-base font-semibold">
             Containers
@@ -58,11 +58,11 @@ export function ContainersCard({ hostId }: { hostId: string }) {
         </Link>
       </div>
       {list.error ? (
-        <p className="px-4 py-6 text-sm text-muted">The container list is not available: {list.error.message}</p>
+        <p className="px-5 py-6 text-sm text-muted">The container list is not available: {list.error.message}</p>
       ) : list.isPending ? (
-        <p className="px-4 py-6 text-sm text-muted">Reading containers…</p>
+        <p className="px-5 py-6 text-sm text-muted">Reading containers…</p>
       ) : rows.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-muted">
+        <p className="px-5 py-6 text-sm text-muted">
           No containers on this host yet.{" "}
           <Link to={`/hosts/${encodeURIComponent(hostId)}/templates`} className="text-accent hover:underline">
             Start one from a template
@@ -73,11 +73,11 @@ export function ContainersCard({ hostId }: { hostId: string }) {
           <table className="w-full min-w-[34rem] text-left text-sm">
             <thead className="border-b border-line text-xs text-muted">
               <tr>
-                <th className="px-4 py-2 font-medium">Name</th>
+                <th className="px-5 py-2.5 font-medium">Name</th>
                 <th className="px-3 py-2 font-medium">State</th>
                 <th className="px-3 py-2 font-medium">Image</th>
                 <th className="px-3 py-2 text-right font-medium">CPU</th>
-                <th className="px-4 py-2 text-right font-medium">Memory</th>
+                <th className="px-5 py-2.5 text-right font-medium">Memory</th>
               </tr>
             </thead>
             <tbody>
@@ -85,7 +85,7 @@ export function ContainersCard({ hostId }: { hostId: string }) {
                 const u = use.get(c.name);
                 return (
                   <tr key={c.id} className="border-b border-line last:border-0 hover:bg-surface-2">
-                    <td className="px-4 py-2.5">
+                    <td className="px-5 py-3">
                       <Link to={`${base}/${encodeURIComponent(c.id)}`} className="font-medium hover:text-accent hover:underline">
                         {c.name}
                       </Link>
@@ -99,7 +99,7 @@ export function ContainersCard({ hostId }: { hostId: string }) {
                       </span>
                     </td>
                     <td className="figures px-3 py-2.5 text-right">{u?.cpu != null ? `${formatNumber(u.cpu)} %` : "—"}</td>
-                    <td className="figures px-4 py-2.5 text-right">{u?.memUsed != null ? formatBytes(u.memUsed) : "—"}</td>
+                    <td className="figures px-5 py-3 text-right">{u?.memUsed != null ? formatBytes(u.memUsed) : "—"}</td>
                   </tr>
                 );
               })}
@@ -108,7 +108,7 @@ export function ContainersCard({ hostId }: { hostId: string }) {
         </div>
       )}
       {rows.length > MAX_SHOWN && (
-        <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
+        <p className="border-t border-line px-5 py-3 text-xs text-muted">
           Showing {MAX_SHOWN} of {rows.length}, the ones that need a look first.
         </p>
       )}

@@ -72,7 +72,7 @@ function Progress({ job }: { job: UpdateJob }) {
         className="h-2 overflow-hidden rounded-full bg-line"
       >
         <div
-          className="h-full rounded-full bg-accent transition-[width] duration-500 motion-reduce:transition-none"
+          className="h-full rounded-full bg-primary transition-[width] duration-500 motion-reduce:transition-none"
           style={{ width: `${percent}%` }}
         />
       </div>

@@ -24,16 +24,16 @@ export function KpiCard({
   children?: ReactNode;
 }) {
   return (
-    <section className="relative flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong">
+    <section className="relative flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-5 transition-colors hover:border-line-strong">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-muted">
+        <h2 className="text-sm font-medium text-fg/80">
           <Link to={to} className="after:absolute after:inset-0 after:rounded-lg hover:text-fg">
             {title}
           </Link>
         </h2>
-        <Icon aria-hidden="true" className="size-[18px] shrink-0 text-muted" strokeWidth={1.75} />
+        <Icon aria-hidden="true" className="size-5 shrink-0 text-accent" strokeWidth={1.75} />
       </div>
-      <p className={`figures text-3xl font-semibold ${tone}`}>{value === null ? "—" : <span>{value}</span>}</p>
+      <p className={`figures text-4xl font-bold ${tone}`}>{value === null ? "—" : <span>{value}</span>}</p>
       <div className="min-h-5 text-xs text-muted [&_a]:relative [&_a]:z-10 [&_a:hover]:text-fg [&_a:hover]:underline">{children}</div>
     </section>
   );

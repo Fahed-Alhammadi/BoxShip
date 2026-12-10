@@ -54,28 +54,28 @@ export function Layout() {
 
   return (
     <div className="min-h-screen">
-      <aside className={`fixed inset-y-0 left-0 z-30 hidden lg:block ${collapsed ? "w-16" : "w-58"}`}>
+      <aside className={`fixed inset-y-0 left-0 z-30 hidden lg:block ${collapsed ? "w-16" : "w-60"}`}>
         <Sidebar hostId={navHost} collapsed={collapsed} onToggle={toggleCollapsed} />
       </aside>
 
       {/* The top bar: where you are, which host, search, theme and account. */}
       <header
-        className={`fixed top-0 right-0 left-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-chrome px-3 sm:gap-3 sm:px-4 lg:px-6 ${
-          collapsed ? "lg:left-16" : "lg:left-58"
+        className={`fixed top-0 right-0 left-0 z-20 flex h-16 items-center gap-2 border-b border-line bg-chrome px-3 sm:gap-3 sm:px-4 lg:px-8 ${
+          collapsed ? "lg:left-16" : "lg:left-60"
         }`}
       >
         <button type="button" aria-label="Open navigation" onClick={() => setDrawer(true)} className={`${barButton} lg:hidden`}>
           <Menu className="size-5" />
         </button>
         <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 sm:block">
-          <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+          <ol className="flex min-w-0 items-center gap-1.5 text-[0.9375rem]">
             {crumbs.map((c, i) => {
               const last = i === crumbs.length - 1;
               return (
                 <li key={c.to} className={`flex items-center gap-1.5 ${last ? "min-w-0" : "shrink-0"}`}>
                   {i > 0 && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted" />}
                   {last ? (
-                    <span aria-current="page" className="truncate font-medium">
+                    <span aria-current="page" className="truncate font-semibold">
                       {c.label}
                     </span>
                   ) : (
@@ -126,15 +126,15 @@ export function Layout() {
             type="button"
             aria-label="Close navigation"
             onClick={() => setDrawer(false)}
-            className="absolute top-1.5 left-[16.5rem] inline-flex size-11 cursor-pointer items-center justify-center rounded-md border border-line bg-surface text-fg"
+            className="absolute top-2.5 left-[16.5rem] inline-flex size-11 cursor-pointer items-center justify-center rounded-md border border-line bg-surface text-fg"
           >
             <X className="size-5" />
           </button>
         </div>
       )}
 
-      <div className={`pt-14 ${collapsed ? "lg:pl-16" : "lg:pl-58"}`}>
-        <main className="mx-auto w-full max-w-[1800px] p-4 sm:p-6">
+      <div className={`pt-16 ${collapsed ? "lg:pl-16" : "lg:pl-60"}`}>
+        <main className="mx-auto w-full max-w-[1700px] p-4 sm:p-6 lg:p-8">
           <Suspense fallback={<PageFallback />}>
             <Outlet />
           </Suspense>

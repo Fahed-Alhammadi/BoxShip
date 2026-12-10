@@ -22,7 +22,7 @@ import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2, Box } from "lucide-react";
 import { concerns } from "../../components/NeedsAttention";
-import { Badge, Button, ButtonLink, ErrorBanner, IconButton, IconLink, PageHeader, SearchField, Switch, table, TableMessage, Notice, FilterToggle, FilterSelect, SortTh, sortRows, useSort } from "../../components/ui";
+import { Badge, Button, ButtonLink, ErrorBanner, IconButton, IconLink, PageHeader, panelClass, SearchField, Switch, table, TableMessage, Notice, FilterToggle, FilterSelect, SortTh, sortRows, useSort } from "../../components/ui";
 import { yardBoxes } from "../../components/HostYard";
 import { Yard } from "../../components/Yard";
 import { formatPercent } from "../../components/charts/scale";
@@ -64,8 +64,8 @@ function healthOf(c: Container): Exclude<HealthFilter, "any"> | "starting" {
 type SortKey = "name" | "state" | "cpu" | "memory";
 
 /** Row cells: tighter than the shared table so a host's containers fit on one screen. */
-const cell = "px-3 py-2";
-const th = "px-3 py-2.5 font-semibold whitespace-nowrap";
+const cell = "px-4 py-3.5 first:pl-5";
+const th = "px-4 py-3 font-semibold whitespace-nowrap";
 /** Room for the name and image, so the actions stay in view at a laptop width. */
 const nameWidth = "max-w-[15rem] 2xl:max-w-[26rem]";
 /** Ports shown in a row before the rest fold into "+N". */
@@ -298,7 +298,39 @@ export function ContainersPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
+      {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
+      {actionError && <ErrorBanner onDismiss={() => setActionError(null)}>{actionError}</ErrorBanner>}
+      {notice && <Notice>{notice}</Notice>}
+
+      <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
+        <Button disabled={canStart.length === 0} onClick={() => act("Starting", "Started", canStart, "start")}>
+          <Play aria-hidden="true" />
+          Start
+        </Button>
+        <Button disabled={canStop.length === 0} onClick={() => act("Stopping", "Stopped", canStop, "stop")}>
+          <Square aria-hidden="true" />
+          Stop
+        </Button>
+        <Button disabled={canRestart.length === 0} onClick={() => act("Restarting", "Restarted", canRestart, "restart")}>
+          <RotateCw aria-hidden="true" />
+          Restart
+        </Button>
+        <Button variant="danger" disabled={canRemove.length === 0} onClick={() => setBulkRemove({ volumes: false })}>
+          <Trash2 aria-hidden="true" />
+          Remove
+        </Button>
+      </BulkBar>
+
+      <section aria-labelledby="containers-list" className={panelClass}>
+      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line px-5 py-3">
+        <h3 id="containers-list" className="text-base font-semibold">
+          All containers
+        </h3>
+        <span className="figures rounded-md border border-line px-2 text-xs leading-6 text-muted">
+          {visible.length} {visible.length === 1 ? "result" : "results"}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
         <SearchField
           label="Search containers"
           placeholder="Search name, image, project…"
@@ -340,34 +372,7 @@ export function ContainersPage() {
         </Switch>
       </div>
 
-      {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
-      {actionError && <ErrorBanner onDismiss={() => setActionError(null)}>{actionError}</ErrorBanner>}
-      {notice && (
-        <Notice>
-          {notice}
-        </Notice>
-      )}
-
-      <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
-        <Button disabled={canStart.length === 0} onClick={() => act("Starting", "Started", canStart, "start")}>
-          <Play aria-hidden="true" />
-          Start
-        </Button>
-        <Button disabled={canStop.length === 0} onClick={() => act("Stopping", "Stopped", canStop, "stop")}>
-          <Square aria-hidden="true" />
-          Stop
-        </Button>
-        <Button disabled={canRestart.length === 0} onClick={() => act("Restarting", "Restarted", canRestart, "restart")}>
-          <RotateCw aria-hidden="true" />
-          Restart
-        </Button>
-        <Button variant="danger" disabled={canRemove.length === 0} onClick={() => setBulkRemove({ volumes: false })}>
-          <Trash2 aria-hidden="true" />
-          Remove
-        </Button>
-      </BulkBar>
-
-      <div className={table.wrap}>
+      <div className="relative overflow-x-auto">
         <table className={`${table.table} ${showUsage ? "min-w-[56rem]" : "min-w-[46rem]"}`}>
           <thead className={table.head}>
             <tr>
@@ -385,8 +390,8 @@ export function ContainersPage() {
             {groups.map(([group, rows]) => (
               <Fragment key={group || "all"}>
                 {grouped && (
-                  <tr className="border-b border-line bg-surface-2">
-                    <th scope="colgroup" colSpan={columns} className="px-4 py-1.5 text-left text-xs font-semibold">
+                  <tr className="border-b border-line bg-surface-2/60">
+                    <th scope="colgroup" colSpan={columns} className="px-5 py-2 text-left text-xs font-semibold">
                       <span className="inline-flex items-center gap-2">
                         <Layers aria-hidden="true" className="size-3.5 text-muted" />
                         <span className="text-sm">{group || "No project"}</span>
@@ -407,7 +412,7 @@ export function ContainersPage() {
                   const inline = actions.filter((a) => a.action in iconFor);
                   const more = actions.filter((a) => !(a.action in iconFor));
                   return (
-                    <tr key={c.id} className={`${table.row} ${selection.has(c.id) ? "bg-accent-soft/50" : ""}`}>
+                    <tr key={c.id} className={`group ${table.row} ${selection.has(c.id) ? "bg-accent-soft/50" : ""}`}>
                       <SelectCell selection={selection} id={c.id} name={c.name} />
                       <td className={cell}>
                         {/* The width limit sits on the blocks: a table cell ignores max-width. */}
@@ -458,8 +463,10 @@ export function ContainersPage() {
                       {!grouped && (
                         <td className={cell}>{c.composeProject || <span className="text-muted">—</span>}</td>
                       )}
-                      <td className="px-3 py-1">
+                      <td className="py-1 pr-4 pl-2">
                         <div className="flex items-center justify-end gap-0.5">
+                          {/* Quick actions show on the row in view (hover or keyboard); the menu is always there. */}
+                          <div className="flex items-center gap-0.5 transition-opacity lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
                           {inline.map((a) => {
                             const I = iconFor[a.action as keyof typeof iconFor];
                             return (
@@ -488,6 +495,7 @@ export function ContainersPage() {
                           <IconLink to={`${detail}?tab=console`} label="Console">
                             <SquareTerminal aria-hidden="true" />
                           </IconLink>
+                          </div>
                           <RowMenu label={`More actions for ${c.name}`}>
                             {more.map((a) => (
                               <MenuButton
@@ -550,6 +558,7 @@ export function ContainersPage() {
           </tbody>
         </table>
       </div>
+      </section>
 
       {killTarget && (
         <ConfirmDialog

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A calmer, more finished look for the whole web app.** Deep navy surfaces and one royal-blue
+  colour for the button that acts, with a lighter blue for links and the page you are on. Cards
+  have a title row with a thin line under it, rounder corners and more room inside; page titles and
+  the large figures are bigger and bold. A running container is a green dot and word; only states
+  that need a look (an update waiting, unhealthy) keep a coloured fill.
+- **The Overview shows the host at a glance:** the four figures, a large CPU chart next to the
+  current CPU, memory, disk and network, then updates and recent activity, containers and engine
+  facts, and storage. GPU details stay on the Metrics and GPUs pages.
+- **The container list sits in one panel** with its search and filters and a count of the results.
+  The quick buttons of a row (start or stop, restart, logs, console) appear when you point at the
+  row on a desktop screen; the "⋯" menu is always there, and on phones and tablets the buttons always
+  show. Ports are plain text: published ones in blue with a globe.
+- The website uses the same colours.
+
 ## 1.15.0 — 2026-12-08
 
 ### Security

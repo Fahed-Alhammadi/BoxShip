@@ -213,7 +213,7 @@ export function SettingsGroup({
 }) {
   const id = useId();
   return (
-    <fieldset aria-labelledby={id} id={groupAnchor(title)} className="min-w-0 scroll-mt-20">
+    <fieldset aria-labelledby={id} id={groupAnchor(title)} className="min-w-0 scroll-mt-22">
       <GroupHeader id={id} title={title} description={description} actions={actions} />
       <div className={`divide-y divide-line ${panelClass}`}>{children}</div>
     </fieldset>

@@ -15,7 +15,8 @@ function numbers(points: HostPoint[] | undefined, pick: (p: HostPoint) => number
 }
 
 /** One resource: its meter or figure, and how it moved over the range in view. */
-function Cell({ children, trend, label, max, tone = "text-chart-1" }: { children: ReactNode; trend: number[]; label: string; max?: number; tone?: string }) {
+function Cell({ children, trend: all, label, max, tone = "text-chart-1", show = true }: { children: ReactNode; trend: number[]; label: string; max?: number; tone?: string; show?: boolean }) {
+  const trend = show ? all : [];
   return (
     <div className="min-w-0 space-y-2">
       {children}
@@ -28,9 +29,10 @@ function Cell({ children, trend, label, max, tone = "text-chart-1" }: { children
 
 /**
  * Host Overview: current CPU, memory, disk and network with a link to the
- * Metrics page. `points` (the history in view) adds a trend under each.
+ * Metrics page, one under the other. `points` (the history in view) adds a
+ * trend under each when `trends` is set.
  */
-export function ResourcesCard({ hostId, points }: { hostId: string; points?: HostPoint[] }) {
+export function ResourcesCard({ hostId, points, trends = false }: { hostId: string; points?: HostPoint[]; trends?: boolean }) {
   const q = useMetricsSummary();
   const metricsPath = `/hosts/${encodeURIComponent(hostId)}/metrics`;
   const row = Array.isArray(q.data?.hosts) ? q.data.hosts.find((h) => h?.hostId === hostId) : undefined;
@@ -53,22 +55,22 @@ export function ResourcesCard({ hostId, points }: { hostId: string; points?: Hos
     const measured = !(latest.netRx === null && latest.netTx === null);
     body = (
       <div className="space-y-4">
-        <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
-          <Cell trend={numbers(points, (p) => p.cpu)} max={100} label="CPU over the range">
+        <div className={trends ? "grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-4" : "grid grid-cols-1 gap-y-5"}>
+          <Cell show={trends} trend={numbers(points, (p) => p.cpu)} max={100} label="CPU over the range">
             <Meter
               label="CPU"
               value={latest.cpu}
               detail={latest.cpu === null ? "—" : `${formatPercent(latest.cpu)}${latest.load1 !== null ? ` · load ${formatNumber(latest.load1)}` : ""}`}
             />
           </Cell>
-          <Cell trend={numbers(points, (p) => p.memUsed)} max={latest.memTotal ?? undefined} label="Memory over the range" tone="text-chart-2">
+          <Cell show={trends} trend={numbers(points, (p) => p.memUsed)} max={latest.memTotal ?? undefined} label="Memory over the range" tone="text-chart-2">
             <Meter
               label="Memory"
               value={percentOf(latest.memUsed, latest.memTotal)}
               detail={latest.memUsed !== null && latest.memTotal ? `${formatBytes(latest.memUsed)} of ${formatBytes(latest.memTotal)}` : "—"}
             />
           </Cell>
-          <Cell trend={numbers(points, (p) => p.diskUsed)} max={disk?.total} label="Disk over the range">
+          <Cell show={trends} trend={numbers(points, (p) => p.diskUsed)} max={disk?.total} label="Disk over the range">
             <Meter
               label="Disk"
               value={disk ? percentOf(disk.used, disk.total) : null}
@@ -76,6 +78,7 @@ export function ResourcesCard({ hostId, points }: { hostId: string; points?: Hos
             />
           </Cell>
           <Cell
+            show={trends}
             trend={measured ? numbers(points, (p) => (p.netRx === null && p.netTx === null ? null : (p.netRx ?? 0) + (p.netTx ?? 0))) : []}
             label="Network over the range"
             tone="text-chart-2"
@@ -101,13 +104,15 @@ export function ResourcesCard({ hostId, points }: { hostId: string; points?: Hos
   }
 
   return (
-    <section className="rounded-lg border border-line bg-surface p-4">
-      <h2 className="mb-4 text-base font-semibold">
-        <Link to={metricsPath} className="inline-flex items-center gap-1 hover:text-accent">
-          Resources <ChevronRight aria-hidden="true" className="size-4 text-muted" />
-        </Link>
-      </h2>
-      {body}
+    <section className="min-w-0 rounded-lg border border-line bg-surface">
+      <div className="flex min-h-14 items-center border-b border-line px-5 py-3">
+        <h2 className="text-base font-semibold">
+          <Link to={metricsPath} className="inline-flex items-center gap-1 hover:text-accent">
+            Resources <ChevronRight aria-hidden="true" className="size-4 text-muted" />
+          </Link>
+        </h2>
+      </div>
+      <div className="p-5">{body}</div>
     </section>
   );
 }

@@ -14,17 +14,18 @@ export function HostUpdatesCard({ hostId }: { hostId: string }) {
   const page = `/hosts/${encodeURIComponent(hostId)}/updates`;
 
   return (
-    <section aria-labelledby={titleId} className="rounded-lg border border-line bg-surface p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 id={titleId} className="text-sm font-semibold">
+    <section aria-labelledby={titleId} className="min-w-0 rounded-lg border border-line bg-surface">
+      <div className="flex min-h-14 items-center justify-between gap-2 border-b border-line px-5 py-3">
+        <h2 id={titleId} className="text-base font-semibold">
           <Link to={page} className="hover:text-accent">
             Updates <span aria-hidden="true">›</span>
           </Link>
         </h2>
         {s.available > 0 && <AccentPill>Available</AccentPill>}
       </div>
+      <div className="p-5">
       <p>
-        <span className="text-2xl font-semibold tabular-nums">{s.available}</span>{" "}
+        <span className="text-4xl font-bold tabular-nums">{s.available}</span>{" "}
         <span className="text-sm text-muted">
           {s.available === 1 ? "container has a newer image" : "containers have a newer image"}
         </span>
@@ -55,6 +56,7 @@ export function HostUpdatesCard({ hostId }: { hostId: string }) {
             ? `Last check ${formatDate(s.lastRun)}${s.nextRun ? ` · next ${formatDate(s.nextRun)}` : ""}`
             : "Background checks are off. Use Check now on the Updates page."}
       </p>
+      </div>
     </section>
   );
 }

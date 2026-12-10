@@ -3,6 +3,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+// Node's process, typed here only for the one variable the dev proxy reads.
+declare const process: { env: Record<string, string | undefined> };
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
@@ -23,7 +26,8 @@ export default defineConfig({
     },
   },
   server: {
-    proxy: { "/api": { target: "http://localhost:8080", ws: true } },
+    // BOXSHIP_API points the dev server at another BoxShip (the screenshot rig runs on :18080).
+    proxy: { "/api": { target: process.env.BOXSHIP_API ?? "http://localhost:8080", ws: true } },
   },
   test: {
     environment: "jsdom",

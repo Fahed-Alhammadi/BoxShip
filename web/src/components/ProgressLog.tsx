@@ -68,7 +68,7 @@ function LayerRow({ layer }: { layer: LayerProgress }) {
             aria-valuenow={pct}
             className="h-1.5 flex-1 overflow-hidden rounded-full bg-idle-bg"
           >
-            <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+            <span className="block h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
           </span>
           <span className="w-28 text-right text-muted tabular-nums">
             {formatBytes(layer.current!)} / {formatBytes(layer.total!)}

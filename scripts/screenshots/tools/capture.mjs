@@ -56,7 +56,7 @@ const shots = {
     ["02-hosts", {}, async (p) => go(p, "/", 3000)],
     ["32-hosts-dark", { dark: true }, async (p) => go(p, "/", 3000)],
     ["03-host-overview", {}, async (p) => go(p, "/hosts/local", 3000)],
-    ["46-gpu-card", {}, async (p) => { await go(p, "/hosts/local", 3000); await scrollTo(p, p.getByRole("heading", { name: /Resources/ }), 100); }],
+    ["46-gpu-card", {}, async (p) => { await go(p, "/hosts/local/metrics", 3000); await scrollTo(p, p.getByRole("heading", { name: /^GPU/ }), 100); }],
     ["60-gpus", {}, async (p) => {
       await go(p, "/hosts/local/gpus", 3000);
       await p.getByText(/°C/).first().waitFor({ timeout: 20000 }).catch(() => console.log("60-gpus", "FAILED: no GPU readings"));

@@ -79,7 +79,7 @@ export function RecentActivity({ hostId, online }: { hostId: string; online: boo
 
   return (
     <section aria-labelledby="dash-activity" className="min-w-0 rounded-lg border border-line bg-surface">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line px-5 py-3">
         <h2 id="dash-activity" className="text-base font-semibold">
           Recent activity
         </h2>
@@ -88,13 +88,13 @@ export function RecentActivity({ hostId, online }: { hostId: string; online: boo
         </Link>
       </div>
       {events.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-muted">{empty}</p>
+        <p className="px-5 py-6 text-sm text-muted">{empty}</p>
       ) : (
         <ul className="divide-y divide-line">
           {events.map((e) => {
             const Icon = icons[e.type] ?? Server;
             return (
-              <li key={e.seq} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+              <li key={e.seq} className="flex items-center gap-3 px-5 py-3 text-sm">
                 <Icon aria-hidden="true" className="size-4 shrink-0 text-muted" strokeWidth={1.75} />
                 <span className="min-w-0 flex-1 truncate">
                   <span className="font-medium">{e.actorName || e.actorId.slice(0, 12)}</span>{" "}

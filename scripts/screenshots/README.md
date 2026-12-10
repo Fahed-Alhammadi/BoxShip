@@ -134,7 +134,7 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | 43 | host-metrics | `/hosts/local/metrics` → **24 h**. |
 | 44 | host-metrics-dark | 43 in dark. |
 | 45 | container-history | `/hosts/local/containers/<prometheus or nextcloud>?tab=stats`, scroll to History, **24 h**. |
-| 46 | gpu-card | `/hosts/local`, scrolled to Resources + GPU + Updates cards. |
+| 46 | gpu-card | `/hosts/local/metrics`, scrolled to the GPU card. |
 | 47 | container-gpu | `/hosts/local/containers/<ollama>/edit` (or `/containers/new`) → GPU section → **Specific GPUs**, tick GPU 0 and capabilities. |
 | 48, 49 | — | removed with the branding option (numbers kept free). |
 | 50 | host-updates | `/hosts/local/updates`. |

@@ -200,7 +200,7 @@ This folder is empty.
       )}
 
       {preview && (
-        <section aria-label={`Preview of ${preview.path}`} className="space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xs">
+        <section aria-label={`Preview of ${preview.path}`} className="space-y-3 rounded-lg border border-line bg-surface p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2">
             <h3 className="truncate font-mono text-code font-medium">{preview.path}</h3>
             <Button onClick={() => setPreview(null)}>Close</Button>

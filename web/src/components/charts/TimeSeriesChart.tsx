@@ -31,6 +31,8 @@ export interface TimeSeriesChartProps {
   detail?: string;
   /** Plot height in px. */
   height?: number;
+  /** Drawn inside another card: no frame of its own. */
+  bare?: boolean;
 }
 
 /**
@@ -73,7 +75,7 @@ export function chartSummary(title: string, unit: Unit, series: Series[], spanSe
   return `${title} over the last ${span}. ${parts.join("; ")}.`;
 }
 
-export function TimeSeriesChart({ title, times, series, step, from, to, unit, top, detail, height = 140 }: TimeSeriesChartProps) {
+export function TimeSeriesChart({ title, times, series, step, from, to, unit, top, detail, height = 140, bare = false }: TimeSeriesChartProps) {
   const id = useId();
   const [active, setActive] = useState<number | null>(null);
   const span = to - from;
@@ -130,7 +132,7 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
   const tableStart = Math.max(0, times.length - TABLE_ROWS);
 
   return (
-    <figure className="min-w-0 rounded-lg border border-line bg-surface px-4 pt-3.5 pb-3 shadow-xs">
+    <figure className={bare ? "min-w-0" : "min-w-0 rounded-lg border border-line bg-surface px-5 pt-4 pb-3"}>
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span>
           <span className="text-sm font-semibold">{title}</span>

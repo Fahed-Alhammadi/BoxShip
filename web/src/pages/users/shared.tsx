@@ -234,7 +234,7 @@ export function Switch({
           disabled={disabled}
           onClick={() => onChange(!checked)}
           className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-            checked ? "border-transparent bg-accent" : "border-line-strong bg-idle-bg"
+            checked ? "border-transparent bg-primary" : "border-line-strong bg-idle-bg"
           }`}
         >
           <span

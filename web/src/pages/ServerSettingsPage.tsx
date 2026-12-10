@@ -603,7 +603,7 @@ export function ServerSettingsPage() {
       ) : (
         <div className="lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10">
           <nav aria-label="On this page" className="hidden lg:block">
-            <ul className="sticky top-20 space-y-0.5 border-l border-line text-sm">
+            <ul className="sticky top-22 space-y-0.5 border-l border-line text-sm">
               {GROUP_TITLES.map((t) => (
                 <li key={t}>
                   <a

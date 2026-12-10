@@ -25,7 +25,7 @@ export function SettingsPage() {
 
       <Link
         to="/settings/account"
-        className="group flex items-center gap-4 rounded-lg border border-line bg-surface p-4 shadow-xs transition-colors hover:border-line-strong hover:bg-surface-2"
+        className="group flex items-center gap-4 rounded-lg border border-line bg-surface p-5 shadow-xs transition-colors hover:border-line-strong hover:bg-surface-2"
       >
         <Avatar name={name} size={52} />
         <span className="flex min-w-0 flex-col gap-0.5">

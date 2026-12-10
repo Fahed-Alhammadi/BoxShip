@@ -24,7 +24,7 @@ export function GpuCard({
   const titleId = useId();
 
   return (
-    <section aria-labelledby={titleId} aria-busy={q.isPending || refresh.isPending} className="rounded-lg border border-line bg-surface p-4">
+    <section aria-labelledby={titleId} aria-busy={q.isPending || refresh.isPending} className="rounded-lg border border-line bg-surface p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 id={titleId} className="flex items-center gap-2 text-sm font-semibold">
           {title}

@@ -121,12 +121,14 @@ export function useSidebarCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
-/** Rows are 44 px in the phone drawer and 36 px beside the page. */
+/** Rows are 44 px in the phone drawer and 40 px beside the page. The current page has a blue rail on its left edge. */
 const itemClass =
   (rail: boolean) =>
   ({ isActive }: { isActive: boolean }) =>
-    `group flex h-11 items-center gap-2.5 rounded-md text-sm transition-colors lg:h-9 ${rail ? "justify-center px-0" : "px-2.5"} ${
-      isActive ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-surface-2 hover:text-fg"
+    `group flex h-11 items-center gap-3 rounded-md text-sm transition-colors lg:h-10 ${rail ? "justify-center px-0" : "px-3"} ${
+      isActive
+        ? "bg-accent-soft font-medium text-accent shadow-[inset_3px_0_0_var(--primary)]"
+        : "text-fg/80 hover:bg-surface-2 hover:text-fg"
     }`;
 
 /** One page in the sidebar. In the icon rail the label is the tooltip. */
@@ -158,7 +160,7 @@ function NavItem({
 
 function GroupLabel({ rail, children }: { rail: boolean; children: ReactNode }) {
   if (rail) return <div aria-hidden="true" className="mx-2 my-3 border-t border-line" />;
-  return <p className="mt-5 px-2.5 pb-1.5 text-xs font-medium text-muted">{children}</p>;
+  return <p className="mt-6 px-3 pb-2 text-xs font-semibold text-muted">{children}</p>;
 }
 
 const dotColor: Record<HostStatus, string> = {
@@ -214,7 +216,7 @@ export function HostSwitcher({ hostId }: { hostId: string | null }) {
         aria-haspopup="true"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-md border border-line bg-surface px-3 text-left hover:border-line-strong lg:h-9"
+        className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-md border border-transparent px-3 text-left hover:border-line hover:bg-surface-2 lg:h-10"
       >
         {current ? (
           <StatusDot status={current.status} />
@@ -370,11 +372,11 @@ export function Sidebar({
 
   return (
     <div className="flex h-full flex-col border-r border-line bg-chrome">
-      <Link to="/" title={rail ? APP_NAME : undefined} className={`flex h-14 shrink-0 items-center gap-2.5 border-b border-line ${rail ? "justify-center" : "px-4"}`}>
-        <Logo size={28} />
-        <span className={rail ? "sr-only" : "truncate text-lg font-semibold tracking-tight"}>{APP_NAME}</span>
+      <Link to="/" title={rail ? APP_NAME : undefined} className={`flex h-16 shrink-0 items-center gap-3 ${rail ? "justify-center" : "px-5"}`}>
+        <Logo size={rail ? 32 : 36} />
+        <span className={rail ? "sr-only" : "truncate text-xl font-bold tracking-tight"}>{APP_NAME}</span>
       </Link>
-      <div className={`min-h-0 flex-1 overflow-y-auto pb-4 ${rail ? "px-2.5 pt-3" : "px-3"}`}>
+      <div className={`min-h-0 flex-1 overflow-y-auto pb-4 ${rail ? "px-2.5 pt-1" : "px-4"}`}>
         {hostId && <HostNav hostId={hostId} rail={rail} />}
         <nav aria-label="Main">
           <GroupLabel rail={rail}>Administration</GroupLabel>
@@ -386,7 +388,7 @@ export function Sidebar({
           </ul>
         </nav>
       </div>
-      <div className={`flex shrink-0 items-center gap-1 border-t border-line ${rail ? "flex-col gap-3 py-3" : "px-3 py-2.5"}`}>
+      <div className={`mx-3 flex shrink-0 items-center gap-1 border-t border-line ${rail ? "flex-col gap-3 py-3" : "px-1 py-3"}`}>
         <ServerStatus rail={rail} />
         {onToggle && (
           <button

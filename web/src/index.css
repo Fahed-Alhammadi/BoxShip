@@ -9,85 +9,96 @@
  * drawn with a 1px line; --surface-2 is a raised or hovered surface and
  * --bg the well inside a card (logs, console, code). The sidebar and top
  * bar use --chrome. Colour is kept for state: green runs, amber waits,
- * red needs a look, and the accent marks where you are and what you can
- * press. Dark is the default theme; :root holds the light one.
+ * red needs a look. One blue: --primary fills the button that acts,
+ * --accent (a lighter blue in dark) marks links, focus and where you are.
+ * Dark is the default theme; :root holds the light one.
  */
 :root {
   --page: #f4f7fb;
   --chrome: #ffffff;
-  --bg: #eef2f7;
+  --bg: #f4f7fb;
   --surface: #ffffff;
-  --surface-2: #eaf0f6;
-  --fg: #152033;
-  --muted: #526176;
+  --surface-2: #eef3f9;
+  --fg: #17283d;
+  --muted: #5b6c83;
   --line: #dce3ed;
-  --line-strong: #c3cedc;
-  --accent: #0369a1;
+  --line-strong: #c7d1de;
+  /* Links, the selected page and focus. Buttons that act use --primary. */
+  --accent: #205ec6;
   /* The arrow of a drop-down list, in the muted colour. */
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23526176' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6c83' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --accent-fg: #ffffff;
-  --ok: #15803d;
-  --ok-bg: #dcfce7;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-fg: #ffffff;
+  /* The solid red of a destructive dialog's confirm button, both themes. */
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --ok: #047857;
+  --ok-bg: #d1fae5;
   --warn: #b45309;
   --warn-bg: #fef3c7;
   --bad: #b91c1c;
   --bad-bg: #fee2e2;
-  --idle: #526176;
-  --idle-bg: #eaf0f6;
-  /* Chart series: the accent first, violet for the second line. */
-  --chart-1: #0369a1;
+  --idle: #5b6c83;
+  --idle-bg: #eef3f9;
+  /* Chart series: the blue first, violet for the second line. */
+  --chart-1: #2563eb;
   --chart-2: #7c3aed;
   --gpu: #4d7c0f;
 
   /* Brand panels (sign-in art, initials tiles) stay navy in both themes. */
-  --nav-bg: #111925;
-  --nav-bg-2: #192535;
-  --nav-fg: #e8edf6;
-  --nav-muted: #9caabe;
+  --nav-bg: #0b1220;
+  --nav-bg-2: #111c2c;
+  --nav-fg: #e5eaf3;
+  --nav-muted: #96a6bc;
   --nav-line: rgb(255 255 255 / 0.1);
   --nav-hover: rgb(255 255 255 / 0.06);
-  --nav-active: rgb(56 189 248 / 0.14);
-  --nav-rail: #38bdf8;
-  --backdrop: rgb(12 17 27 / 0.5);
-  --accent-soft: #e0f0fa;
-  --box: #0284c7;
+  --nav-active: rgb(37 99 235 / 0.2);
+  --nav-rail: #3b82f6;
+  --backdrop: rgb(11 18 32 / 0.5);
+  --accent-soft: #e6eefc;
+  --box: #2563eb;
   --box-warn: #f59e0b;
   --box-warn-fg: #3b2500;
   --box-bad: #dc2626;
   --box-idle: #8291a8;
-  --box-self: #38bdf8;
-  --pop-shadow: 0 8px 24px rgb(21 32 51 / 0.12);
+  --box-self: #60a5fa;
+  --pop-shadow: 0 8px 24px rgb(23 40 61 / 0.12);
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --page: #0c111b;
-  --chrome: #111925;
-  --bg: #0a0f18;
-  --surface: #131c29;
-  --surface-2: #192535;
-  --fg: #e8edf6;
-  --muted: #9caabe;
-  --line: #273346;
-  --line-strong: #3a4a62;
-  --accent: #38bdf8;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239caabe' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --accent-fg: #06202e;
-  --ok: #22c55e;
-  --ok-bg: #11291f;
-  --warn: #f59e0b;
-  --warn-bg: #33260c;
-  --bad: #f87171;
-  --bad-bg: #3a1a1d;
-  --idle: #9caabe;
-  --idle-bg: #1e2a3b;
-  --chart-1: #38bdf8;
+  --page: #0b1220;
+  --chrome: #0f1828;
+  --bg: #0b1220;
+  --surface: #111c2c;
+  --surface-2: #172538;
+  --fg: #e5eaf3;
+  --muted: #96a6bc;
+  --line: #263449;
+  --line-strong: #34465f;
+  --accent: #65aaff;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2396a6bc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --accent-fg: #0b1220;
+  --primary: #2563eb;
+  --primary-hover: #3b74f0;
+  --primary-fg: #ffffff;
+  --ok: #34d399;
+  --ok-bg: #0f2a26;
+  --warn: #fbbf24;
+  --warn-bg: #2e2612;
+  --bad: #fca5a5;
+  --bad-bg: #3a1c20;
+  --idle: #96a6bc;
+  --idle-bg: #1a283c;
+  --chart-1: #3b82f6;
   --chart-2: #a78bfa;
   --gpu: #76b900;
 
   --backdrop: rgb(0 0 0 / 0.6);
-  --accent-soft: #12324a;
-  --box: #38bdf8;
+  --accent-soft: #15294a;
+  --box: #3b82f6;
   --box-warn: #f59e0b;
   --box-bad: #ef4444;
   --box-idle: #5b6b83;
@@ -97,7 +108,7 @@
 
 /*
  * Type scale on a 14 px base: labels 12-13, text 14, card titles 15-16,
- * page titles 24, the large figures 28.
+ * page titles 28, the large figures 30.
  */
 @theme {
   --text-xs: 0.75rem;
@@ -116,11 +127,14 @@
   --text-2xl: 1.5rem;
   --text-2xl--line-height: 2rem;
   --text-3xl: 1.75rem;
-  --text-3xl--line-height: 2.125rem;
-  /* Controls 6 px, cards 8-10 px. */
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.625rem;
+  --text-3xl--line-height: 2.25rem;
+  /* Large figures on the summary cards. */
+  --text-4xl: 1.875rem;
+  --text-4xl--line-height: 2.25rem;
+  /* Controls 8 px, cards 12 px. */
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 0.875rem;
 }
 
 @theme inline {
@@ -135,6 +149,11 @@
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
   --color-ok: var(--ok);
   --color-ok-bg: var(--ok-bg);
   --color-warn: var(--warn);
@@ -235,7 +254,7 @@ input[type="checkbox"]:not(.sr-only)::before {
   content: "";
   width: 0.75rem;
   height: 0.75rem;
-  background-color: var(--accent-fg);
+  background-color: var(--primary-fg);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
   opacity: 0;
 }
@@ -246,8 +265,8 @@ input[type="checkbox"]:not(.sr-only):hover {
 
 input[type="checkbox"]:not(.sr-only):checked,
 input[type="checkbox"]:not(.sr-only):indeterminate {
-  border-color: var(--accent);
-  background-color: var(--accent);
+  border-color: var(--primary);
+  background-color: var(--primary);
 }
 
 input[type="checkbox"]:not(.sr-only):checked::before,

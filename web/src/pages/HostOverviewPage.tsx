@@ -13,24 +13,15 @@ import { formatBytes } from "../format";
 import { ContainersCard } from "../components/dashboard/ContainersCard";
 import { Dot, KpiCard } from "../components/dashboard/KpiCard";
 import { RecentActivity } from "../components/dashboard/RecentActivity";
-import { GpuCard } from "../components/GpuCard";
 import { timeAgo } from "../components/HostStatusBadge";
 import { clampRange, RangePicker, useRetentionHours } from "../components/metrics/common";
 import { everyText } from "../components/metrics/ContainerHistory";
-import { HistoryCharts } from "../components/metrics/HistoryCharts";
+import { column, timeWindow } from "../components/metrics/ContainerHistory";
+import { LazyTimeSeriesChart } from "../components/charts/LazyTimeSeriesChart";
 import { ResourcesCard } from "../components/metrics/ResourcesCard";
 import { concerns } from "../components/NeedsAttention";
 import { HostUpdatesCard } from "../components/updates/HostUpdatesCard";
-import { Button, ErrorBanner, PageHeader } from "../components/ui";
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="rounded-lg border border-line bg-surface p-4">
-      <h2 className="mb-3 text-base font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
+import { Button, Card, ErrorBanner, PageHeader } from "../components/ui";
 
 const diskQuery = (hostId: string, refresh: number) => ({
   queryKey: ["disk-usage", hostId, refresh],
@@ -164,24 +155,24 @@ function DiskUse({ hostId }: { hostId: string }) {
   );
   return (
     <section className="min-w-0 rounded-lg border border-line bg-surface">
-      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+      <div className="flex min-h-14 items-center justify-between gap-2 border-b border-line px-5 py-3">
         <h2 className="text-base font-semibold">Storage</h2>
         <Button onClick={() => setRefresh((n) => n + 1)} disabled={q.isFetching}>
           Refresh
         </Button>
       </div>
       {q.error && (
-        <div className="p-4">
+        <div className="p-5">
           <ErrorBanner>{q.error.message}</ErrorBanner>
         </div>
       )}
       {q.isPending && (
-        <p role="status" className="p-4 text-sm text-muted">
+        <p role="status" className="p-5 text-sm text-muted">
           Measuring disk use, this can take a few seconds…
         </p>
       )}
       {q.data && total > 0 && (
-        <div className="space-y-2 px-4 pt-4">
+        <div className="space-y-2 px-5 pt-5">
           <div aria-hidden="true" className="flex h-2 gap-px overflow-hidden rounded-full bg-idle-bg">
             {diskRows.map(([key], i) =>
               q.data[key].size > 0 ? <span key={key} className={diskColors[i]} style={{ width: `${(q.data[key].size / total) * 100}%` }} /> : null,
@@ -195,7 +186,7 @@ function DiskUse({ hostId }: { hostId: string }) {
           <table className="w-full min-w-[28rem] text-left text-sm">
             <thead className="border-b border-line text-xs text-muted">
               <tr>
-                <th className="px-4 py-2 font-medium">Type</th>
+                <th className="px-5 py-2.5 font-medium">Type</th>
                 <th className="px-3 py-2 font-medium">Total</th>
                 <th className="px-3 py-2 font-medium">Active</th>
                 <th className="px-3 py-2 font-medium">Size</th>
@@ -205,7 +196,7 @@ function DiskUse({ hostId }: { hostId: string }) {
             <tbody>
               {diskRows.map(([key, label]) => (
                 <tr key={key} className="border-t border-line">
-                  <th scope="row" className="px-4 py-2 font-medium">
+                  <th scope="row" className="px-5 py-2.5 font-medium">
                     <span aria-hidden="true" className={`mr-2 inline-block size-2 rounded-xs ${diskColors[diskRows.findIndex(([k]) => k === key)]}`} />
                     {label}
                   </th>
@@ -220,36 +211,59 @@ function DiskUse({ hostId }: { hostId: string }) {
   );
 }
 
-/** The stored history of the host as charts, with the range to look at. */
-function History({ hostId, range, onRange }: { hostId: string; range: MetricsRange; onRange: (r: MetricsRange) => void }) {
+/** The host's CPU over the range in view, as one large chart; the other series are on the Metrics page. */
+function Usage({ hostId, range, onRange }: { hostId: string; range: MetricsRange; onRange: (r: MetricsRange) => void }) {
   const retention = useRetentionHours();
   const history = useHostHistory(hostId, range);
   const summary = useMetricsSummary();
   const data = history.data && typeof history.data === "object" && !Array.isArray(history.data) ? history.data : undefined;
   const points = Array.isArray(data?.host?.points) ? data.host.points : [];
+  const latest = summary.data?.hosts?.find((h) => h?.hostId === hostId)?.latest ?? null;
 
   let body: ReactNode;
-  if (summary.data?.enabled === false) return null; // the Resources card says how to turn it on
   if (history.isPending) body = <p className="text-sm text-muted">Reading history…</p>;
   else if (history.error && !data) body = <p className="text-sm text-muted">History is not available: {history.error.message}</p>;
   else if (!data || points.length === 0)
     body = (
       <p className="rounded-lg border border-dashed border-line-strong px-3 py-8 text-center text-sm text-muted">
-        No history yet. BoxShip samples this host {everyText(summary.data?.interval ?? 60)}; the charts fill in from the next sample.
+        No history yet. BoxShip samples this host {everyText(summary.data?.interval ?? 60)}; the chart fills in from the next sample.
       </p>
     );
-  else body = <HistoryCharts data={data} range={range} nowSec={history.dataUpdatedAt / 1000} />;
+  else {
+    const step = data.host?.step ?? 60;
+    const { from, to } = timeWindow(points, step, range, history.dataUpdatedAt / 1000);
+    body = (
+      <LazyTimeSeriesChart
+        bare
+        title="CPU"
+        detail="of all CPUs"
+        unit="percent"
+        top={100}
+        height={200}
+        times={points.map((p) => p.t)}
+        step={step}
+        from={from}
+        to={to}
+        series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]}
+      />
+    );
+  }
 
+  if (summary.data?.enabled === false) return null; // the Resources card says how to turn it on
   return (
-    <section aria-labelledby="dash-history" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="dash-history" className="text-base font-semibold">
-          History
-        </h2>
-        <RangePicker value={range} onChange={onRange} retentionHours={retention} />
-      </div>
+    <Card
+      as="h2"
+      title={
+        <span className="flex items-baseline gap-3">
+          Resource usage
+          {latest?.cpu != null && <span className="figures text-sm font-normal text-muted">CPU {Math.round(latest.cpu)} % now</span>}
+        </span>
+      }
+      actions={<RangePicker value={range} onChange={onRange} retentionHours={retention} />}
+      className="min-w-0"
+    >
       {body}
-    </section>
+    </Card>
   );
 }
 
@@ -291,48 +305,47 @@ export function HostOverviewPage() {
       {error && <ErrorBanner>{error.message}</ErrorBanner>}
       {isPending && !error && <p className="text-sm text-muted">Reading the host…</p>}
       {data && <Figures hostId={hostId} base={base} />}
-      <ResourcesCard hostId={hostId} points={points} />
-      <GpuCard hostId={hostId} detailsTo={`${base}/gpus`} />
-      <History hostId={hostId} range={range} onRange={setPicked} />
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <ContainersCard hostId={hostId} />
-        <div className="grid grid-cols-1 gap-6">
-          <HostUpdatesCard hostId={hostId} />
-          {data && (
-            <Card title="Engine">
-              <Facts
-                rows={[
-                  ["Docker", data.info.serverVersion],
-                  ["API", data.info.apiVersion],
-                  ["OS", data.info.os],
-                  ["Kernel", data.info.kernelVersion],
-                  ["Architecture", data.info.arch],
-                  ["CPUs", data.info.cpus],
-                  ["Memory", formatBytes(data.info.memTotal)],
-                  ["Storage driver", data.info.storageDriver],
-                  ["Root dir", <span className="font-mono text-code">{data.info.dockerRootDir}</span>],
-                  [
-                    "Volumes",
-                    <Link to={`${base}/volumes`} className="text-accent hover:underline">
-                      <span>{data.volumes}</span>
-                    </Link>,
-                  ],
-                  [
-                    "Networks",
-                    <Link to={`${base}/networks`} className="text-accent hover:underline">
-                      <span>{data.networks}</span>
-                    </Link>,
-                  ],
-                ]}
-              />
-            </Card>
-          )}
-        </div>
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
+        <Usage hostId={hostId} range={range} onRange={setPicked} />
+        <ResourcesCard hostId={hostId} points={points} />
       </div>
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <DiskUse hostId={hostId} />
+        <HostUpdatesCard hostId={hostId} />
         <RecentActivity hostId={hostId} online={host?.status === "online"} />
       </div>
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
+        <ContainersCard hostId={hostId} />
+        {data && (
+          <Card as="h2" title="Engine">
+            <Facts
+              rows={[
+                ["Docker", data.info.serverVersion],
+                ["API", data.info.apiVersion],
+                ["OS", data.info.os],
+                ["Kernel", data.info.kernelVersion],
+                ["Architecture", data.info.arch],
+                ["CPUs", data.info.cpus],
+                ["Memory", formatBytes(data.info.memTotal)],
+                ["Storage driver", data.info.storageDriver],
+                ["Root dir", <span className="font-mono text-code">{data.info.dockerRootDir}</span>],
+                [
+                  "Volumes",
+                  <Link to={`${base}/volumes`} className="text-accent hover:underline">
+                    <span>{data.volumes}</span>
+                  </Link>,
+                ],
+                [
+                  "Networks",
+                  <Link to={`${base}/networks`} className="text-accent hover:underline">
+                    <span>{data.networks}</span>
+                  </Link>,
+                ],
+              ]}
+            />
+          </Card>
+        )}
+      </div>
+      <DiskUse hostId={hostId} />
     </div>
   );
 }

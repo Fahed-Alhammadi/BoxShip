@@ -23,28 +23,31 @@
   /* The app's light theme */
   --page: #f4f7fb;
   --surface: #ffffff;
-  --well: #eaf0f6;
-  --ink: #0f1b2d;
-  --muted: #4a5a70;
+  --well: #eef3f9;
+  --ink: #17283d;
+  --muted: #5b6c83;
   --faint: #64748b;
-  --line: #d8e0ea;
-  --line-strong: #c2cddb;
-  --accent: #0369a1;
+  --line: #dce3ed;
+  --line-strong: #c7d1de;
+  --accent: #205ec6;
   --accent-ink: #ffffff;
-  --accent-hover: #075985;
+  --accent-hover: #1d4ed8;
+  /* The button that acts: one royal blue in both themes */
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
   --warn: #b45309;
   --warn-bg: #fff7e6;
-  --box-run: #0369a1;
+  --box-run: #2563eb;
   --box-update: #d97706;
   --box-bad: #dc2626;
 
   /* Code panels are dark in both themes */
-  --code-bg: #0c111b;
-  --code-panel: #131c29;
+  --code-bg: #0b1220;
+  --code-panel: #111c2c;
   --code-fg: #d7e2f0;
   --code-line: #243246;
   --code-muted: #8496ad;
-  --code-edit: #38bdf8;
+  --code-edit: #65aaff;
 
   --sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -55,23 +58,24 @@
 @media (prefers-color-scheme: dark) {
   :root {
     /* The app's dark theme */
-    --page: #0c111b;
-    --surface: #131c29;
-    --well: #111925;
-    --ink: #e6edf6;
-    --muted: #a3b1c4;
+    --page: #0b1220;
+    --surface: #111c2c;
+    --well: #0f1828;
+    --ink: #e5eaf3;
+    --muted: #96a6bc;
     --faint: #8496ad;
-    --line: #223044;
-    --line-strong: #2f4059;
-    --accent: #38bdf8;
-    --accent-ink: #06202e;
-    --accent-hover: #7dd3fc;
+    --line: #263449;
+    --line-strong: #34465f;
+    --accent: #65aaff;
+    --accent-ink: #0b1220;
+    --accent-hover: #93c5fd;
+    --primary-hover: #3b74f0;
     --warn: #fbbf24;
     --warn-bg: #2a2110;
-    --box-run: #38bdf8;
+    --box-run: #3b82f6;
     --box-update: #f59e0b;
     --box-bad: #f87171;
-    --code-bg: #080c14;
+    --code-bg: #080d18;
     color-scheme: dark;
   }
 }
@@ -116,14 +120,14 @@ code, pre { font-family: var(--mono); font-size: 13.5px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
-  min-height: 44px; padding: 0 20px; border-radius: 6px;
+  min-height: 44px; padding: 0 20px; border-radius: 8px;
   border: 1px solid var(--line-strong); background: var(--surface);
   color: var(--ink); font-weight: 550; font-size: 15px; text-decoration: none;
   transition: background-color 0.15s, border-color 0.15s;
 }
 .btn:hover { color: var(--ink); border-color: var(--faint); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-ink); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+.btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: #ffffff; }
 
 /* Hero */
 .hero { padding: 88px 0 0; }

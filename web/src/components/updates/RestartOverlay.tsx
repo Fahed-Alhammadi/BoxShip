@@ -135,7 +135,7 @@ export function RestartOverlay({ jobId, timeoutSeconds }: { jobId: string; timeo
               Updating BoxShip…
             </h2>
             <div aria-hidden="true" className="mx-auto h-1.5 w-40 overflow-hidden rounded-full bg-idle-bg">
-              <div className="h-full w-1/3 animate-pulse rounded-full bg-accent" />
+              <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
             </div>
             <p id={descId} role="status" className="text-sm text-muted">
               {phase === "waiting" && "Preparing the new version. BoxShip restarts in a moment; you stay signed in."}

@@ -675,7 +675,7 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
 
   if (done) {
     return (
-      <div className="space-y-3 rounded-lg border border-line bg-surface p-4 shadow-xs">
+      <div className="space-y-3 rounded-lg border border-line bg-surface p-5 shadow-xs">
         <p role="status" className="text-sm text-ok">
           {mode === "edit" ? "Container recreated." : "Container created."}
         </p>

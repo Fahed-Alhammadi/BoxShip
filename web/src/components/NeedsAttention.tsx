@@ -45,7 +45,7 @@ export function NeedsAttention({ hostId }: { hostId: string }) {
   const base = `/hosts/${encodeURIComponent(hostId)}/containers`;
   return (
     <section aria-labelledby="needs-attention" className="rounded-lg border border-line bg-surface">
-      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-3">
         <h2 id="needs-attention" className="text-base font-semibold">
           Needs attention
         </h2>
@@ -56,7 +56,7 @@ export function NeedsAttention({ hostId }: { hostId: string }) {
       ) : (
         <ul className="divide-y divide-line">
           {all.slice(0, MAX_SHOWN).map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
+            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
               <Link to={`${base}/${encodeURIComponent(c.id)}`} className="font-semibold hover:text-accent hover:underline">
                 {c.name}
               </Link>
@@ -65,7 +65,7 @@ export function NeedsAttention({ hostId }: { hostId: string }) {
             </li>
           ))}
           {all.length > MAX_SHOWN && (
-            <li className="px-4 py-2.5 text-sm">
+            <li className="px-5 py-3 text-sm">
               <Link to={base} className="text-accent hover:underline">
                 and {all.length - MAX_SHOWN} more
               </Link>

@@ -111,7 +111,7 @@ export function TemplatesPage() {
           <li key={t.id} className="min-w-0">
             <Link
               to={`${base}/${encodeURIComponent(t.id)}`}
-              className="flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-xs transition-colors hover:border-accent/50 hover:bg-surface-2"
+              className="flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-5 shadow-xs transition-colors hover:border-accent/50 hover:bg-surface-2"
             >
               <span className="flex min-w-0 items-start gap-3">
                 <TemplateIconTile template={t} />

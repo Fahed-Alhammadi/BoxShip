@@ -29,7 +29,7 @@ import type { Template } from "../../api/types";
 // Flat tiles in the brand navy and the accent blue (tokens only).
 const tileTones = [
   "bg-nav-bg text-nav-fg",
-  "bg-accent text-accent-fg",
+  "bg-primary text-primary-fg",
   "bg-nav-bg-2 text-nav-rail",
   "bg-accent/12 text-accent",
 ];

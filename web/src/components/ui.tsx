@@ -5,21 +5,21 @@ import { ArrowDown, ArrowUp, Check, ChevronLeft, CircleAlert, CircleCheck, ListF
 import { formatDate, formatDay, formatExact } from "../format";
 
 /**
- * A state that is fine (ok, idle) is an outlined chip with a coloured dot;
- * only a state that needs attention (warn, bad) is filled, so a long list of
- * "Running" stays quiet and the one "Unhealthy" stands out.
+ * A state that is fine (ok, idle) is a coloured dot and word with no chip;
+ * only a state that needs attention (warn, bad) sits on a soft fill, so a
+ * long list of "Running" stays quiet and the one "Unhealthy" stands out.
  */
 const tones = {
-  ok: "border-line bg-surface font-medium text-fg",
-  warn: "border-transparent bg-warn-bg font-semibold text-warn",
-  bad: "border-transparent bg-bad-bg font-semibold text-bad",
-  idle: "border-line bg-surface font-medium text-muted",
+  ok: "border-transparent px-0 font-medium text-ok",
+  warn: "border-transparent bg-warn-bg px-2 font-semibold text-warn",
+  bad: "border-transparent bg-bad-bg px-2 font-semibold text-bad",
+  idle: "border-transparent px-0 font-medium text-muted",
 } as const;
 export type Tone = keyof typeof tones;
 
 /** Dot shapes differ per tone so the state never rests on color alone. */
 const dot: Record<Tone, string> = {
-  ok: "rounded-full bg-ok",
+  ok: "rounded-full bg-current",
   warn: "rounded-[1px] bg-current",
   bad: "rotate-45 rounded-[1px] bg-current",
   idle: "rounded-full border-[1.5px] border-idle",
@@ -29,7 +29,7 @@ const dot: Record<Tone, string> = {
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 text-xs leading-5 whitespace-nowrap ${tones[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border text-xs leading-5 whitespace-nowrap ${tones[tone]}`}
     >
       <span aria-hidden="true" className={`inline-block size-1.5 shrink-0 ${dot[tone]}`} />
       {children}
@@ -40,17 +40,17 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
 type Variant = "default" | "primary" | "danger" | "destructive" | "ghost";
 
 const variants: Record<Variant, string> = {
-  default: "border-line-strong bg-surface text-fg shadow-xs hover:bg-surface-2 hover:border-muted/50",
-  primary: "border-transparent bg-accent text-accent-fg shadow-xs hover:brightness-110",
-  danger: "border-line-strong bg-surface text-bad shadow-xs hover:border-bad hover:bg-bad-bg",
+  default: "border-line-strong bg-transparent text-fg hover:bg-surface-2 hover:border-muted/50",
+  primary: "border-transparent bg-primary text-primary-fg hover:bg-primary-hover",
+  danger: "border-line-strong bg-transparent text-bad hover:border-bad hover:bg-bad-bg",
   /** Solid red: the confirm button of a destructive dialog. */
-  destructive: "border-transparent bg-bad text-surface hover:brightness-110",
+  destructive: "border-transparent bg-danger text-primary-fg hover:bg-danger-hover",
   ghost: "border-transparent bg-transparent text-muted hover:bg-idle-bg hover:text-fg",
 };
 
 /** Shared look of buttons and button-styled links. */
 export function buttonClass(variant: Variant = "default", className = ""): string {
-  return `inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-md border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${className}`;
+  return `inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${className}`;
 }
 
 export function Button({
@@ -172,7 +172,7 @@ export function Loading({ label = "Loading…", className = "" }: { label?: stri
 }
 
 export const inputClass =
-  "h-9 rounded-md border border-line-strong bg-surface px-3 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none";
+  "h-10 rounded-md border border-line bg-bg px-3 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none";
 
 /** A page's title row: title (and optional description) on the left, actions on the right. */
 export function PageHeader({
@@ -187,13 +187,13 @@ export function PageHeader({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0 space-y-2">
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="font-wide text-2xl font-semibold">{title}</h2>
+          <h2 className="font-wide text-2xl font-bold sm:text-3xl">{title}</h2>
           {children}
         </div>
-        {description && <p className="text-base text-muted">{description}</p>}
+        {description && <p className="text-sm text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -202,9 +202,9 @@ export function PageHeader({
 
 /** The Save/Cancel bar at the bottom of a long form: stays in view while scrolling. */
 export const stickyBar =
-  "sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-3 shadow-[0_-4px_16px_-8px_rgb(0_0_0/0.15)]";
+  "sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-line-strong bg-surface px-5 py-3 shadow-[0_-4px_16px_-8px_rgb(0_0_0/0.15)]";
 
-/** The look of every panel on a page: drawn on the paper with a hairline, no lift. */
+/** The look of every panel on a page: a raised surface with a hairline, 12 px corners, no shadow. */
 export const panelClass = "rounded-lg border border-line bg-surface";
 
 /** Classes for the data tables, so every list reads the same. */
@@ -212,9 +212,9 @@ export const table = {
   wrap: `relative overflow-x-auto ${panelClass}`,
   table: "w-full text-left text-sm",
   head: "border-b border-line text-xs text-muted",
-  th: "px-4 py-2.5 font-medium whitespace-nowrap",
-  row: "border-b border-line last:border-0 hover:bg-surface-2",
-  td: "px-4 py-3",
+  th: "px-5 py-3 font-semibold whitespace-nowrap",
+  row: "border-b border-line last:border-0 hover:bg-surface-2/60",
+  td: "px-5 py-3.5",
   /** The link on a row's own name: dark and medium, the accent only on hover. Links to other things stay accent. */
   name: "font-medium text-fg hover:text-accent hover:underline",
 } as const;
@@ -236,7 +236,7 @@ export function TableMessage({
 }) {
   return (
     <tr>
-      <td colSpan={cols} className="px-4 py-10 text-center text-sm text-muted">
+      <td colSpan={cols} className="px-5 py-12 text-center text-sm text-muted">
         {loading ? (
           <Loading />
         ) : (
@@ -348,12 +348,12 @@ export function FilterToggle({
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className"> & { children: ReactNode; className?: string }) {
   return (
     <label
-      className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-2 has-checked:border-accent has-checked:bg-accent-soft has-checked:text-accent has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${className}`}
+      className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-md border border-line bg-bg px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-2 has-checked:border-accent has-checked:bg-accent-soft has-checked:text-accent has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${className}`}
     >
       <input type="checkbox" className="peer sr-only" {...props} />
       <span
         aria-hidden="true"
-        className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-line-strong bg-surface text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-accent-fg"
+        className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-line-strong bg-surface text-transparent peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-fg"
       >
         <Check className="size-3" strokeWidth={3} />
       </span>
@@ -378,7 +378,7 @@ export function Segmented<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex h-9 items-stretch overflow-hidden rounded-md border border-line-strong bg-surface"
+      className="inline-flex h-10 items-stretch overflow-hidden rounded-md border border-line bg-bg"
     >
       {options.map((o) => (
         <button
@@ -434,7 +434,7 @@ export function DetailHeader({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <H className="font-wide text-2xl font-semibold [overflow-wrap:anywhere]">{title}</H>
+            <H className="font-wide text-2xl font-bold [overflow-wrap:anywhere] sm:text-3xl">{title}</H>
             {badges}
           </div>
           {subtitle && <div className="text-sm [overflow-wrap:anywhere] text-muted">{subtitle}</div>}
@@ -467,12 +467,12 @@ export function Card({
   return (
     <section className={`${panelClass} ${className}`}>
       {(title || actions) && (
-        <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
           {title && <H className="text-base font-semibold">{title}</H>}
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className={flush ? "" : "p-4"}>{children}</div>
+      <div className={flush ? "" : "p-5"}>{children}</div>
     </section>
   );
 }
@@ -528,7 +528,7 @@ export function Switch({
       <input type="checkbox" className="peer sr-only" {...props} />
       <span
         aria-hidden="true"
-        className="relative h-[22px] w-[38px] shrink-0 rounded-full bg-line-strong transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-50 after:absolute after:top-[3px] after:left-[3px] after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"
+        className="relative h-[22px] w-[38px] shrink-0 rounded-full bg-line-strong transition-colors peer-checked:bg-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-50 after:absolute after:top-[3px] after:left-[3px] after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"
       />
       {children}
     </label>

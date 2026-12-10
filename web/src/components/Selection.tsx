@@ -98,7 +98,7 @@ export function BulkBar({
     <div
       role="region"
       aria-label="Selected items"
-      className="sticky top-15 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-accent/40 bg-accent-soft px-3 py-2 text-sm"
+      className="sticky top-17 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-accent/40 bg-accent-soft px-3 py-2 text-sm"
     >
       {progress ? (
         <p role="status" className="font-semibold">
