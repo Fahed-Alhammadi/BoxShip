@@ -16,7 +16,8 @@ import {
   B4_JOB,
   B4_REMOTE,
 } from "../../components/updates/b4Fixtures";
-import { HostUpdatesPage, updateAllPlan } from "./HostUpdatesPage";
+import { HostUpdatesPage } from "./HostUpdatesPage";
+import { updateAllPlan } from "./updateUnits";
 
 afterEach(() => vi.unstubAllGlobals());
 

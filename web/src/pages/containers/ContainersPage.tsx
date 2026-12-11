@@ -10,7 +10,6 @@ import {
   normalizeContainer,
   type Container,
   type ContainerAction,
-  type Port,
   type RawContainer,
 } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -27,9 +26,10 @@ import { yardBoxes } from "../../components/HostYard";
 import { Yard } from "../../components/Yard";
 import { formatPercent } from "../../components/charts/scale";
 import { formatBytes, sentenceCase } from "../../format";
-import { SELF_REFUSED, STOPPED_STATES, actionsFor, formatPort, stateTone } from "./containerState";
-import { PortChip } from "./PortChip";
+import { SELF_REFUSED, STOPPED_STATES, actionsFor, stateTone } from "./containerState";
 import { hostLinkAddress } from "./portLink";
+import { STATE_FILTERS, matchesState, HEALTHS, healthOf } from "./containerFilters";
+import { PortList } from "./PortList";
 
 const REFRESH_MS = 5000;
 const GROUPED_KEY = "boxship-containers-grouped";
@@ -42,25 +42,6 @@ function readGrouped(): boolean {
     return true;
   }
 }
-/** `?state=` filters linked from the host overview. */
-const STATE_FILTERS = ["running", "paused", "stopped"] as const;
-type StateFilter = (typeof STATE_FILTERS)[number];
-
-function matchesState(c: Container, f: StateFilter): boolean {
-  return f === "stopped" ? STOPPED_STATES.has(c.state) : c.state === f;
-}
-
-const HEALTHS = ["any", "healthy", "unhealthy", "none"] as const;
-type HealthFilter = (typeof HEALTHS)[number];
-
-/** A container's health as the engine's status line tells it ("Up 2 days (healthy)"). */
-function healthOf(c: Container): Exclude<HealthFilter, "any"> | "starting" {
-  if (c.status.includes("(unhealthy)")) return "unhealthy";
-  if (c.status.includes("(healthy)")) return "healthy";
-  if (c.status.includes("(health: starting)")) return "starting";
-  return "none";
-}
-
 type SortKey = "name" | "state" | "cpu" | "memory";
 
 /** Row cells: tighter than the shared table so a host's containers fit on one screen. */
@@ -68,31 +49,6 @@ const cell = "px-4 py-3.5 first:pl-5";
 const th = "px-4 py-3 font-semibold whitespace-nowrap";
 /** Room for the name and image, so the actions stay in view at a laptop width. */
 const nameWidth = "max-w-[15rem] 2xl:max-w-[26rem]";
-/** Ports shown in a row before the rest fold into "+N". */
-const PORTS_SHOWN = 2;
-
-/** A container's ports on one line: published ones first, the rest behind "+N" (listed in its tooltip). */
-function PortList({ ports, address }: { ports: Port[]; address: string }) {
-  if (ports.length === 0) return <span className="text-muted">—</span>;
-  // Docker lists a published port once per address family (0.0.0.0 and ::): show it once.
-  const unique = [...new Map(ports.map((p) => [formatPort(p), p])).values()].sort(
-    (a, b) => Number(!!b.public) - Number(!!a.public),
-  );
-  const rest = unique.slice(PORTS_SHOWN);
-  return (
-    <div className="flex max-w-[14rem] flex-wrap items-center gap-1 2xl:max-w-none">
-      {unique.slice(0, PORTS_SHOWN).map((p) => (
-        <PortChip key={formatPort(p)} port={p} address={address} />
-      ))}
-      {rest.length > 0 && (
-        <span className="text-xs text-muted" title={rest.map(formatPort).join("\n")}>
-          +{rest.length}
-        </span>
-      )}
-    </div>
-  );
-}
-
 interface RemoveTarget {
   container: Container;
   volumes: boolean;

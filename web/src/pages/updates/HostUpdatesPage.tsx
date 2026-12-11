@@ -24,187 +24,29 @@ import {
   useHostUpdateJobs,
   useHostUpdates,
 } from "../../api/updates";
-import type { UpdateJobStarted, UpdateTarget } from "../../api/types";
+import type { UpdateJobStarted } from "../../api/types";
 import { useAuth } from "../../auth/context";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { ArrowUpCircle, Eye, EyeOff, RefreshCw, Undo2, CircleCheck } from "lucide-react";
-import { Badge, Button, ErrorBanner, IconButton, PageHeader, Switch, table, TableMessage, Notice, When, FilterSelect, SearchField, WrappingRef } from "../../components/ui";
+import { Eye, EyeOff, RefreshCw, CircleCheck } from "lucide-react";
+import {
+  Badge,
+  Button,
+  ErrorBanner,
+  IconButton,
+  PageHeader,
+  table,
+  TableMessage,
+  Notice,
+  When,
+  FilterSelect,
+  SearchField,
+  WrappingRef,
+} from "../../components/ui";
 import { actionError, jobLook, jobTitle, KeptUntil, StatusChip } from "../../components/updates/shared";
 import { UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
 import { formatDate } from "../../format";
-
-const FILTERS = [
-  { id: "all", label: "All images" },
-  { id: "updates", label: "Update ready" },
-  { id: "not-checkable", label: "Could not be checked" },
-  { id: "errors", label: "Errors" },
-] as const;
-type Filter = (typeof FILTERS)[number]["id"];
-
-function matches(t: UpdateTarget, f: Filter): boolean {
-  switch (f) {
-    case "updates":
-      return isOutdated(t);
-    case "not-checkable":
-      return t.status === "not-checkable";
-    case "errors":
-      return t.status === "error";
-    default:
-      return true;
-  }
-}
-
-// Outdated first, then errors, then the rest; by image within a group.
-const order: Record<UpdateTarget["status"], number> = {
-  available: 0,
-  pulled: 0,
-  error: 1,
-  ignored: 2,
-  current: 3,
-  "not-checkable": 4,
-};
-
-/** The parts of the list, in the order shown. */
-const GROUPS = ["Update ready", "Could not be checked", "Up to date or ignored"] as const;
-
-function groupOf(t: UpdateTarget): number {
-  if (isOutdated(t)) return 0;
-  return t.status === "error" || t.status === "not-checkable" ? 1 : 2;
-}
-
-/** What an update or rollback acts on: one container, or one BoxShip stack. */
-type Unit =
-  | { kind: "container"; id: string; name: string; isProtected: boolean; stack?: string; auto: boolean; autoFailedAt?: string }
-  | { kind: "stack"; name: string; services: string[]; auto: boolean; autoFailedAt?: string };
-
-/** The units of a target: managed stack containers grouped per stack; the others one by one. */
-export function unitsOf(t: UpdateTarget): Unit[] {
-  const stacks = new Map<string, Extract<Unit, { kind: "stack" }>>();
-  const out: Unit[] = [];
-  for (const c of t.containers) {
-    if (c.managed && c.stack && !c.protected) {
-      const s = stacks.get(c.stack);
-      const svc = c.service || c.name;
-      if (s) {
-        if (!s.services.includes(svc)) s.services.push(svc);
-      } else {
-        stacks.set(c.stack, { kind: "stack", name: c.stack, services: [svc], auto: c.auto === true, autoFailedAt: c.autoFailedAt });
-      }
-    } else {
-      out.push({
-        kind: "container",
-        id: c.id,
-        name: c.name,
-        isProtected: c.protected,
-        stack: c.stack,
-        auto: c.auto === true,
-        autoFailedAt: c.autoFailedAt,
-      });
-    }
-  }
-  out.push(...stacks.values());
-  return out;
-}
-
-/** What Update all does, in its order: standalone containers by name, then stacks by name. */
-export function updateAllPlan(targets: UpdateTarget[]): { containers: string[]; stacks: string[] } {
-  const containers = new Set<string>();
-  const stacks = new Set<string>();
-  for (const t of targets) {
-    if (!isOutdated(t)) continue;
-    for (const u of unitsOf(t)) {
-      if (u.kind === "stack") stacks.add(u.name);
-      else if (!u.isProtected) containers.add(u.name);
-    }
-  }
-  const byName = (a: string, b: string) => a.localeCompare(b);
-  return { containers: [...containers].sort(byName), stacks: [...stacks].sort(byName) };
-}
-
-const unitLabel = (u: Unit) => (u.kind === "stack" ? `stack ${u.name}` : u.name);
-
-type Action =
-  | { kind: "update"; unit: Unit; target: UpdateTarget }
-  | { kind: "rollback"; unit: Unit; target: UpdateTarget }
-  | { kind: "ignore"; target: UpdateTarget }
-  | { kind: "unignore"; target: UpdateTarget }
-  | { kind: "auto"; unit: Unit; enabled: boolean }
-  | { kind: "all" };
-
-type UnitProps = {
-  unit: Unit;
-  hostId: string;
-  target: UpdateTarget;
-  canAct: boolean;
-  isAdmin: boolean;
-  autoBusy: boolean;
-  onAction: (a: Action) => void;
-  /** Turn automatic updates of the unit on (asks first) or off. */
-  onAuto: (unit: Unit, enabled: boolean) => void;
-};
-
-/** BoxShip's own container: never updated or set to automatic from this list. */
-const isOwn = (u: Unit) => u.kind === "container" && u.isProtected;
-
-/** "Used by": the container or stack, with what it belongs to under its name. */
-function UnitName({ unit, hostId, target }: Pick<UnitProps, "unit" | "hostId" | "target">) {
-  const base = `/hosts/${encodeURIComponent(hostId)}`;
-  const to =
-    unit.kind === "stack" ? `${base}/stacks/${encodeURIComponent(unit.name)}` : `${base}/containers/${encodeURIComponent(unit.id)}`;
-  const under = unit.kind === "stack" ? `stack · ${unit.services.join(", ")}` : unit.stack;
-  return (
-    <>
-      <div className="flex items-center gap-x-2 whitespace-nowrap">
-        <Link to={to} className="font-medium text-accent hover:underline">
-          {unit.kind === "stack" ? unit.name : unit.name.replace(/^\//, "")}
-        </Link>
-        {isOwn(unit) && <Badge tone="idle">BoxShip</Badge>}
-      </div>
-      {under && <div className="mt-0.5 text-xs text-muted">{under}</div>}
-      {unit.auto && unit.autoFailedAt && isOutdated(target) && !isOwn(unit) && target.status !== "not-checkable" && (
-        <p className="mt-1 max-w-[22rem] text-xs text-warn">
-          The automatic update to this version failed on {formatDate(unit.autoFailedAt)} and was rolled back. It is tried
-          again with the next version; you can also update by hand.
-        </p>
-      )}
-    </>
-  );
-}
-
-/** "Automatic": the switch for administrators, On for everyone else. */
-function UnitAuto({ unit, target, isAdmin, autoBusy, onAuto }: Pick<UnitProps, "unit" | "target" | "isAdmin" | "autoBusy" | "onAuto">) {
-  if (isOwn(unit) || target.status === "not-checkable") return <span className="text-muted">—</span>;
-  if (!isAdmin) return unit.auto ? <Badge tone="idle">On</Badge> : <span className="text-muted">Off</span>;
-  return (
-    <Switch
-      checked={unit.auto}
-      disabled={autoBusy}
-      aria-label={`Update ${unitLabel(unit)} automatically`}
-      onChange={(e) => onAuto(unit, e.target.checked)}
-    />
-  );
-}
-
-/** The unit's own buttons: Update and Roll back. */
-function UnitButtons({ unit, target, canAct, onAction }: Pick<UnitProps, "unit" | "target" | "canAct" | "onAction">) {
-  if (isOwn(unit)) return null;
-  return (
-    <>
-      {isOutdated(target) && (
-        <Button disabled={!canAct} aria-label={`Update ${unitLabel(unit)}`} onClick={() => onAction({ kind: "update", unit, target })}>
-          <ArrowUpCircle aria-hidden="true" />
-          Update
-        </Button>
-      )}
-      {target.rollback && (
-        <Button disabled={!canAct} aria-label={`Roll back ${unitLabel(unit)}`} onClick={() => onAction({ kind: "rollback", unit, target })}>
-          <Undo2 aria-hidden="true" />
-          Roll back
-        </Button>
-      )}
-    </>
-  );
-}
+import { FILTERS, type Filter, matches, order, GROUPS, groupOf, type Unit, unitsOf, updateAllPlan, unitLabel } from "./updateUnits";
+import { type Action, UnitName, UnitAuto, UnitButtons } from "./UpdateUnitCells";
 
 /** /hosts/:hostId/updates: the host's image update targets, checks and jobs. */
 export function HostUpdatesPage() {
