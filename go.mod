@@ -2,6 +2,8 @@ module github.com/fahed-alhammadi/boxship
 
 go 1.27
 
+toolchain go1.27.5
+
 ignore ./web/node_modules
 
 require (
