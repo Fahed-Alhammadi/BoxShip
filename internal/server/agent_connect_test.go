@@ -545,8 +545,11 @@ func TestPinnedKeyNotRateLimited(t *testing.T) {
 	e.waitStatus(t, id, hosts.Online)
 	c.sess.Close()
 	e.waitStatus(t, id, hosts.Offline)
+	// Each guess must be refused as a bad token (or, after 5, as too many):
+	// any other failure is not counted and would hide here as "not counted".
 	for i := 0; i < 6; i++ {
-		_, _ = e.dial(t, b2Agent{token: "bsj_" + strings.Repeat("Z", 43), ip: ip})
+		_, err := e.dial(t, b2Agent{token: "bsj_" + strings.Repeat("Z", 43), ip: ip})
+		b2Refused(t, err, tunnel.CloseAuthFailed)
 	}
 	if e.limiter.Allowed(agentLimitKey(ip)) {
 		t.Fatal("rejected tokens not counted")
