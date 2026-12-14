@@ -120,7 +120,8 @@ Limits, timeouts, metrics and update checks are set in **Settings → Server** a
 
 **Behind a reverse proxy**, serve BoxShip at the root of a domain, publish the port as
 `"127.0.0.1:8080:8080"`, and make sure the proxy forwards WebSockets and the `Host` header (Caddy
-and Traefik do this by default). Examples for nginx and proxy containers are in the
+and Traefik do this by default). The Updates pages also keep a live event stream open; a proxy that
+buffers it only makes them refresh once a minute instead. Examples for nginx and proxy containers are in the
 [guide](docs/guide.md#behind-a-reverse-proxy).
 
 ## Updating
