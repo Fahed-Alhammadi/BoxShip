@@ -207,6 +207,20 @@ const shots = {
     ["43-host-metrics", {}, async (p) => { await go(p, "/hosts/local/metrics", 3000); await p.getByRole("radio", { name: "24 h" }).first().click().catch(() => {}); await p.waitForTimeout(2500); }],
     ["44-host-metrics-dark", { dark: true }, async (p) => { await go(p, "/hosts/local/metrics", 3000); await p.getByRole("radio", { name: "24 h" }).first().click().catch(() => {}); await p.waitForTimeout(2500); }],
     ["50-host-updates", {}, async (p) => go(p, "/hosts/local/updates")],
+    ["63-update-check-result", {}, async (p) => {
+      // Check now, then the notice that says what the check found and that nothing was updated.
+      await go(p, "/hosts/local/updates");
+      for (let i = 0; i < 3; i++) {
+        await p.getByRole("button", { name: "Check now" }).click();
+        await p.waitForTimeout(1500);
+        const wait = (await p.getByText(/Try again in \d+ s/).first().textContent().catch(() => null))?.match(/(\d+) s/);
+        if (!wait) break;
+        await p.getByRole("button", { name: "Dismiss" }).first().click().catch(() => {});
+        await p.waitForTimeout((Number(wait[1]) + 2) * 1000);
+      }
+      await p.getByText(/^Check finished/).waitFor({ timeout: 30000 }).catch(() => console.log("63-update-check-result", "FAILED: no check result"));
+      await p.waitForTimeout(1000);
+    }],
     ["51-container-update", {}, async (p) => go(p, `/hosts/local/containers/${cid("grafana")}`)],
     ["53-boxship-updates", {}, async (p) => go(p, "/settings/updates")],
     // State changing, last in this phase:

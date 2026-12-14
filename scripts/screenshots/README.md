@@ -13,7 +13,7 @@ Playwright install (`npm i -g playwright && npx playwright install chromium`; se
 ## Retake everything
 
 ```bash
-scripts/screenshots/retake.sh          # build, up, seed, all 60 shots into screenshots/web, down
+scripts/screenshots/retake.sh          # build, up, seed, all 61 shots into screenshots/web, down
 ```
 
 Then look at every shot before committing (`node tools/sheet.mjs <dir> <out.png> [01,02,…]`
@@ -138,6 +138,7 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | 47 | container-gpu | `/hosts/local/containers/<ollama>/edit` (or `/containers/new`) → GPU section → **Specific GPUs**, tick GPU 0 and capabilities. |
 | 48, 49 | — | removed with the branding option (numbers kept free). |
 | 50 | host-updates | `/hosts/local/updates`. |
+| 63 | update-check-result | `/hosts/local/updates` → **Check now** → the notice "Check finished. N updates are ready. Nothing was updated…" (waits out the one-check-a-minute limit). Taken right after 50. |
 | 51 | container-update | `/hosts/local/containers/<grafana>` (banner "A newer image is available"). |
 | 52 | update-job | on 51 click **Update** → confirm → job dialog until "done" (works fully: pull by digest, rollback pin, tag move, recreate, health). Uses up grafana's update. |
 | 53 | boxship-updates | `/settings/updates` (1.0.2 downloaded, **Update server**, agents table: media-nas "already on the target version"). Do NOT click Update server. |
@@ -154,7 +155,7 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 ## Not capturable / caveats
 
 - **Running server self-update** (after clicking Update server): needs a real engine to run the helper container. Not captured before either.
-- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 60 shots and not checked in the UI.
+- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 61 shots and not checked in the UI.
 - Live tiles' sparklines start empty and fill over the first minutes; wait ~1-2 min after seeding before shooting 02, 08, 43.
 - The first scheduled update check runs ~2 min after start (the "next" time on 03/50 is then 6 h later).
 - **39** and Gitea "Create stack" need internet (GitHub raw). Everything else is offline (`updatesHubThroughEngine=true`).
