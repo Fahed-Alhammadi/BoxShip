@@ -133,20 +133,50 @@ describe("Settings", () => {
 });
 
 describe("About", () => {
-  it("shows brand panel, copyright and outside links", async () => {
+  it("shows the brand panel, the three sections and the footer", async () => {
     renderAt("/settings/about");
-    expect(await screen.findByText("Version 1.2.3")).toBeInTheDocument();
-    expect(screen.getByText("© 2026 Fahed Alhammadi. All rights reserved.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Version 1.2.3" })).toBeInTheDocument();
+    expect(screen.getByText("Developed by Fahed Alhammadi")).toBeInTheDocument();
+    expect(screen.getByText("© 2026 Fahed Alhammadi")).toBeInTheDocument();
+    expect(screen.queryByText(/All rights reserved/)).not.toBeInTheDocument();
     expect(screen.getByText("BoxShip", { selector: "p" })).toBeInTheDocument();
     // The mark on its white tile, and the faint mark behind it.
-    const tile = screen.getAllByTestId("boxship-logo").find((t) => t.style.width === "84px");
+    const tile = screen.getAllByTestId("boxship-logo").find((t) => t.style.width === "72px");
     expect(tile).toHaveClass("bg-white");
     expect(document.querySelector('img[src="/boxship-mark-512.png"]')).toHaveAttribute("aria-hidden", "true");
-    for (const name of [/Help/, /Send feedback/, /Website/, /Privacy policy/]) {
-      const link = screen.getByRole("link", { name });
+
+    const section = (name: string) => within(screen.getByRole("region", { name }));
+    const outside: [string, RegExp, string][] = [
+      ["Support", /Help and documentation/, "https://github.com/Fahed-Alhammadi/BoxShip#readme"],
+      ["Support", /Send feedback/, "https://github.com/Fahed-Alhammadi/BoxShip/issues"],
+      ["Project", /Official website/, "https://fahed-alhammadi.github.io/BoxShip/"],
+      ["Project", /Source code/, "https://github.com/Fahed-Alhammadi/BoxShip"],
+      ["Project", /What's new/, "https://github.com/Fahed-Alhammadi/BoxShip/releases/tag/v1.2.3"],
+      ["Legal", /Privacy policy/, "https://fahed-alhammadi.github.io/BoxShip/privacy.html"],
+    ];
+    for (const [where, name, href] of outside) {
+      const link = section(where).getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
     }
-    expect(screen.getByText(/Open source under the/)).toBeInTheDocument();
+    // The website row shows no address.
+    expect(screen.queryByText(/github\.io/)).not.toBeInTheDocument();
+    const license = section("Legal").getByRole("link", { name: /Software license/ });
+    expect(license).toHaveAttribute("href", "/settings/about/license");
+    expect(license).toHaveTextContent("MIT");
+    expect(section("Legal").getByRole("link", { name: /Third-party licenses/ })).toHaveAttribute(
+      "href",
+      "/settings/about/licenses",
+    );
+  });
+
+  it("copies the version number from the capsule", async () => {
+    const user = userEvent.setup();
+    renderAt("/settings/about");
+    const capsule = await screen.findByRole("button", { name: "Version 1.2.3" });
+    await user.click(capsule);
+    expect(await navigator.clipboard.readText()).toBe("1.2.3");
+    expect(screen.getByText("Version 1.2.3 copied")).toHaveAttribute("role", "status");
   });
 });

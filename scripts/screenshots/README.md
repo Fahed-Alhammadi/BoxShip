@@ -31,7 +31,7 @@ node tools/capture.mjs <outdir> main      # then settings / job, see "Screen map
 ./down.sh                   # stops exactly the PIDs in $WORK/run/pids, removes $WORK/run (KEEP=1 keeps it)
 ```
 
-- URL `http://127.0.0.1:18080`, admin **`admin` / `Harbor-Light-2026`** (`ADMIN_PASSWORD=… ./up.sh` to change).
+- URL `http://127.0.0.1:18080` (when that port is taken: `RIG_PORT=18081 BOXSHIP_URL=http://127.0.0.1:18081` for every step), admin **`admin` / `Harbor-Light-2026`** (`ADMIN_PASSWORD=… ./up.sh` to change).
 - Seeded users `jonas`, `lina`, `omar`, `sam` (admin, 2FA on): password `Seed-Password-2026`.
   `guest`: `Seed-Password-2026-init` (still has to change it → screen 31). `seed.mjs` prints sam's TOTP secret.
 - `VERSION=1.0.1` (default) is the running version on server, agent and the fake images;

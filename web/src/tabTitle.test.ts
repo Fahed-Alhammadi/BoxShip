@@ -13,6 +13,8 @@ describe("tab title", () => {
     expect(tabTitleFor("/settings/users/3")).toBe("Users and teams");
     expect(tabTitleFor("/settings/account/password")).toBe("Change password");
     expect(tabTitleFor("/settings/updates")).toBe("BoxShip updates");
+    expect(tabTitleFor("/settings/about/license")).toBe("Software license");
+    expect(tabTitleFor("/settings/about/licenses")).toBe("Third-party licenses");
   });
 
   it("puts the page in front of the app's name and takes it away again", () => {

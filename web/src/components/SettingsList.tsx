@@ -90,6 +90,62 @@ export function ExternalRow({ href, icon, title, detail }: { href: string; icon:
 }
 
 /**
+ * A labelled group of rows (the About page's Support, Project and Legal):
+ * a heading above one panel.
+ */
+export function RowSection({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-2 px-1 text-sm font-semibold text-muted">
+        {title}
+      </h2>
+      <RowGroup>{children}</RowGroup>
+    </section>
+  );
+}
+
+/**
+ * About page row: accent symbol, title, optional grey detail on the right,
+ * then ↗ for a page outside the app (`href`) or › for one inside it (`to`).
+ */
+export function LinkRow({
+  icon,
+  title,
+  detail,
+  ...target
+}: { icon: ReactNode; title: string; detail?: string } & ({ href: string } | { to: string })) {
+  const inner = (
+    <>
+      <span aria-hidden="true" className="flex w-6 shrink-0 justify-center text-accent [&_svg]:size-[18px]">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 font-medium">{title}</span>
+      {detail && <span className="shrink-0 text-sm text-muted">{detail}</span>}
+    </>
+  );
+  if ("to" in target) {
+    return (
+      <li>
+        <Link to={target.to} className={`${rowClass} min-h-12`}>
+          {inner}
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
+        </Link>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <a href={target.href} target="_blank" rel="noopener noreferrer" className={`${rowClass} min-h-12`}>
+        {inner}
+        <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
+        <span className="sr-only">(opens in a new tab)</span>
+      </a>
+    </li>
+  );
+}
+
+/**
  * Title row of a page under Settings: "‹ Settings" (or the given parent),
  * the page title as the h1, an optional line under it and actions.
  */

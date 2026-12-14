@@ -6,6 +6,8 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web/ ./
+# The About page bundles BoxShip's own license (web/src/pages/LicensePage.tsx).
+COPY LICENSE /src/LICENSE
 # vite writes to ../internal/webui/dist, i.e. /src/internal/webui/dist
 RUN npm run build
 
@@ -19,6 +21,10 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=ui /src/internal/webui/dist ./internal/webui/dist
+# License texts of the Go code in the binary, shown under About → Third-party licenses.
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go run ./scripts/notices > internal/webui/dist/licenses/go.txt
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \

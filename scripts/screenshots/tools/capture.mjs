@@ -3,7 +3,8 @@
 //   main     : everything except the phases below
 //   settings : 19, 54 (run after `node seed.mjs reset-settings`)
 //   job      : 52 and, part-way through the same job, 59 (uses up grafana's update)
-// Playwright from a global install; PLAYWRIGHT=<path to its index.mjs> to use another.
+// Playwright from a global install; PLAYWRIGHT=<path to its index.mjs> to use another,
+// PW_CHANNEL=chrome for the installed Chrome.
 const { chromium } = await import(process.env.PLAYWRIGHT ?? "/opt/homebrew/lib/node_modules/playwright/index.mjs");
 import { mkdirSync } from "node:fs";
 import { login, BASE } from "./api.mjs";
@@ -26,7 +27,8 @@ const tplId = (re) => (tpl.templates ?? tpl).find((t) => re.test(t.title))?.id;
 const regs = await admin.get("/registries");
 const regId = (re) => (regs.registries ?? regs).find((r) => re.test(r.name))?.id;
 
-const browser = await chromium.launch();
+// PW_CHANNEL=chrome uses the installed Chrome (fresh profile) when Playwright's own browser is not installed.
+const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
 async function page({ dark = false, anon = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
   // The app opens dark unless a theme was chosen on this device.

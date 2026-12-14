@@ -7,14 +7,14 @@ RIG="$(cd "$(dirname "$0")" && pwd)"
 TMP_BASE="${TMPDIR:-/tmp}"
 WORK="${WORK:-${TMP_BASE%/}/boxship-screenshots}" # build output and run state, outside the repo
 RUN="$WORK/run"
-PORT=18080
+PORT=${RIG_PORT:-18080}  # another port: RIG_PORT=NNNNN and BOXSHIP_URL=http://127.0.0.1:NNNNN
 VERSION="${VERSION:-1.0.1}"
 NEWVERSION="${NEWVERSION:-1.0.2}"
 export ADMIN_PASSWORD="${ADMIN_PASSWORD:-Harbor-Light-2026}"
 
 [ -x "$WORK/bin/boxship" ] && [ -x "$WORK/bin/fakeengine" ] || { echo "run ./build.sh first" >&2; exit 1; }
-if lsof -nP -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "port $PORT is in use:" >&2; lsof -nP -iTCP:$PORT -sTCP:LISTEN >&2; exit 1
+if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "port $PORT is in use:" >&2; lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >&2; exit 1
 fi
 if [ -e "$RUN/pids" ]; then echo "run/pids exists: run ./down.sh first" >&2; exit 1; fi
 rm -rf "$RUN"
@@ -39,7 +39,7 @@ for s in l.sock n.sock proc-atlas/stat proc-nas/stat mi-atlas mi-nas; do
 done
 
 start server env -i HOME="$RUN/server" TMPDIR="${TMPDIR:-/tmp}" PATH="$RUN/bin:/usr/bin:/bin" \
-  BOXSHIP_DATA_DIR=./server BOXSHIP_LISTEN=127.0.0.1:$PORT BOXSHIP_DOCKER_HOST=unix://l.sock \
+  BOXSHIP_DATA_DIR=./server BOXSHIP_LISTEN="127.0.0.1:$PORT" BOXSHIP_DOCKER_HOST=unix://l.sock \
   BOXSHIP_STACKS_DIR="$RUN/stacks" BOXSHIP_ADMIN_USERNAME=admin BOXSHIP_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
   BOXSHIP_RIG_PROC="$RUN/proc-atlas" BOXSHIP_RIG_MOUNTINFO="$RUN/mi-atlas" \
   "$WORK/bin/boxship" server

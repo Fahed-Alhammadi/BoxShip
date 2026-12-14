@@ -11,6 +11,8 @@ import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 // on demand; the Suspense fallback lives in Layout and HostLayout.
 const AdoptPage = lazyPage(() => import("./pages/stacks/AdoptPage"), "AdoptPage");
 const AboutPage = lazyPage(() => import("./pages/AboutPage"), "AboutPage");
+const LicensePage = lazyPage(() => import("./pages/LicensePages"), "LicensePage");
+const ThirdPartyLicensesPage = lazyPage(() => import("./pages/LicensePages"), "ThirdPartyLicensesPage");
 const AccountPage = lazyPage(() => import("./pages/AccountPage"), "AccountPage");
 const ChangePasswordPage = lazyPage(() => import("./pages/account/ChangePasswordPage"), "ChangePasswordPage");
 const ContainerDetailPage = lazyPage(() => import("./pages/containers/ContainerDetailPage"), "ContainerDetailPage");
@@ -95,6 +97,8 @@ export function App() {
         <Route path="/settings/registries/:registryId" element={<RegistryDetailPage />} />
         <Route path="/settings/updates" element={<BoxShipUpdatesPage />} />
         <Route path="/settings/about" element={<AboutPage />} />
+        <Route path="/settings/about/license" element={<LicensePage />} />
+        <Route path="/settings/about/licenses" element={<ThirdPartyLicensesPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

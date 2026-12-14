@@ -49,6 +49,12 @@ const SETTINGS_PAGES: Record<string, string> = {
   about: "About",
 };
 
+/** Pages under About (/settings/about/<name>). */
+const ABOUT_PAGES: Record<string, string> = {
+  license: "Software license",
+  licenses: "Third-party licenses",
+};
+
 /**
  * The title of the signed-in page at `pathname`: the section and, on a
  * host's pages, the host's name ("Images · atlas"). `hostName` is the name
@@ -62,6 +68,7 @@ export function tabTitleFor(pathname: string, hostName?: string): string {
   if (area === "settings") {
     if (first === "account" && second === "password") return "Change password";
     if (first === "account" && second === "two-factor") return "Two-factor authentication";
+    if (first === "about" && ABOUT_PAGES[second]) return ABOUT_PAGES[second];
     return SETTINGS_PAGES[first] ?? "Settings";
   }
   return "Hosts";
@@ -90,6 +97,8 @@ export function crumbsFor(pathname: string, hostName?: string): Crumb[] {
     const out: Crumb[] = [{ label: "Settings", to: "/settings" }];
     const page = SETTINGS_PAGES[first];
     if (first && page) out.push({ label: page, to: `/settings/${first}` });
+    const sub = first === "about" ? ABOUT_PAGES[second] : undefined;
+    if (sub) out.push({ label: sub, to: `/settings/about/${second}` });
     return out;
   }
   return [{ label: "Hosts", to: "/" }];

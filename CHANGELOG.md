@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A new About page.** A shorter brand panel with the version (click it to copy the number) and
+  who made BoxShip, then Support, Project and Legal sections: help, feedback, the website, the
+  source code, the release notes of the installed version and the privacy policy. The footer is
+  only the copyright line.
+
+### Added
+
+- **BoxShip's license and the third-party licenses, readable inside the app** (About → Software
+  license and Third-party licenses), with no internet connection needed. The image build collects
+  the license texts of every npm package in the web interface and every Go module in the server.
+
 ## 1.16.0 — 2026-12-10
 
 ### Changed
