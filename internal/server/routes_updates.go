@@ -20,6 +20,7 @@ import (
 func (s *server) updateRoutes(r chi.Router) {
 	// B1: status and checks.
 	r.Get("/updates/summary", s.handleUpdatesSummary)
+	r.Get("/updates/events", s.handleUpdateEvents) // live_updates.go
 	r.With(requireAdmin).Post("/updates/check", s.handleUpdatesCheckAll)
 	r.Get("/hosts/{hostID}/updates", s.handleHostUpdates)
 	r.Post("/hosts/{hostID}/updates/check", s.handleHostUpdatesCheck)

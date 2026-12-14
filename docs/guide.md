@@ -346,7 +346,13 @@ unique.
 ## Image updates
 
 BoxShip tells you when a container's image tag has a newer image in its registry, and
-updates it with one click. **Nothing is ever updated automatically.**
+updates it with one click. Nothing is updated without a click, except the containers and stacks an
+administrator sets to **Automatic**, and those only at the scheduled check. **Check now only
+checks:** it never updates anything. When it ends, the page says what it found.
+
+The Updates pages change as things happen: when a check or an update starts or ends (also one
+started by the schedule or by someone else), the page shows it at once, with the update's progress,
+without reloading.
 
 **What is checked.** Every running container and every container of a BoxShip stack, on every
 online host: two minutes after start, then every 6 hours (Settings → Server → **Image updates**),
@@ -406,9 +412,11 @@ job continues if you close the dialog or the page.
 - **Update all** on a host's Updates tab updates every container and stack with an update, one at
   a time, and stops at the first one that fails or is rolled back.
 - **Automatic updates** are off for everything until an administrator switches on **Automatic**
-  for a container or a stack on the host's Updates page. From then on, whenever a check finds a
-  newer image for it (every 6 hours by default, or **Check now**), BoxShip pulls and deploys it
-  like the Update button does, with the same health wait and the same rollback. The job appears
+  for a container or a stack on the host's Updates page. From then on, when the scheduled check
+  (every 6 hours by default) finds a newer image for it, BoxShip pulls and deploys it like the
+  Update button does, with the same health wait and the same rollback. **Check now** never starts
+  an automatic update; switching **Automatic** on installs an update that is already waiting right
+  away. The job appears
   under Recent updates as "Automatic update". A version that failed or was rolled back is not
   tried again; the switch shows a warning and the next newer version is tried. An update that
   could not start (the container is being edited, the host is offline) is tried again at the next
@@ -638,7 +646,10 @@ location / {
 Caddy and Traefik forward `Host` and WebSocket upgrades by default. Live logs, the console, stats,
 events and the agent connection (`/api/agent/connect`) are WebSockets. Agent connections ping every
 30 seconds; the others send a ping every 25 seconds, so a quiet stream stays open under nginx's
-default `proxy_read_timeout` of 60s (any value of 60s or more is fine).
+default `proxy_read_timeout` of 60s (any value of 60s or more is fine). The Updates pages also keep
+one Server-Sent Events stream open (`/api/updates/events`, a comment line every 25 seconds, sent
+with `X-Accel-Buffering: no`). A proxy that buffers it only makes the pages fall back to refreshing
+once a minute.
 
 Image builds and imports upload files: raise the proxy's body limit to match the upload limit in
 Settings → Server (nginx: `client_max_body_size 2g;`, or `0` for no limit; some hosted proxies cap
@@ -802,7 +813,7 @@ its own rate-limit identity.
 
 - GPU readings are live only: the charts cover the time the page has been open, nothing is stored, and there is no reading per container. Only NVIDIA GPUs.
 - No image signature verification; no update schedules, maintenance windows or notifications
-  (automatic updates run when a check finds a newer image). Stopped containers that are not part of a stack are not checked for updates.
+  (automatic updates run when the scheduled check finds a newer image). Stopped containers that are not part of a stack are not checked for updates.
 - A rollback restores the previous image, never data: if a new version changed its data, rolling
   back does not undo that.
 - A multi-platform image whose index changed only for another platform can show "Update" once.

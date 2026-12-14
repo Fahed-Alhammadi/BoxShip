@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Check now only checks.** Clicking Check now (for a host, for every host or for one image) never
+  updates anything, also for containers and stacks set to Automatic. Those update at the scheduled
+  check (every 6 hours by default). When a Check now ends, the page says what it found, that nothing
+  was updated, and when the Automatic ones will update.
+
+### Added
+
+- **The Updates pages change as things happen, without reloading.** The page learns at once when a
+  check starts or ends and when an update starts or ends, also one started by the schedule or by
+  another person: a bar with the update's progress appears, and the list, the counts and the
+  containers change when it is done. It uses one light connection (`/api/updates/events`); if a
+  proxy blocks it, the page falls back to refreshing every minute as before.
+
 ## 1.17.0 — 2026-12-14
 
 ### Changed

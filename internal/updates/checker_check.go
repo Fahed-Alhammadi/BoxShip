@@ -171,7 +171,7 @@ feed:
 	}
 	c.cfg.Logger.Info("update check", "host", hostID, "images", len(rows), "errors", errs, "complete", complete,
 		"took", c.now().Sub(started).Round(time.Millisecond))
-	c.notify(hostID)
+	c.notify(hostID, rs.scheduled)
 	if !complete && ctx.Err() != nil {
 		return fmt.Errorf("check stopped before the end: %w", ctx.Err())
 	}
@@ -179,28 +179,28 @@ feed:
 }
 
 func (c *Checker) begin(hostID string, full bool) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	st := c.state(hostID)
-	if full {
-		if st.full {
-			return false
+	ok := true
+	c.track([]string{hostID}, func(st *hostState) {
+		if full {
+			if st.full {
+				ok = false
+				return
+			}
+			st.full = true
+			st.lastStart = c.now()
 		}
-		st.full = true
-		st.lastStart = c.now()
-	}
-	st.running++
-	return true
+		st.running++
+	})
+	return ok
 }
 
 func (c *Checker) end(hostID string, full bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	st := c.state(hostID)
-	st.running--
-	if full {
-		st.full = false
-	}
+	c.track([]string{hostID}, func(st *hostState) {
+		st.running--
+		if full {
+			st.full = false
+		}
+	})
 }
 
 // timed runs fn with the per-call timeout.

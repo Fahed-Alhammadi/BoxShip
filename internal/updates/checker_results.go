@@ -69,7 +69,7 @@ func (c *Checker) Summary(hostIDs []string) []HostSummary {
 
 func (c *Checker) summaryLocked(hostID string) HostSummary {
 	st := c.state(hostID)
-	hs := HostSummary{HostID: hostID, Running: st.running > 0 || st.queued > 0}
+	hs := HostSummary{HostID: hostID, Running: st.busy()}
 	if st.lastRun != nil {
 		t := *st.lastRun
 		hs.LastRun = &t
@@ -199,21 +199,39 @@ func (c *Checker) knownRef(ctx context.Context, hostID, ref string) (string, err
 	return "", ErrUnknownRef
 }
 
+// resultSub is one OnResult or OnScheduledResult subscriber.
+type resultSub struct {
+	fn            func(hostID string, checks []Check)
+	scheduledOnly bool
+}
+
 // OnResult registers fn, called with a host's results after each check of
 // that host (self-update watches BoxShip's own image through it). fn
 // runs on the checker's goroutine and must not block for long.
 func (c *Checker) OnResult(fn func(hostID string, checks []Check)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.subs = append(c.subs, fn)
+	c.subs = append(c.subs, resultSub{fn: fn})
 }
 
-func (c *Checker) notify(hostID string) {
+// OnScheduledResult is OnResult for the checks of the schedule only: a
+// Check now (of a host, of every host or of one image) never calls fn.
+// Automatic updates start from it, so a click on Check now only checks.
+func (c *Checker) OnScheduledResult(fn func(hostID string, checks []Check)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.subs = append(c.subs, resultSub{fn: fn, scheduledOnly: true})
+}
+
+func (c *Checker) notify(hostID string, scheduled bool) {
 	c.mu.Lock()
 	subs := slices.Clone(c.subs)
 	checks := c.checksLocked(hostID)
 	c.mu.Unlock()
-	for _, fn := range subs {
-		fn(hostID, slices.Clone(checks))
+	for _, s := range subs {
+		if s.scheduledOnly && !scheduled {
+			continue
+		}
+		s.fn(hostID, slices.Clone(checks))
 	}
 }

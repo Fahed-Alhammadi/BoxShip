@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState, type MouseEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useMatch } from "react-router";
 import { ChevronRight, Menu, Moon, Sun, X } from "lucide-react";
 import { useHost } from "../api/hosts";
+import { useLiveUpdates } from "../api/liveUpdates";
 import { displayName } from "../api/types";
 import { FORCED_PASSWORD_PATH } from "../config";
 import { useAuth } from "../auth/context";
@@ -25,6 +26,7 @@ export function Layout() {
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const { host } = useHost(hostId ?? "");
   useTabTitle(tabTitleFor(pathname, host?.name));
+  useLiveUpdates(state.status === "authenticated");
 
   useEffect(() => {
     if (!drawer) return;

@@ -44,6 +44,9 @@ export function UnitName({ unit, hostId, target }: Pick<UnitProps, "unit" | "hos
         {isOwn(unit) && <Badge tone="idle">BoxShip</Badge>}
       </div>
       {under && <div className="mt-0.5 text-xs text-muted">{under}</div>}
+      {unit.auto && !unit.autoFailedAt && isOutdated(target) && !isOwn(unit) && (
+        <p className="mt-1 max-w-[22rem] text-xs text-muted">Updates automatically at the next scheduled check.</p>
+      )}
       {unit.auto && unit.autoFailedAt && isOutdated(target) && !isOwn(unit) && target.status !== "not-checkable" && (
         <p className="mt-1 max-w-[22rem] text-xs text-warn">
           The automatic update to this version failed on {formatDate(unit.autoFailedAt)} and was rolled back. It is tried

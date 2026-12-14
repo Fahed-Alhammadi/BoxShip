@@ -17,7 +17,7 @@ import {
   B4_REMOTE,
 } from "../../components/updates/b4Fixtures";
 import { HostUpdatesPage } from "./HostUpdatesPage";
-import { updateAllPlan } from "./updateUnits";
+import { checkResultText, updateAllPlan } from "./updateUnits";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -308,6 +308,55 @@ describe("HostUpdatesPage", () => {
     expect(b4Calls(fetch, "POST", "/api/hosts/local/updates/all")).toHaveLength(1);
   });
 
+  it("says what a check found once it ends, and that nothing was updated", async () => {
+    let checked = false;
+    let polls = 0;
+    mockFetch((url, init) => {
+      const method = init.method ?? "GET";
+      if (method === "POST" && url.endsWith("/check")) {
+        checked = true;
+        return jsonResponse(202);
+      }
+      if (url === "/api/hosts") return jsonResponse(200, [host]);
+      if (url === "/api/hosts/local/updates") {
+        // The first answer after Check now says it runs, the next one that it ended.
+        const running = checked && polls++ === 0;
+        return jsonResponse(200, b4HostUpdates([web, blog, failing], { running }));
+      }
+      if (url === "/api/hosts/local/updates/jobs?limit=20") return jsonResponse(200, []);
+      return jsonResponse(404, { error: "not found" });
+    });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Check now" }));
+    expect(await screen.findByText(/A check never updates anything/)).toBeInTheDocument();
+    expect(await screen.findByText(/Check finished\. 2 updates are ready\. Nothing was updated/, undefined, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.getByText(/1 image could not be checked/)).toBeInTheDocument();
+  }, 10_000);
+
+  it("tells when an automatic item will update", async () => {
+    api({ targets: [b4Target({ containers: [{ ...web.containers[0], auto: true }] }), blog] });
+    renderPage();
+    expect(await screen.findByText("Updates automatically at the next scheduled check.")).toBeInTheDocument();
+  });
+
+  it("shows a running job's progress", async () => {
+    api({
+      jobs: [
+        b4Job({
+          id: "1111111111111111",
+          kind: "container",
+          target: "web",
+          status: "running",
+          progress: { step: 1, steps: 3, label: "Downloading the new image", percent: 50 },
+        }),
+      ],
+    });
+    renderPage();
+    expect(await screen.findByText(/Downloading the new image/)).toBeInTheDocument();
+    expect(screen.getByText("(17%)")).toBeInTheDocument();
+  });
+
   it("shows recent jobs and a running one blocks new updates", async () => {
     api({
       jobs: [
@@ -347,6 +396,15 @@ describe("HostUpdatesPage", () => {
     renderPage();
     expect(await screen.findByText(/Nothing checked yet/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Update all" })).toBeDisabled();
+  });
+
+  it("words a check's result", () => {
+    const autoWeb = b4Target({ containers: [{ ...web.containers[0], auto: true }] });
+    expect(checkResultText([autoWeb, blog], "Dec 14, 9:00 PM")).toBe(
+      "Check finished. 2 updates are ready. Nothing was updated: use Update when you are ready. 1 set to Automatic will update at the next scheduled check (Dec 14, 9:00 PM).",
+    );
+    expect(checkResultText([pinned])).toBe("Check finished. Everything that can be checked is up to date.");
+    expect(checkResultText([self])).toBe("Check finished. Everything that can be checked is up to date.");
   });
 
   it("plans Update all without duplicates", () => {

@@ -25,6 +25,7 @@ import (
 	"errors"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
 	"sync"
 	"time"
 
@@ -101,7 +102,8 @@ type Checker struct {
 
 	mu        sync.Mutex
 	hosts     map[string]*hostState
-	subs      []func(hostID string, checks []Check)
+	subs      []resultSub
+	activity  []func(hostID string, checking bool)
 	base      context.Context
 	started   time.Time  // when Run started
 	lastSched time.Time  // start of the last scheduled run
@@ -377,21 +379,51 @@ func (c *Checker) StartCheckAll(ctx context.Context) error {
 // so a page that asks right after Check now sees it running (the check
 // itself starts a moment later).
 func (c *Checker) queue(hostIDs ...string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, id := range hostIDs {
-		c.state(id).queued++
-	}
+	c.track(hostIDs, func(st *hostState) { st.queued++ })
 }
 
 func (c *Checker) unqueue(hostIDs ...string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, id := range hostIDs {
-		if st := c.state(id); st.queued > 0 {
+	c.track(hostIDs, func(st *hostState) {
+		if st.queued > 0 {
 			st.queued--
 		}
+	})
+}
+
+// busy is what HostSummary.Running reports for a host.
+func (st *hostState) busy() bool { return st.running > 0 || st.queued > 0 }
+
+// track applies change to each host's state and tells the OnActivity
+// subscribers about every host whose busy state flipped.
+func (c *Checker) track(hostIDs []string, change func(st *hostState)) {
+	var flipped []string
+	var now []bool
+	c.mu.Lock()
+	for _, id := range hostIDs {
+		st := c.state(id)
+		was := st.busy()
+		change(st)
+		if is := st.busy(); is != was {
+			flipped = append(flipped, id)
+			now = append(now, is)
+		}
 	}
+	subs := slices.Clone(c.activity)
+	c.mu.Unlock()
+	for i, id := range flipped {
+		for _, fn := range subs {
+			fn(id, now[i])
+		}
+	}
+}
+
+// OnActivity registers fn, called when a host starts being checked
+// (checking true: Check now accepted, or a check began) and when its last
+// check ends. It runs on the checker's goroutines and must not block.
+func (c *Checker) OnActivity(fn func(hostID string, checking bool)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.activity = append(c.activity, fn)
 }
 
 func (c *Checker) reserveAll() error {

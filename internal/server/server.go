@@ -129,6 +129,7 @@ type server struct {
 	accountSem    chan struct{}   // account-route password checks (account.go)
 	loginAttempts *attemptLimiter // sign-in attempts per client group (attempts.go)
 	consoleSem    chan struct{}   // open consoles, at most maxConsoles (exec.go)
+	live          *liveHub        // live update events (live_updates.go)
 
 	consoleMu      sync.Mutex
 	consolesByUser map[int64]int // open consoles per user, at most maxConsolesPerUser
@@ -223,9 +224,12 @@ func newServer(d Deps) (*server, http.Handler) {
 		pending:       &auth.Pending{Now: d.Now}, // nil Now: time.Now
 	}
 	s.loginAttempts.now = s.now
+	s.live = newLiveHub()
 	if d.Updates != nil {
-		d.Updates.OnResult(s.onChecksForAuto)
+		// Automatic updates follow the schedule only: Check now only checks.
+		d.Updates.OnScheduledResult(s.onChecksForAuto)
 	}
+	s.watchUpdates()
 	if d.Background != nil && d.Hub != nil {
 		go s.watchHosts(d.Background)
 	}

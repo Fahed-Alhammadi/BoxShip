@@ -63,6 +63,32 @@ type Jobs struct {
 	running map[string]*JobHandle // by job ID: running and handed-over jobs
 	hosts   map[string]string     // host ID → running job ID
 	global  string                // the running global job's ID
+	watch   []func(JobEvent)
+}
+
+// JobEvent says a job started or ended (Watch).
+type JobEvent struct {
+	Ended  bool
+	ID     string
+	Kind   JobKind
+	HostID string
+}
+
+// Watch registers fn, called after a job is saved as started and after it
+// ended. It must not block.
+func (js *Jobs) Watch(fn func(JobEvent)) {
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	js.watch = append(js.watch, fn)
+}
+
+func (js *Jobs) tell(ev JobEvent) {
+	js.mu.Lock()
+	fns := append([]func(JobEvent){}, js.watch...)
+	js.mu.Unlock()
+	for _, fn := range fns {
+		fn(ev)
+	}
 }
 
 // NewJobs returns a job registry. Call Init once at server start.
@@ -138,6 +164,7 @@ func (js *Jobs) Start(ctx context.Context, kind JobKind, hostID, target string, 
 		return nil, err
 	}
 	go h.saveLoop()
+	js.tell(JobEvent{ID: h.job.ID, Kind: kind, HostID: hostID})
 	return h, nil
 }
 
@@ -535,6 +562,7 @@ func (h *JobHandle) finish(status JobStatus, err error, fromHandOver bool) {
 	h.mu.Unlock()
 	h.persist()
 	close(h.done)
+	h.js.tell(JobEvent{Ended: true, ID: h.job.ID, Kind: h.job.Kind, HostID: h.job.HostID})
 }
 
 // persist saves the job now, detached from any request.

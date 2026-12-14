@@ -90,3 +90,27 @@ export function updateAllPlan(targets: UpdateTarget[]): { containers: string[]; 
 }
 
 export const unitLabel = (u: Unit) => (u.kind === "stack" ? `stack ${u.name}` : u.name);
+
+/**
+ * The notice shown when a Check now ends: what it found, and that nothing
+ * was updated. nextRun is the formatted time of the next scheduled check,
+ * when automatic items will update.
+ */
+export function checkResultText(targets: UpdateTarget[], nextRun?: string): string {
+  const plan = updateAllPlan(targets);
+  const ready = plan.containers.length + plan.stacks.length;
+  let auto = 0;
+  for (const t of targets) if (isOutdated(t)) for (const u of unitsOf(t)) if (u.auto && !(u.kind === "container" && u.isProtected)) auto++;
+  const failed = targets.filter((t) => t.status === "error").length;
+  const parts: string[] = [];
+  if (ready === 0) parts.push("Check finished. Everything that can be checked is up to date.");
+  else {
+    parts.push(`Check finished. ${ready} ${ready === 1 ? "update is" : "updates are"} ready. Nothing was updated: use Update when you are ready.`);
+    if (auto > 0) {
+      const when = nextRun ? `the next scheduled check (${nextRun})` : "the next scheduled check";
+      parts.push(`${auto} set to Automatic will update at ${when}.`);
+    }
+  }
+  if (failed > 0) parts.push(`${failed} ${failed === 1 ? "image" : "images"} could not be checked.`);
+  return parts.join(" ");
+}

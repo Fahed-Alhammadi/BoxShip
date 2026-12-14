@@ -36,7 +36,9 @@ a small agent on your other hosts and connects out to the server, so they need n
 - **Safe updates.** See which images are out of date and update containers and stacks with one
   click. If the new version fails, the old one comes back by itself. BoxShip updates itself and its
   agents the same way, with a database backup first that you can download, delete or skip. Nothing
-  is updated without a click, unless you switch on automatic updates for a container or stack.
+  is updated without a click, unless you switch on automatic updates for a container or stack
+  (they run at the scheduled check; Check now only checks). The page shows checks and updates as
+  they happen, with progress, without reloading.
 - **Metrics and GPUs.** Live and historical CPU, memory, disk and network for every host and
   container. For NVIDIA GPUs: requests in the container form, and each card's load, temperature,
   memory, power and fan on the host's GPUs page.

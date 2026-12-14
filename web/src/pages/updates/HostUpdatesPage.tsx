@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../../api/client";
@@ -43,9 +43,9 @@ import {
   WrappingRef,
 } from "../../components/ui";
 import { actionError, jobLook, jobTitle, KeptUntil, StatusChip } from "../../components/updates/shared";
-import { UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
+import { overallPercent, UpdateJobDialog } from "../../components/updates/UpdateJobDialog";
 import { formatDate } from "../../format";
-import { FILTERS, type Filter, matches, order, GROUPS, groupOf, type Unit, unitsOf, updateAllPlan, unitLabel } from "./updateUnits";
+import { checkResultText, FILTERS, type Filter, matches, order, GROUPS, groupOf, type Unit, unitsOf, updateAllPlan, unitLabel } from "./updateUnits";
 import { type Action, UnitName, UnitAuto, UnitButtons } from "./UpdateUnitCells";
 
 /** /hosts/:hostId/updates: the host's image update targets, checks and jobs. */
@@ -100,11 +100,25 @@ export function HostUpdatesPage() {
     return () => clearTimeout(t);
   }, [retryIn]);
 
+  // Set by Check now: when that check ends, its result replaces the "Checking" notice.
+  const awaitingCheck = useRef(false);
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    const now = summary?.running === true;
+    if (wasRunning.current && !now && awaitingCheck.current) {
+      awaitingCheck.current = false;
+      setNotice(checkResultText(targets, summary?.nextRun ? formatDate(summary.nextRun) : undefined));
+    }
+    wasRunning.current = now;
+  }, [summary, targets]);
+
   const check = useMutation({
     mutationFn: () => checkHostUpdates(hostId),
     onMutate: () => setNotice(null),
     onSuccess: () => {
-      setNotice("Checking this host now. Results appear here as they come in.");
+      awaitingCheck.current = true;
+      wasRunning.current = true; // the server counts the check as running from now
+      setNotice("Checking this host now. A check never updates anything: you choose what to update afterwards.");
       void queryClient.invalidateQueries({ queryKey: hostUpdatesKey(hostId) });
     },
     onError: (err) => {
@@ -226,7 +240,14 @@ export function HostUpdatesPage() {
       {running && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm">
           <span>
-            <span className="font-medium">{jobTitle(running)}</span> is running on this host. Other updates wait until it ends.
+            <span className="font-medium">{jobTitle(running)}</span> is running on this host
+            {running.progress ? (
+              <>
+                {": "}
+                {running.progress.label} <span className="figures">({overallPercent(running)}%)</span>
+              </>
+            ) : null}
+            . Other updates wait until it ends.
           </span>
           <Button onClick={() => setJobId(running.id)}>View</Button>
         </div>
@@ -490,9 +511,10 @@ export function HostUpdatesPage() {
           onConfirm={() => run(pending)}
         >
           <p>
-            Whenever a check finds a newer image, BoxShip pulls it and recreates{" "}
+            Whenever the scheduled check finds a newer image, BoxShip pulls it and recreates{" "}
             {pending.unit.kind === "stack" ? "the stack's services" : "the container"} without asking, with the same
-            configuration. An update that is already waiting is installed right away.
+            configuration. An update that is already waiting is installed right away. Check now only checks: it never
+            updates anything by itself.
           </p>
           <p>
             If the new version does not start or become healthy, it is rolled back and that version is not tried again. Data
