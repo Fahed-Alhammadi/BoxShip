@@ -65,7 +65,7 @@ host's **Host settings** page, so an unexpected enrolment is easy to see.
   remove the agent's container on that host (`docker compose down` in its folder).
 - **Versions:** an agent with another tunnel protocol or major version is refused, and the host card
   says "update the agent"; other version differences only show a warning. Update an agent from
-  **Settings → BoxShip updates**, or like the server: `docker compose pull && docker
+  **Settings → BoxShip maintenance**, or like the server: `docker compose pull && docker
   compose up -d` in its folder.
 - **`BOXSHIP_SERVER_CA`**: if your server's HTTPS certificate is not publicly trusted (your own CA), put
   the CA certificate in the agent's `./data` folder and set `BOXSHIP_SERVER_CA=/data/ca.pem`.
@@ -338,7 +338,7 @@ password if the server asks for them, and the sender address and name.
 A failed send is written to the log (`email not sent`) and never stops the action that caused it.
 
 **Names and email addresses.** Every user can have a first name, a last name and an email
-address, all optional. Administrators set them under **Settings → Users and teams**; users change
+address, all optional. Administrators set them under **Settings → Users & teams**; users change
 their own under **Settings → Account** (changing the email address asks for the current
 password, because reset links go there). The address is not used to sign in and need not be
 unique.
@@ -354,10 +354,16 @@ The Updates pages change as things happen: when a check or an update starts or e
 started by the schedule or by someone else), the page shows it at once, with the update's progress,
 without reloading.
 
+**The host's Updates page** lists workloads: a standalone container or a stack is one row, and a
+stack opens to show its services. **Needs attention** lists the ones with an update or a failed
+check, **All workloads** lists every one, and **History** lists the update jobs with what each item
+did ("1 updated · 1 failed · 1 restored") and the image before and after. Image digests, the
+per-image check button and **Ignore** are in each row's details.
+
 **What is checked.** Every running container and every container of a BoxShip stack, on every
 online host: two minutes after start, then every 6 hours (Settings → Server → **Image updates**),
 and whenever someone clicks **Check now** on a host's **Updates** tab (administrators can check all
-hosts at once in Settings → BoxShip updates). Containers that use the same image are checked
+hosts at once in Settings → BoxShip maintenance). Containers that use the same image are checked
 once. A check asks the registry which image the tag points to now (its digest) and compares it with
 the image the container runs. Results: **Update** (a newer image exists), **Up to date**,
 **Update (downloaded)** (a newer image is already on the host; updating recreates the container with it),
@@ -409,15 +415,19 @@ job continues if you close the dialog or the page.
   that are not deployed yet cannot be updated (the update would deploy them too). External Compose
   projects are updated container by container, and their compose labels are kept, so a later
   `docker compose up -d` changes nothing.
-- **Update all** on a host's Updates tab updates every container and stack with an update, one at
-  a time, and stops at the first one that fails or is rolled back.
+- **Review N workloads** on a host's Updates page (or **Review** on one row) shows the list as the
+  server plans it: which workloads restart, in which order, and which stack services change.
+  **Update** runs exactly that list, one at a time, and stops at the first failure. If something
+  changed since you opened the review (a new update, a different image), BoxShip asks you to review
+  again instead of updating more than you saw. A failed update is put back to the previous version
+  when it had already started; one that failed before anything changed has nothing to undo.
 - **Automatic updates** are off for everything until an administrator switches on **Automatic**
   for a container or a stack on the host's Updates page. From then on, when the scheduled check
   (every 6 hours by default) finds a newer image for it, BoxShip pulls and deploys it like the
   Update button does, with the same health wait and the same rollback. **Check now** never starts
   an automatic update; switching **Automatic** on installs an update that is already waiting right
   away. The job appears
-  under Recent updates as "Automatic update". A version that failed or was rolled back is not
+  under History as "Automatic update". A version that failed or was rolled back is not
   tried again; the switch shows a warning and the next newer version is tried. An update that
   could not start (the container is being edited, the host is offline) is tried again at the next
   check. Automatic updates use shared registry logins only. Containers of a stack managed by BoxShip are switched on as
@@ -426,15 +436,15 @@ job continues if you close the dialog or the page.
 - **Data is never rolled back.** Volumes and host folders are not touched by an update or a
   rollback; if a new version changed its data, rolling back the image does not undo that.
 - Anyone with access to a host can update and roll back its containers and stacks. BoxShip's
-  own containers are updated only through Settings → BoxShip updates.
-- **Not supported yet:** update schedules or maintenance windows, notifications, image signature verification, and
+  own containers are updated only through Settings → BoxShip maintenance.
+- **Not supported yet:** maintenance windows, checking image signatures during an update, and
   updating stopped containers that are not part of a stack. A multi-platform image whose index
   changed only for another platform shows "Update" once; updating finds the same image and marks it
   up to date without recreating anything.
 
 ## Updating BoxShip
 
-**Settings → BoxShip updates** (administrators) shows the running version and image.
+**Settings → BoxShip maintenance** (administrators) shows the running version and image.
 BoxShip checks its own image like any other; when a new one is out it downloads it in the
 background (Settings → Server, on by default; downloading changes nothing that runs) and reads the
 version from the image. The page then offers "BoxShip X.Y.Z is available" with a link to its

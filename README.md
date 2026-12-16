@@ -23,22 +23,24 @@ networks, volumes, Compose stacks, metrics and image updates, for several users 
 access. It ships as one container image for `linux/amd64` and `linux/arm64`. The same image runs as
 a small agent on your other hosts and connects out to the server, so they need no open ports.
 
-![BoxShip container list in the dark theme, with the container yard, state, ports, Compose project, update badges and actions](screenshots/web/21-containers-dark.png)
+![BoxShip containers in the dark theme: the menu grouped by Host, Infrastructure, Deployment and Administration, the project chart, and the inventory with search, filters, state, health, image, published ports, CPU and memory](screenshots/web/21-containers-dark.png)
 
 ## Features
 
-- **Every host in one place.** A dashboard for each host, and its containers, images, networks,
-  volumes and events, on your local engine and on remote hosts through agents. Live logs, an
+- **Every host in one place.** An overview for each host that leads with what needs a look, and
+  its containers, images, published ports, networks, volumes and activity, on your local engine and
+  on remote hosts through agents. Live logs, an
   in-browser console and live stats. Lists sort and filter, and several rows can be started,
   stopped, restarted or removed together.
 - **Compose stacks.** Write and deploy `compose.yaml` in the browser with checks as you type, adopt
   existing Compose projects, and start apps from a catalogue of templates.
-- **Safe updates.** See which images are out of date and update containers and stacks with one
-  click. If the new version fails, the old one comes back by itself. BoxShip updates itself and its
-  agents the same way, with a database backup first that you can download, delete or skip. Nothing
-  is updated without a click, unless you switch on automatic updates for a container or stack
-  (they run at the scheduled check; Check now only checks). The page shows checks and updates as
-  they happen, with progress, without reloading.
+- **Safe updates.** See which containers and stacks are behind, one row per workload. Review shows
+  exactly what will restart, and Update runs exactly that list. If a new version fails, the old one
+  comes back by itself, and the history shows the image before and after. BoxShip updates itself
+  and its agents the same way, with a database backup first that you can download, delete or skip.
+  Nothing is updated without a click, unless you switch on automatic updates for a container or
+  stack (they run at the scheduled check; Check now only checks). The page shows checks and updates
+  as they happen, with progress, without reloading.
 - **Metrics and GPUs.** Live and historical CPU, memory, disk and network for every host and
   container. For NVIDIA GPUs: requests in the container form, and each card's load, temperature,
   memory, power and fan on the host's GPUs page.
@@ -46,7 +48,7 @@ a small agent on your other hosts and connects out to the server, so they need n
   codes, passkeys and saved registry logins.
 - **Email.** Through your own mail server: password reset links, a welcome email, and a note to
   administrators when an automatic update fails or a host stays offline.
-- **Yours.** Dark and light themes, and settings that apply without a restart. No telemetry: nothing
+- **Yours.** Light and dark themes that follow your device, and settings that apply without a restart. No telemetry: nothing
   about you or your containers leaves your server.
 
 ## Screenshots
@@ -59,7 +61,7 @@ a small agent on your other hosts and connects out to the server, so they need n
 | **Hosts** | **Host metrics** |
 | ![Hosts page with CPU, memory and disk meters, network rates and update counts for each host](screenshots/web/32-hosts-dark.png) | ![Host metrics with live tiles and 24-hour history charts](screenshots/web/44-host-metrics-dark.png) |
 | **Database backups** | **Updating BoxShip** |
-| ![BoxShip updates page with the database backups made before updates, each with Download and Delete](screenshots/web/61-database-backups.png) | ![Update server confirmation with the "Back up the database first" switch turned off](screenshots/web/62-update-without-backup.png) |
+| ![BoxShip maintenance page with the database backups made before updates, each with Download and Delete](screenshots/web/61-database-backups.png) | ![Update server confirmation with the "Back up the database first" switch turned off](screenshots/web/62-update-without-backup.png) |
 
 The [website](https://fahed-alhammadi.github.io/BoxShip/) shows each area with its screen.
 
@@ -140,7 +142,7 @@ buffers it only makes them refresh once a minute instead. Examples for nginx and
 
 ## Updating
 
-Update from **Settings → BoxShip updates**, which backs up the database first (you can turn that
+Update from **Maintenance** in the menu (Settings → BoxShip maintenance), which backs up the database first (you can turn that
 off for one update) and restores the current version if the new one fails to start, or from the
 command line:
 

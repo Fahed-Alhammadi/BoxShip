@@ -68,7 +68,7 @@
       <article class="area" id="containers">
         <div class="area-text">
           <h3>Everything on a Docker host</h3>
-          <p>Containers, images, networks, volumes and events on a dashboard for each host. Create and edit containers in a form, and BoxShip recreates them without losing their data.</p>
+          <p>Containers, images, published ports, networks, volumes and activity, with an overview for each host that leads with what needs a look. Create and edit containers in a form, and BoxShip recreates them without losing their data.</p>
           <ul class="points"><li>Live logs, a console and stats in the browser</li><li>Start, stop or remove several rows at once</li><li>Search across every host with Ctrl K</li></ul>
         </div>
         <a class="shot" href="screenshots/web/03-host-overview.png"><img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Host overview with containers, local images, port bindings and pending updates, the latest workload update, host resources and the container inventory"></a>
@@ -84,7 +84,7 @@
       <article class="area" id="updates">
         <div class="area-text">
           <h3>Updates that undo themselves</h3>
-          <p>BoxShip checks each image against its registry and shows what is behind. One click installs exactly the image you saw and waits until the container is healthy. If it is not, the old container comes back.</p>
+          <p>BoxShip checks each image against its registry and lists the containers and stacks that are behind. Review shows exactly what will restart, and Update installs exactly that, waiting until each one is healthy. If one is not, the old container comes back. The history shows what changed.</p>
           <ul class="points"><li>Nothing updates without a click, unless you choose Automatic</li><li>Check now only checks, and the page shows each update as it runs</li><li>Docker Hub checks do not count against your pull limit</li><li>BoxShip and its agents update themselves the same way</li><li>A database backup before each BoxShip update, to download or delete in Settings, or skip</li></ul>
         </div>
         <a class="shot" href="screenshots/web/50-host-updates.png"><img src="screenshots/web/50-host-updates.png" width="1440" height="900" loading="lazy" alt="Workload updates page: each container or stack is one row with its change, an Automatic switch and Review, with tabs for needs attention, all workloads and history"></a>
@@ -117,7 +117,7 @@
           <li><h3>One container, one folder</h3><p>The app and its database live in a single container and the data folder you mount. Back up that folder and you have everything.</p></li>
           <li><h3>Runs as your user</h3><p>It drops root at startup, runs as the PUID and PGID you choose and keeps no capabilities.</p></li>
           <li><h3>Stays on your network</h3><p>Nothing about you or your containers is sent anywhere. The only outside requests are image checks to registries.</p></li>
-          <li><h3>Light and dark</h3><p>Follows your device<p>Dark by default, with a light theme or your system&rsquo;s setting a click away in Settings.</p>rsquo;s light or dark setting by default. Pick light or dark yourself in Settings.</p></li>
+          <li><h3>Light and dark</h3><p>Follows your device&rsquo;s light or dark setting. Pick one yourself in Settings.</p></li>
         </ul>
       </div>
     </section>
@@ -163,7 +163,7 @@ BOXSHIP_ADMIN_USERNAME=admin
           </div>
         </div>
         <div class="run"><code>docker compose up -d</code><span>then open http://your-server:8080 and sign in</span></div>
-        <p class="note">To update later, use Settings → BoxShip updates, or run <code>docker compose pull &amp;&amp; docker compose up -d</code>. Full instructions, remote hosts and reverse proxy setup are in the <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/guide.md">guide</a>.</p>
+        <p class="note">To update later, use Maintenance in the menu, or run <code>docker compose pull &amp;&amp; docker compose up -d</code>. Full instructions, remote hosts and reverse proxy setup are in the <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/guide.md">guide</a>.</p>
       </div>
     </section>
 
@@ -173,7 +173,7 @@ BOXSHIP_ADMIN_USERNAME=admin
           <h2>Good to know</h2>
           <ul class="limits">
             <li><span class="box off" aria-hidden="true"></span><span>Standalone Docker engines only: no Kubernetes or Swarm.</span></li>
-            <li><span class="box off" aria-hidden="true"></span><span>No update schedules or maintenance windows, and no image signature checks.</span></li>
+            <li><span class="box off" aria-hidden="true"></span><span>No maintenance windows. Release images are signed, but BoxShip does not check the signature when it updates itself.</span></li>
             <li><span class="box off" aria-hidden="true"></span><span>A rollback restores the previous image, never data a new version already changed. The database backup from before the update is restored by hand.</span></li>
             <li><span class="box off" aria-hidden="true"></span><span>GPU readings are live only and for NVIDIA cards; there is no reading per container.</span></li>
             <li><span class="box off" aria-hidden="true"></span><span>Serve it at the root of a domain or subdomain; a sub-path behind a proxy is not supported.</span></li>
