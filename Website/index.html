@@ -55,7 +55,7 @@
           </div>
           <p class="terms">Free and open source under the MIT License. No editions, no node limits, no telemetry.</p>
         </div>
-        <a class="shot" href="screenshots/web/04-containers.png"><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/web/21-containers-dark.png"><img src="screenshots/web/04-containers.png" width="1440" height="900" fetchpriority="high" alt="BoxShip container list: the container yard on top, then each container with its state, image, ports, CPU and memory, and start, stop, logs and console actions"></picture></a>
+        <a class="shot" href="screenshots/web/04-containers.png"><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/web/21-containers-dark.png"><img src="screenshots/web/04-containers.png" width="1440" height="900" fetchpriority="high" alt="BoxShip containers: the project chart on top, then the inventory with search and filters, each container with its state, health, image, published ports, CPU and memory"></picture></a>
       </div>
     </section>
 
@@ -71,7 +71,7 @@
           <p>Containers, images, networks, volumes and events on a dashboard for each host. Create and edit containers in a form, and BoxShip recreates them without losing their data.</p>
           <ul class="points"><li>Live logs, a console and stats in the browser</li><li>Start, stop or remove several rows at once</li><li>Search across every host with Ctrl K</li></ul>
         </div>
-        <a class="shot" href="screenshots/web/03-host-overview.png"><img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Host dashboard with container, stack, image and update counts, a CPU chart beside CPU, memory, disk and network meters, updates and recent activity"></a>
+        <a class="shot" href="screenshots/web/03-host-overview.png"><img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Host overview with containers, local images, port bindings and pending updates, the latest workload update, host resources and the container inventory"></a>
       </article>
       <article class="area flip" id="stacks">
         <div class="area-text">
@@ -87,7 +87,7 @@
           <p>BoxShip checks each image against its registry and shows what is behind. One click installs exactly the image you saw and waits until the container is healthy. If it is not, the old container comes back.</p>
           <ul class="points"><li>Nothing updates without a click, unless you choose Automatic</li><li>Check now only checks, and the page shows each update as it runs</li><li>Docker Hub checks do not count against your pull limit</li><li>BoxShip and its agents update themselves the same way</li><li>A database backup before each BoxShip update, to download or delete in Settings, or skip</li></ul>
         </div>
-        <a class="shot" href="screenshots/web/63-update-check-result.png"><img src="screenshots/web/63-update-check-result.png" width="1440" height="900" loading="lazy" alt="Updates page of a host after Check now: the check found 5 updates and nothing was updated; each image shows the containers and stacks that use it, an Automatic switch and an Update button"></a>
+        <a class="shot" href="screenshots/web/50-host-updates.png"><img src="screenshots/web/50-host-updates.png" width="1440" height="900" loading="lazy" alt="Workload updates page: each container or stack is one row with its change, an Automatic switch and Review, with tabs for needs attention, all workloads and history"></a>
       </article>
       <article class="area flip" id="metrics">
         <div class="area-text">

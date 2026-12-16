@@ -207,6 +207,14 @@ const shots = {
     ["43-host-metrics", {}, async (p) => { await go(p, "/hosts/local/metrics", 3000); await p.getByRole("radio", { name: "24 h" }).first().click().catch(() => {}); await p.waitForTimeout(2500); }],
     ["44-host-metrics-dark", { dark: true }, async (p) => { await go(p, "/hosts/local/metrics", 3000); await p.getByRole("radio", { name: "24 h" }).first().click().catch(() => {}); await p.waitForTimeout(2500); }],
     ["50-host-updates", {}, async (p) => go(p, "/hosts/local/updates")],
+    ["64-update-review", {}, async (p) => {
+      // The review of Update all: exactly the workloads the server plans to restart.
+      await go(p, "/hosts/local/updates");
+      await p.getByRole("button", { name: /^Review \d+ workloads?$/ }).click();
+      await p.getByRole("dialog").getByText(/homepage/).first().waitFor({ timeout: 15000 }).catch(() => console.log("64-update-review", "FAILED: no plan"));
+      await p.waitForTimeout(800);
+    }],
+    ["65-ports", {}, async (p) => go(p, "/hosts/local/ports")],
     ["63-update-check-result", {}, async (p) => {
       // Check now, then the notice that says what the check found and that nothing was updated.
       await go(p, "/hosts/local/updates");
