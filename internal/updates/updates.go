@@ -241,6 +241,22 @@ type JobItem struct {
 	HostID string    `json:"hostId,omitempty"`
 	Status JobStatus `json:"status"` // pending, running, done, failed, rolled-back, skipped
 	Error  string    `json:"error,omitempty"`
+	// Digest is what the item installs (a stack: its services' digests,
+	// sorted and joined with ",").
+	Digest string `json:"digest,omitempty"`
+	// PreviousImage is the image ID the container ran before; NewImage the
+	// one it runs after (set only when the item is done). Containers only.
+	PreviousImage string `json:"previousImage,omitempty"`
+	NewImage      string `json:"newImage,omitempty"`
+	// Services are a stack's updated services (stacks only).
+	Services []JobService `json:"services,omitempty"`
+}
+
+// JobService is one updated service of a stack item.
+type JobService struct {
+	Service       string `json:"service"`
+	PreviousImage string `json:"previousImage,omitempty"`
+	NewImage      string `json:"newImage,omitempty"` // set only when the item is done
 }
 
 // ErrNotBuilt is returned by the parts of Milestone 6 that are still

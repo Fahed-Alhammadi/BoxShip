@@ -73,15 +73,25 @@ func (u *Updater) checkContainer(ctx context.Context, h hosts.Host, api docker.A
 func (u *Updater) UpdateContainer(ctx context.Context, j *JobHandle, r ContainerRequest) error {
 	ctx, cancel := context.WithTimeout(ctx, u.updateTimeout())
 	defer cancel()
-	status, err := u.updateContainer(ctx, j, r)
+	status, err := u.updateContainer(ctx, j, r, nil)
 	if err == nil {
 		u.refreshChecks(r.HostID)
 	}
 	return u.finish(j, status, err)
 }
 
-// updateContainer is UpdateContainer without the job's end.
-func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r ContainerRequest) (JobStatus, error) {
+// itemImages is what one Update-all item changed (JobItem's images).
+type itemImages struct {
+	previous, next string // a container's image IDs; next only once done
+	services       []JobService
+}
+
+// updateContainer is UpdateContainer without the job's end. out (when not
+// nil) receives the image IDs before and after.
+func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r ContainerRequest, out *itemImages) (JobStatus, error) {
+	if out == nil {
+		out = &itemImages{}
+	}
 	h, api, err := u.host(ctx, r.HostID)
 	if err != nil {
 		return JobFailed, err
@@ -95,6 +105,7 @@ func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r Container
 	}
 	named, _ := updateRef(d.ImageRef, d.Summary.ImageID)
 	oldID := t.ImageID
+	out.previous = oldID
 	j.Log(LevelInfo, "Updating container %s (%s) to %s", t.Name, t.Ref, shortDigest(r.Digest))
 
 	auth, err := registryAuth(ctx, r.RegistryAuth, t.Ref)
@@ -131,6 +142,7 @@ func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r Container
 	if newID == oldID {
 		j.Log(LevelInfo, "The pulled image is the one the container already runs: nothing to update")
 		u.unpin(ctx, j, api, pe, prev)
+		out.next = oldID
 		return JobDone, nil
 	}
 
@@ -169,6 +181,7 @@ func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r Container
 		HostID: h.ID, Kind: store.RollbackContainer, Target: t.Name, ImageRef: t.Ref,
 		OldImageID: oldID, NewImageID: newID, NewDigest: r.Digest, RollbackTag: tag,
 	}, prev)
+	out.next = newID
 	return JobDone, nil
 }
 

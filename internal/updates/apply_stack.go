@@ -79,7 +79,7 @@ func stackServices(ctx context.Context, api docker.API, stack string) (map[strin
 func (u *Updater) UpdateStack(ctx context.Context, j *JobHandle, r StackRequest, redeploy RedeployFunc) error {
 	ctx, cancel := context.WithTimeout(ctx, u.updateTimeout()+u.settings().StackDeployTimeout())
 	defer cancel()
-	status, err := u.updateStack(ctx, j, r, redeploy)
+	status, err := u.updateStack(ctx, j, r, redeploy, nil)
 	if err == nil {
 		u.refreshChecks(r.HostID)
 	}
@@ -100,7 +100,12 @@ type pinned struct {
 	prev  *store.RollbackRow
 }
 
-func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest, redeploy RedeployFunc) (JobStatus, error) {
+// updateStack is UpdateStack without the job's end. out (when not nil)
+// receives the updated services with their image IDs before and after.
+func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest, redeploy RedeployFunc, out *itemImages) (JobStatus, error) {
+	if out == nil {
+		out = &itemImages{}
+	}
 	h, api, err := u.host(ctx, r.HostID)
 	if err != nil {
 		return JobFailed, err
@@ -192,6 +197,20 @@ func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest,
 	}
 	refs := sortedKeys(plans)
 	j.Log(LevelInfo, "Updating stack %s: %s", r.Stack, strings.Join(names, ", "))
+	out.services = make([]JobService, len(names))
+	for i, name := range names {
+		out.services[i] = JobService{Service: name, PreviousImage: services[name].imageID}
+	}
+	// finished fills in the images the services run now.
+	finished := func(next map[string]string) {
+		for i := range out.services {
+			s := &out.services[i]
+			s.NewImage = s.PreviousImage
+			if id, ok := next[s.Service]; ok {
+				s.NewImage = id
+			}
+		}
+	}
 
 	auths := map[string]string{}
 	for _, ref := range refs {
@@ -286,6 +305,7 @@ func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest,
 	if len(moves) == 0 {
 		unpinAll(nil)
 		j.Log(LevelInfo, "Nothing to update")
+		finished(nil)
 		return JobDone, nil
 	}
 	unpinAll(skipped)
@@ -313,6 +333,7 @@ func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest,
 		}
 	}
 	j.Log(LevelInfo, "Stack %s is updated", r.Stack)
+	finished(want)
 	return JobDone, nil
 }
 

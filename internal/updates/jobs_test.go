@@ -283,3 +283,31 @@ func TestJobFreesLocksBeforeItShowsEnded(t *testing.T) {
 		t.Fatal("the hook ran after the job was already shown ended")
 	}
 }
+
+// TestJobStartChecked: the check runs while the host is locked; when it
+// fails no job is saved or announced and the host is free again.
+func TestJobStartChecked(t *testing.T) {
+	st := openStore(t)
+	js := NewJobs(JobsConfig{Store: st, Logger: quietLogger()})
+	var events atomic.Int32
+	js.Watch(func(JobEvent) { events.Add(1) })
+	ctx := context.Background()
+	refused := errors.New("changed")
+	_, err := js.StartChecked(ctx, JobHostAll, "local", "local", 0, func(context.Context) error {
+		if _, err := js.Start(ctx, JobContainer, "local", "web", 1); !errors.Is(err, ErrHostBusy) {
+			t.Errorf("host not locked during the check: %v", err)
+		}
+		return refused
+	})
+	if !errors.Is(err, refused) {
+		t.Fatalf("err %v", err)
+	}
+	if jobs, err := js.HostJobs(ctx, "local", 10); err != nil || len(jobs) != 0 || events.Load() != 0 {
+		t.Fatalf("jobs %+v %v, events %d", jobs, err, events.Load())
+	}
+	h, err := js.StartChecked(ctx, JobHostAll, "local", "local", 0, func(context.Context) error { return nil })
+	if err != nil {
+		t.Fatalf("host still locked: %v", err)
+	}
+	h.Finish(JobDone, nil)
+}
