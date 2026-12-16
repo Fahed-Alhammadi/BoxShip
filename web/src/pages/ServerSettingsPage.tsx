@@ -238,7 +238,7 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
       <SettingsGroup title="BoxShip updates" description="New versions of this server and its agents.">
         <SwitchField
           label="Download new versions in the background"
-          hint="Nothing changes until you choose Update in Settings → BoxShip updates."
+          hint="Nothing changes until you choose Update in Settings → BoxShip maintenance."
           checked={form.selfUpdateDownload}
           onChange={(on) => set("selfUpdateDownload", on)}
         />

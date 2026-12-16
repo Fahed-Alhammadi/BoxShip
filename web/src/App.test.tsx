@@ -170,7 +170,7 @@ describe("App routes", () => {
     return undefined;
   };
   const updatesCases: [string, RegExp][] = [
-    ["/hosts/local/updates", /^Updates$/],
+    ["/hosts/local/updates", /Workload updates$/],
     ["/settings/updates", /^BoxShip maintenance$/],
   ];
   it.each(updatesCases)("%s renders its page (updates)", async (route, heading) => {
