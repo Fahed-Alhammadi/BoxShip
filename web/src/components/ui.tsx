@@ -1,7 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router";
-import { ArrowDown, ArrowUp, Check, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X } from "lucide-react";
 import { formatDate, formatDay, formatExact } from "../format";
 
 /**
@@ -372,6 +372,75 @@ export function FilterToggle({
       </span>
       {children}
     </label>
+  );
+}
+
+/**
+ * The secondary filters of a list behind one "Filters" button; `active`
+ * (how many of them hide rows) shows on the button. Closes on Escape or a
+ * click outside.
+ */
+export function FilterMenu({ active = 0, children }: { active?: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-md border bg-bg px-3 text-sm font-medium transition-colors hover:bg-surface-2 ${
+          active > 0 ? "border-accent text-accent" : "border-line text-fg"
+        }`}
+      >
+        <ListFilter aria-hidden="true" className="size-4" />
+        Filters
+        {active > 0 && (
+          <span className="figures rounded-full bg-accent-soft px-1.5 text-xs leading-5">
+            <span className="sr-only">, </span>
+            {active}
+            <span className="sr-only"> on</span>
+          </span>
+        )}
+        <ChevronDown aria-hidden="true" className="size-4 text-muted" />
+      </button>
+      {open && (
+        <div className="absolute top-full right-0 z-30 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-pop [&_select]:w-full">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One active filter as a chip with a button that clears it; `clearLabel` names that button. */
+export function FilterChip({ clearLabel, onClear, children }: { clearLabel: string; onClear: () => void; children: ReactNode }) {
+  return (
+    <span className="inline-flex h-10 items-center gap-1 rounded-md bg-accent-soft pr-1 pl-2.5 lg:h-8 text-xs font-medium text-accent">
+      {children}
+      <button
+        type="button"
+        aria-label={clearLabel}
+        title={clearLabel}
+        onClick={onClear}
+        className="inline-flex size-8 cursor-pointer items-center justify-center rounded-sm hover:bg-accent/15 lg:size-6"
+      >
+        <X aria-hidden="true" className="size-3.5" />
+      </button>
+    </span>
   );
 }
 

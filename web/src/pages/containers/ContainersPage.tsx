@@ -19,9 +19,9 @@ import { RenameDialog } from "../../components/RenameDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2, Box } from "lucide-react";
+import { Box, ChevronDown, Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
 import { concerns } from "../../components/NeedsAttention";
-import { Badge, Button, ButtonLink, ErrorBanner, IconButton, IconLink, PageHeader, panelClass, SearchField, Switch, table, TableMessage, Notice, FilterToggle, FilterSelect, SortTh, sortRows, useSort } from "../../components/ui";
+import { Badge, Button, ButtonLink, ErrorBanner, FilterChip, FilterMenu, IconButton, IconLink, PageHeader, panelClass, SearchField, Switch, table, TableMessage, Notice, FilterToggle, FilterSelect, SortTh, sortRows, useSort, type Tone } from "../../components/ui";
 import { yardBoxes } from "../../components/HostYard";
 import { Yard } from "../../components/Yard";
 import { formatPercent } from "../../components/charts/scale";
@@ -33,6 +33,7 @@ import { PortList } from "./PortList";
 
 const REFRESH_MS = 5000;
 const GROUPED_KEY = "boxship-containers-grouped";
+const YARD_KEY = "boxship-containers-yard";
 const NOUN = ["container", "containers"] as const;
 
 function readGrouped(): boolean {
@@ -42,13 +43,40 @@ function readGrouped(): boolean {
     return true;
   }
 }
+/** Whether the project chart above the list is open (default) or folded; remembered on this device. */
+function useYardOpen(): [boolean, () => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(YARD_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () =>
+    setOpen((o) => {
+      try {
+        localStorage.setItem(YARD_KEY, o ? "0" : "1");
+      } catch {
+        // storage blocked: the choice lasts until the page is left
+      }
+      return !o;
+    });
+  return [open, toggle];
+}
+
+const healthLook: Record<string, { label: string; tone: Tone }> = {
+  healthy: { label: "Healthy", tone: "ok" },
+  unhealthy: { label: "Unhealthy", tone: "bad" },
+  starting: { label: "Starting", tone: "warn" },
+};
+
 type SortKey = "name" | "state" | "cpu" | "memory";
 
 /** Row cells: tighter than the shared table so a host's containers fit on one screen. */
 const cell = "px-4 py-3.5 first:pl-5";
 const th = "px-4 py-3 font-semibold whitespace-nowrap";
 /** Room for the name and image, so the actions stay in view at a laptop width. */
-const nameWidth = "max-w-[15rem] 2xl:max-w-[26rem]";
+const nameWidth = "max-w-[13rem] 2xl:max-w-[22rem]";
 interface RemoveTarget {
   container: Container;
   volumes: boolean;
@@ -102,7 +130,10 @@ export function ContainersPage() {
   const [logsFor, setLogsFor] = useState<Container | null>(null);
   const [renameFor, setRenameFor] = useState<Container | null>(null);
   const updateIndex = useUpdateIndex(hostId);
-  const [outdatedOnly] = useOutdatedOnly();
+  const [outdatedOnly, setOutdatedOnly] = useOutdatedOnly();
+  const [yardOpen, toggleYard] = useYardOpen();
+  // Actions need the engine: they wait while the host is not connected.
+  const offline = !!host && host.status !== "online";
 
   const base = `/hosts/${encodeURIComponent(hostId)}/containers`;
   const page = base; // in-app route prefix (same shape as the API path)
@@ -159,7 +190,7 @@ export function ContainersPage() {
     [metricRows],
   );
   const showUsage = usage.size > 0;
-  const columns = 5 + (showUsage ? 2 : 0) + (grouped ? 0 : 1);
+  const columns = 7 + (showUsage ? 2 : 0) + (grouped ? 0 : 1);
 
   const linkAddress = hostLinkAddress(host);
   const boxes = useMemo(() => yardBoxes(list.data ?? [], updateIndex, host), [list.data, updateIndex, host]);
@@ -200,7 +231,15 @@ export function ContainersPage() {
   const canRemove = chosen.filter(notSelf);
   const act = (label: string, done: string, items: Container[], action: ContainerAction) =>
     bulk.run(label, done, items, (c) => c.name, (c) => api.post<void>(`${base}/${encodeURIComponent(c.id)}/${action}`));
-  const busy = mutation.isPending || bulk.busy;
+  const busy = mutation.isPending || bulk.busy || offline;
+  const clearParam = (key: string) =>
+    setParams((p) => {
+      const n = new URLSearchParams(p);
+      n.delete(key);
+      return n;
+    });
+  // The secondary filters that hide rows now; each shows as a chip.
+  const activeFilters = (stack !== null ? 1 : 0) + (health !== "any" ? 1 : 0) + (outdatedOnly ? 1 : 0);
 
   function run(c: Container, action: ContainerAction) {
     mutation.mutate({ id: c.id, action });
@@ -221,35 +260,30 @@ export function ContainersPage() {
           list.data ? `${list.data.filter((c) => c.state === "running").length} running of ${list.data.length}` : undefined
         }
         actions={
-          <ButtonLink to={`${page}/new`} variant="primary">
-            <Plus aria-hidden="true" />
-            Create container
-          </ButtonLink>
+          <>
+            {boxes.length > 0 && (
+              <Button variant="ghost" aria-expanded={yardOpen} aria-controls="containers-yard" onClick={toggleYard}>
+                <ChevronDown aria-hidden="true" className={`transition-transform ${yardOpen ? "rotate-180" : ""}`} />
+                {yardOpen ? "Hide project chart" : "Show project chart"}
+              </Button>
+            )}
+            {offline ? (
+              <Button variant="primary" disabled title="The host is not connected">
+                <Plus aria-hidden="true" />
+                Create container
+              </Button>
+            ) : (
+              <ButtonLink to={`${page}/new`} variant="primary">
+                <Plus aria-hidden="true" />
+                Create container
+              </ButtonLink>
+            )}
+          </>
         }
-      >
-        {stateFilter && (
-          <span className="inline-flex items-center gap-1 rounded-md bg-idle-bg px-2 py-0.5 text-xs">
-            {stateFilter} only
-            <button
-              type="button"
-              aria-label="Clear state filter"
-              className="cursor-pointer font-bold"
-              onClick={() =>
-                setParams((p) => {
-                  const n = new URLSearchParams(p);
-                  n.delete("state");
-                  return n;
-                })
-              }
-            >
-              ×
-            </button>
-          </span>
-        )}
-      </PageHeader>
+      />
 
-      {boxes.length > 0 && (
-        <div className="rounded-lg border border-line bg-surface">
+      {boxes.length > 0 && yardOpen && (
+        <div id="containers-yard" className="rounded-lg border border-line bg-surface">
           <Yard boxes={boxes} hostId={hostId} />
         </div>
       )}
@@ -259,85 +293,119 @@ export function ContainersPage() {
       {notice && <Notice>{notice}</Notice>}
 
       <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
-        <Button disabled={canStart.length === 0} onClick={() => act("Starting", "Started", canStart, "start")}>
+        <Button disabled={offline || canStart.length === 0} onClick={() => act("Starting", "Started", canStart, "start")}>
           <Play aria-hidden="true" />
           Start
         </Button>
-        <Button disabled={canStop.length === 0} onClick={() => act("Stopping", "Stopped", canStop, "stop")}>
+        <Button disabled={offline || canStop.length === 0} onClick={() => act("Stopping", "Stopped", canStop, "stop")}>
           <Square aria-hidden="true" />
           Stop
         </Button>
-        <Button disabled={canRestart.length === 0} onClick={() => act("Restarting", "Restarted", canRestart, "restart")}>
+        <Button disabled={offline || canRestart.length === 0} onClick={() => act("Restarting", "Restarted", canRestart, "restart")}>
           <RotateCw aria-hidden="true" />
           Restart
         </Button>
-        <Button variant="danger" disabled={canRemove.length === 0} onClick={() => setBulkRemove({ volumes: false })}>
+        <Button variant="danger" disabled={offline || canRemove.length === 0} onClick={() => setBulkRemove({ volumes: false })}>
           <Trash2 aria-hidden="true" />
           Remove
         </Button>
       </BulkBar>
 
       <section aria-labelledby="containers-list" className={panelClass}>
-      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line px-5 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <h3 id="containers-list" className="text-base font-semibold">
-          All containers
+          Inventory
         </h3>
         <span className="figures rounded-md border border-line px-2 text-xs leading-6 text-muted">
           {visible.length} {visible.length === 1 ? "result" : "results"}
         </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
-        <SearchField
-          label="Search containers"
-          placeholder="Search name, image, project…"
-          value={search}
-          onChange={setSearch}
-        />
-        <FilterToggle
-          checked={showStopped || stateFilter === "stopped"}
-          disabled={!!stateFilter}
-          onChange={(e) => setShowStopped(e.target.checked)}
-        >
-          Show stopped
-        </FilterToggle>
-        {projects.length > 1 && (
-          <FilterSelect
-            label="Stack"
-            value={stackParam ?? ""}
-            onChange={(v) => setParam("stack", v)}
-            options={[
-              { id: "", label: "All stacks" },
-              ...projects.map(([name, count]) => ({ id: name || "-", label: name || "No stack", count })),
-            ]}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+          <SearchField
+            label="Search containers"
+            placeholder="Search name, image, project…"
+            value={search}
+            onChange={setSearch}
+            className="w-full sm:w-72"
           />
-        )}
-        <FilterSelect
-          label="Health"
-          value={health}
-          onChange={(v) => setParam("health", v === "any" ? "" : v)}
-          options={[
-            { id: "any", label: "Any health" },
-            { id: "healthy", label: "Healthy" },
-            { id: "unhealthy", label: "Unhealthy" },
-            { id: "none", label: "No health check" },
-          ]}
-        />
-        <OutdatedFilter count={outdatedCount} />
-        <Switch className="sm:ml-auto" checked={grouped} onChange={(e) => setGrouped(e.target.checked)}>
-          Group by project
-        </Switch>
+          <FilterToggle
+            checked={showStopped || stateFilter === "stopped"}
+            disabled={!!stateFilter}
+            onChange={(e) => setShowStopped(e.target.checked)}
+          >
+            Show stopped
+          </FilterToggle>
+          <FilterMenu active={activeFilters}>
+            {projects.length > 1 && (
+              <FilterSelect
+                label="Stack"
+                value={stackParam ?? ""}
+                onChange={(v) => setParam("stack", v)}
+                options={[
+                  { id: "", label: "All stacks" },
+                  ...projects.map(([name, count]) => ({ id: name || "-", label: name || "No stack", count })),
+                ]}
+              />
+            )}
+            <FilterSelect
+              label="Health"
+              value={health}
+              onChange={(v) => setParam("health", v === "any" ? "" : v)}
+              options={[
+                { id: "any", label: "Any health" },
+                { id: "healthy", label: "Healthy" },
+                { id: "unhealthy", label: "Unhealthy" },
+                { id: "none", label: "No health check" },
+              ]}
+            />
+            <OutdatedFilter count={outdatedCount} />
+            <Switch checked={grouped} onChange={(e) => setGrouped(e.target.checked)}>
+              Group by project
+            </Switch>
+          </FilterMenu>
+        </div>
       </div>
+      {(stateFilter || stack !== null || health !== "any" || outdatedOnly || search) && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2.5" aria-label="Active filters" role="group">
+          {search && (
+            <FilterChip clearLabel="Clear search" onClear={() => setSearch("")}>
+              “{search}”
+            </FilterChip>
+          )}
+          {stateFilter && (
+            <FilterChip clearLabel="Clear state filter" onClear={() => clearParam("state")}>
+              {sentenceCase(stateFilter)} only
+            </FilterChip>
+          )}
+          {stack !== null && (
+            <FilterChip clearLabel="Clear stack filter" onClear={() => clearParam("stack")}>
+              Stack: {stack || "No stack"}
+            </FilterChip>
+          )}
+          {health !== "any" && (
+            <FilterChip clearLabel="Clear health filter" onClear={() => clearParam("health")}>
+              Health: {health === "none" ? "no health check" : health}
+            </FilterChip>
+          )}
+          {outdatedOnly && (
+            <FilterChip clearLabel="Clear outdated filter" onClear={() => setOutdatedOnly(false)}>
+              Only outdated
+            </FilterChip>
+          )}
+        </div>
+      )}
 
       <div className="relative overflow-x-auto">
-        <table className={`${table.table} ${showUsage ? "min-w-[56rem]" : "min-w-[46rem]"}`}>
+        <table className={`${table.table} ${showUsage ? "min-w-[68rem]" : "min-w-[58rem]"}`}>
           <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="containers" disabled={bulk.busy} />
               <SortTh className={th} label="Container" k="name" sort={sort} onSort={onSort} />
               <SortTh className={th} label="State" k="state" sort={sort} onSort={onSort} />
+              <th className={th}>Health</th>
+              <th className={th}>Image</th>
+              <th className={th}>Published ports</th>
               {showUsage && <SortTh className={th} label="CPU" k="cpu" sort={sort} onSort={onSort} right />}
               {showUsage && <SortTh className={th} label="Memory" k="memory" sort={sort} onSort={onSort} right />}
-              <th className={th}>Ports</th>
               {!grouped && <th className={th}>Project</th>}
               <th className={`${th} text-right`}>Actions</th>
             </tr>
@@ -379,7 +447,25 @@ export function ContainersPage() {
                           {self && <Badge tone="idle">BoxShip</Badge>}
                           <UpdateBadge hostId={hostId} targets={update ? [update] : undefined} />
                         </div>
-                        <div className={`truncate font-mono text-xs text-muted ${nameWidth}`} title={c.image}>
+                      </td>
+                      <td className={`${cell} whitespace-nowrap`}>
+                        <Badge tone={trouble.get(c.id) && trouble.get(c.id)?.what !== "Unhealthy" ? trouble.get(c.id)!.tone : stateTone(c.state)}>
+                          {sentenceCase(c.state)}
+                        </Badge>
+                        <div className="text-xs text-muted">{c.status.replace(/ \((un)?healthy\)| \(health: starting\)/, "")}</div>
+                      </td>
+                      <td className={`${cell} whitespace-nowrap`}>
+                        {healthLook[healthOf(c)] ? (
+                          <Badge tone={healthLook[healthOf(c)].tone}>{healthLook[healthOf(c)].label}</Badge>
+                        ) : (
+                          <span className="text-muted" title="No health check">
+                            <span aria-hidden="true">—</span>
+                            <span className="sr-only">No health check</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className={cell}>
+                        <div className="max-w-[16rem] truncate font-mono text-code text-muted 2xl:max-w-[24rem]" title={c.image}>
                           {c.imageId ? (
                             <Link
                               to={`${hostPage}/images/${encodeURIComponent(c.imageId)}`}
@@ -392,12 +478,8 @@ export function ContainersPage() {
                           )}
                         </div>
                       </td>
-                      <td className={`${cell} whitespace-nowrap`}>
-                        <div className="flex items-center gap-2">
-                          <Badge tone={trouble.get(c.id)?.tone ?? stateTone(c.state)}>{sentenceCase(c.state)}</Badge>
-                          {trouble.get(c.id)?.what === "Unhealthy" && <Badge tone="bad">Unhealthy</Badge>}
-                          <span className="text-xs text-muted">{c.status}</span>
-                        </div>
+                      <td className={cell}>
+                        <PortList ports={c.ports.filter((p) => p.public)} address={c.state === "running" ? linkAddress : ""} />
                       </td>
                       {showUsage && (
                         <td className={`${cell} text-right whitespace-nowrap tabular-nums`}>
@@ -413,9 +495,6 @@ export function ContainersPage() {
                           )}
                         </td>
                       )}
-                      <td className={cell}>
-                        <PortList ports={c.ports} address={c.state === "running" ? linkAddress : ""} />
-                      </td>
                       {!grouped && (
                         <td className={cell}>{c.composeProject || <span className="text-muted">—</span>}</td>
                       )}
@@ -445,12 +524,14 @@ export function ContainersPage() {
                               </IconButton>
                             );
                           })}
-                          <IconButton label="Logs" onClick={() => setLogsFor(c)}>
+                          <IconButton label="Logs" disabled={offline} onClick={() => setLogsFor(c)}>
                             <ScrollText aria-hidden="true" />
                           </IconButton>
-                          <IconLink to={`${detail}?tab=console`} label="Console">
-                            <SquareTerminal aria-hidden="true" />
-                          </IconLink>
+                          {!offline && (
+                            <IconLink to={`${detail}?tab=console`} label="Console">
+                              <SquareTerminal aria-hidden="true" />
+                            </IconLink>
+                          )}
                           </div>
                           <RowMenu label={`More actions for ${c.name}`}>
                             {more.map((a) => (
@@ -463,9 +544,11 @@ export function ContainersPage() {
                                 {a.label}
                               </MenuButton>
                             ))}
-                            {!self && <MenuLink to={`${detail}/edit`}>Edit</MenuLink>}
-                            <MenuLink to={`${detail}/duplicate`}>Duplicate</MenuLink>
-                            <MenuButton onClick={() => setRenameFor(c)}>Rename</MenuButton>
+                            {!self && !offline && <MenuLink to={`${detail}/edit`}>Edit</MenuLink>}
+                            {!offline && <MenuLink to={`${detail}/duplicate`}>Duplicate</MenuLink>}
+                            <MenuButton disabled={offline} onClick={() => setRenameFor(c)}>
+                              Rename
+                            </MenuButton>
                             {!self && (
                               <>
                                 <MenuDivider />

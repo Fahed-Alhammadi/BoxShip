@@ -193,4 +193,48 @@ describe("ContainersPage", () => {
     );
     await vi.waitFor(() => expect(listCalls).toBe(2));
   });
+
+  it("folds the project chart and remembers it", async () => {
+    localStorage.clear();
+    mockFetch(() => jsonResponse(200, containers));
+    renderPage();
+    await screen.findByRole("link", { name: "web" });
+    expect(screen.getAllByText("shop")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Hide project chart" }));
+    expect(screen.getAllByText("shop")).toHaveLength(1);
+    expect(localStorage.getItem("boxship-containers-yard")).toBe("0");
+    expect(screen.getByRole("button", { name: "Show project chart" })).toHaveAttribute("aria-expanded", "false");
+    localStorage.clear();
+  });
+
+  it("keeps secondary filters in one menu and shows active ones as chips", async () => {
+    const withHealth = [
+      ...containers,
+      { ...base, id: "d4", name: "api", image: "api:1", state: "running", status: "Up 1 hour (unhealthy)", ports: null, labels: null, composeProject: "shop" },
+    ];
+    mockFetch(() => jsonResponse(200, withHealth));
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByRole("link", { name: "web" });
+    expect(screen.queryByRole("combobox", { name: "Health" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Health" }), "unhealthy");
+    expect(screen.queryByRole("link", { name: "web" })).not.toBeInTheDocument();
+    const row = screen.getByRole("link", { name: "api" }).closest("tr")!;
+    expect(within(row).getByText("Unhealthy")).toBeInTheDocument();
+    const chips = screen.getByRole("group", { name: "Active filters" });
+    expect(within(chips).getByText("Health: unhealthy")).toBeInTheDocument();
+    await user.click(within(chips).getByRole("button", { name: "Clear health filter" }));
+    expect(screen.getByRole("link", { name: "web" })).toBeInTheDocument();
+  });
+
+  it("turns off actions while the host is not connected", async () => {
+    const offline = { id: "local", name: "atlas", kind: "agent", status: "offline", error: "", engine: { version: "", os: "", arch: "" } };
+    mockFetch((url) => (url === "/api/hosts" ? jsonResponse(200, [offline]) : jsonResponse(200, containers)));
+    renderPage();
+    const row = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
+    await vi.waitFor(() => expect(within(row).getByRole("button", { name: "Stop" })).toBeDisabled());
+    expect(within(row).getByRole("button", { name: "Logs" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create container" })).toBeDisabled();
+  });
 });
