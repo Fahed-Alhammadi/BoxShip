@@ -1,13 +1,15 @@
 # Tests, container image (amd64 + arm64) and release.
-# - Push to main / pull request: runs the Go and web tests, builds the image (not pushed) and
-#   smoke tests it (the server, then a second container as an agent, then stacks, dashboards and image updates), when something that goes
-#   into the image changes. Nothing is written to the registry.
-# - Push a tag like v1.2.3 (scripts/release.sh 1.2.3): the same tests; then the multi-arch image
-#   is built once and pushed by digest only (untagged, so nobody pulls it by accident); the smoke
-#   tests run on exactly that image, pulled by digest; only if they pass does the release job
-#   point ghcr.io/fahed-alhammadi/boxship:1.2.3 and :latest at that same digest, without
-#   rebuilding. Every release moves :latest, so `docker compose pull` with the image on :latest
-#   always gets the newest version. Pre-release tags (v1.2.3-rc.1) don't move :latest.
+# - Push to main / pull request: runs the Go and web tests and, beside them, builds the image
+#   (not pushed) and smoke tests it (the server, then a second container as an agent, then
+#   stacks, dashboards and image updates), when something that goes into the image changes.
+#   Nothing is written to the registry.
+# - Push a tag like v1.2.3 (scripts/release.sh 1.2.3): the same tests; beside them the multi-arch
+#   image is built once and pushed by digest only (untagged, so nobody pulls it by accident); the
+#   smoke tests run on exactly that image, pulled by digest; only if the tests and the smoke tests
+#   pass does the release job point ghcr.io/fahed-alhammadi/boxship:1.2.3 and :latest at that
+#   same digest, without rebuilding. Every release newer than the current :latest moves it, so
+#   `docker compose pull` with the image on :latest always gets the newest version; an older
+#   version released later (a fix for an old line) and pre-release tags (v1.2.3-rc.1) don't.
 #   Then github-release creates the GitHub release "BoxShip 1.2.3" for the tag, with the
 #   version's CHANGELOG.md section as its notes (marked latest; pre-release tags are marked
 #   pre-release instead), so the app's "What's new" link (/releases/tag/v1.2.3) always works.
@@ -25,6 +27,7 @@ on:
     paths:
       - "Dockerfile"
       - ".dockerignore"
+      - "LICENSE" # copied into the image (About → Software license)
       - "docker-compose.yaml"
       - "docker/**"
       - ".env.example"
@@ -41,6 +44,7 @@ on:
     paths:
       - "Dockerfile"
       - ".dockerignore"
+      - "LICENSE" # copied into the image (About → Software license)
       - "docker-compose.yaml"
       - "docker/**"
       - ".env.example"
@@ -70,6 +74,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -91,9 +97,10 @@ jobs:
           npm run typecheck
           npm test -- --run
 
-  # Tag runs only: build amd64 + arm64 once and push the image by digest (no tag yet).
+  # Tag runs only: build amd64 + arm64 once and push the image by digest (no tag yet). Runs
+  # beside the tests: a candidate from a commit whose tests fail stays an untagged digest that
+  # nothing points at (the release job needs the tests too).
   image:
-    needs: test
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -158,11 +165,13 @@ jobs:
           docker buildx imagetools inspect "ghcr.io/fahed-alhammadi/boxship@$DIGEST"
 
   # Every run: smoke tests on a real engine. Tag runs test the pushed candidate, pulled by
-  # digest; branch and pull request runs build the image here and never push.
+  # digest; branch and pull request runs build the image here and never push. Runs beside the
+  # Go and web tests (not after them): the race tests take about 8 minutes, the smoke tests
+  # about 10. Nothing is published unless both pass (release needs test and docker).
   docker:
-    needs: [test, image]
+    needs: image
     # `image` is skipped on branch, pull request and manual runs.
-    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped') }}
+    if: ${{ !cancelled() && (needs.image.result == 'success' || needs.image.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 70
     permissions:
@@ -246,18 +255,24 @@ jobs:
       - name: Smoke test of image updates (local registry; checker, update, automatic and manual rollback, stack without pull, Update all, restart recovery, server self-update and a broken release, agents)
         run: bash scripts/docker-smoke-updates.sh boxship:ci
 
-  # Tag runs only, after the smoke tests passed: tag the tested digest and sign it (keyless
-  # cosign: a short-lived certificate for this workflow on this tag, logged in Rekor). Nothing
-  # is rebuilt.
+  # Tag runs only, after the tests and the smoke tests passed: tag the tested digest and sign it
+  # (keyless cosign: a short-lived certificate for this workflow on this tag, logged in Rekor).
+  # Nothing is rebuilt. One release job at a time across all tags, so two releases pushed close
+  # together can't both decide where :latest goes; :latest only moves forward.
   release:
-    needs: [image, docker]
+    needs: [test, image, docker]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: boxship-release
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write
       id-token: write # keyless signing: the job's OIDC token gets the signing certificate
+    outputs:
+      latest: ${{ steps.tags.outputs.latest }}
     env:
       DIGEST: ${{ needs.image.outputs.digest }}
       VERSION: ${{ needs.image.outputs.version }}
@@ -268,13 +283,32 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Tag the tested image (X.Y.Z, and latest unless a pre-release)
+      - name: Tag the tested image (X.Y.Z, and latest unless a pre-release or older than latest)
+        id: tags
         run: |
           repo=ghcr.io/fahed-alhammadi/boxship
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no candidate digest"; exit 1; }
           [ -n "$VERSION" ] || { echo "::error::no version"; exit 1; }
           tags=("$repo:$VERSION")
-          case "$VERSION" in *-*) ;; *) tags+=("$repo:latest") ;; esac
+          latest=false
+          case "$VERSION" in
+            *-*) ;;
+            *)
+              # The version :latest names now (its version label). A failed lookup stops the job
+              # rather than guess; re-run it once the registry answers.
+              current="$(docker buildx imagetools inspect "$repo:latest" \
+                --format '{{ index (index .Image "linux/amd64").Config.Labels "org.opencontainers.image.version" }}')" \
+                || { echo "::error::could not read the version of $repo:latest"; exit 1; }
+              newest="$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -n 1)"
+              if [ "$newest" = "$VERSION" ]; then
+                tags+=("$repo:latest")
+                latest=true
+              else
+                echo "::warning::$repo:latest is $current, newer than $VERSION; :latest stays where it is"
+              fi
+              ;;
+          esac
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
           args=()
           for t in "${tags[@]}"; do args+=(--tag "$t"); done
           docker buildx imagetools create "${args[@]}" "$repo@$DIGEST"
@@ -300,6 +334,7 @@ jobs:
     env:
       DIGEST: ${{ needs.image.outputs.digest }}
       VERSION: ${{ needs.image.outputs.version }}
+      LATEST: ${{ needs.release.outputs.latest }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -336,7 +371,8 @@ jobs:
           flags=(--title "BoxShip $VERSION" --notes-file "$RUNNER_TEMP/notes.md")
           case "$VERSION" in
             *-*) flags+=(--prerelease --latest=false) ;;
-            *) flags+=(--latest) ;;
+            # Marked latest only when the image's :latest moved too (not for an older version).
+            *) if [ "$LATEST" = "true" ]; then flags+=(--latest); else flags+=(--latest=false); fi ;;
           esac
           # A re-run of this job updates the release it created before.
           if gh release view "$tag" >/dev/null 2>&1; then
