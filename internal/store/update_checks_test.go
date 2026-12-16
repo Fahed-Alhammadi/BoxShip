@@ -202,11 +202,13 @@ func TestIgnoreCap(t *testing.T) {
 // Ignore runs next to other writers (the checker, a job's log) without
 // failing: a transaction that reads first and then writes is refused at
 // once by SQLite when another writer committed in between, whatever the
-// busy timeout.
+// busy timeout. Four pairs of writers are enough to hit that (the old
+// code failed every run in about 0.1 s); more only queue up behind the
+// 5 s busy timeout and fail on a slow runner with -race for another reason.
 func TestIgnoreConcurrentWriters(t *testing.T) {
 	s := openTest(t)
 	ctx := context.Background()
-	const n = 16
+	const n = 4
 	var wg sync.WaitGroup
 	errs := make(chan error, 2*n*20)
 	for w := range n {
