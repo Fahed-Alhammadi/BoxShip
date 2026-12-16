@@ -3,6 +3,7 @@ import { isFinalJob, useUpdateJob } from "../../api/updates";
 import type { UpdateJob, UpdateStep } from "../../api/types";
 import { formatBytes } from "../../format";
 import { Badge, Button, ErrorBanner, Notice } from "../ui";
+import { isRollbackJob, itemChanges, jobVerdict, outcomeText, verdictLook, type ItemChange } from "./jobOutcome";
 import { jobLook, jobTitle } from "./shared";
 
 const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
@@ -17,8 +18,6 @@ function time(at: string): string {
   const d = new Date(at);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString();
 }
-
-const isRollbackJob = (j: UpdateJob) => j.kind === "rollback-container" || j.kind === "rollback-stack";
 
 const FINAL_ITEM = new Set(["done", "failed", "rolled-back", "skipped", "interrupted"]);
 
@@ -80,18 +79,55 @@ function Progress({ job }: { job: UpdateJob }) {
   );
 }
 
-/** The closing explanation of a finished job. */
+/** "111111111111 → 222222222222", with the service in front for a stack. */
+export function ChangeLine({ change }: { change: ItemChange }) {
+  return (
+    <span className="font-mono text-code text-muted tabular-nums">
+      {change.service && <span className="font-sans text-xs">{change.service}: </span>}
+      {change.from ? (
+        <>
+          {change.from} <span aria-label="to">→</span> <span className="text-fg">{change.to}</span>
+        </>
+      ) : (
+        <>
+          to <span className="text-fg">{change.to}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/** The closing explanation of a finished job, from all its items. */
 function Outcome({ job }: { job: UpdateJob }) {
-  const many = job.kind === "host-all" || job.kind === "agents-all";
+  const many = (job.items?.length ?? 0) > 0;
+  const verdict = jobVerdict(job);
+  if (many) {
+    const counts = outcomeText(job);
+    if (verdict === "done") return <Notice>Everything was updated. {counts}.</Notice>;
+    if (verdict === "skipped") return <Notice>Nothing needed an update. {counts}.</Notice>;
+    const bad = verdict === "failed" || verdict === "interrupted";
+    return (
+      <div
+        role="alert"
+        className={`space-y-1 rounded-md border px-3 py-2 text-sm ${bad ? "border-bad/40 bg-bad-bg text-bad" : "border-warn/40 bg-warn-bg text-warn"}`}
+      >
+        <p className="font-medium">
+          {job.status === "interrupted" ? "BoxShip restarted while this job ran" : "Stopped at the first failure"}
+          {job.error ? `: ${job.error}` : "."}
+        </p>
+        <p>{counts}.</p>
+        {verdict === "restored" || job.items?.some((it) => it.status === "rolled-back") ? (
+          <p>Restored workloads run their previous image again. Data in volumes and bind mounts is never rolled back.</p>
+        ) : null}
+        {bad && <p>Check each failed workload on its page: a failure before the change leaves it as it was.</p>}
+      </div>
+    );
+  }
   switch (job.status) {
     case "done":
       return (
         <Notice>
-          {isRollbackJob(job)
-            ? "Rolled back: the previous image runs again."
-            : many
-              ? "Everything was updated."
-              : "Updated: the new image runs with the same configuration."}
+          {isRollbackJob(job) ? "Rolled back: the previous image runs again." : "Updated: the new image runs with the same configuration."}
         </Notice>
       );
     case "rolled-back":
@@ -106,12 +142,7 @@ function Outcome({ job }: { job: UpdateJob }) {
         </div>
       );
     case "failed":
-      return (
-        <ErrorBanner>
-          {many ? "Stopped at the first failure" : "The update failed"}
-          {job.error ? `: ${job.error}` : "."}
-        </ErrorBanner>
-      );
+      return <ErrorBanner>The update failed{job.error ? `: ${job.error}` : "."}</ErrorBanner>;
     case "interrupted":
       return (
         <ErrorBanner>
@@ -168,7 +199,7 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
     }
   }
 
-  const look = job ? jobLook(job.status) : undefined;
+  const look = job ? (final ? verdictLook[jobVerdict(job)] : jobLook(job.status)) : undefined;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
@@ -198,14 +229,27 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
           <ol aria-label="Targets" className="mt-3 space-y-1 text-sm">
             {job.items.map((it, i) => {
               const l = jobLook(it.status);
+              const changes = itemChanges(it);
               return (
-                <li key={`${it.kind}-${it.target}-${i}`} className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate">
-                    <span className="mr-1.5 text-muted tabular-nums">{i + 1}.</span>
-                    {it.target}
-                    {it.error && <span className="ml-1 text-xs text-bad">({it.error})</span>}
-                  </span>
-                  <Badge tone={l.tone}>{l.label}</Badge>
+                <li key={`${it.kind}-${it.target}-${i}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate">
+                      <span className="mr-1.5 text-muted tabular-nums">{i + 1}.</span>
+                      {it.target}
+                      {it.error && <span className="ml-1 text-xs text-bad">({it.error})</span>}
+                    </span>
+                    <Badge tone={l.tone}>{l.label}</Badge>
+                  </div>
+                  {changes.length > 0 && (
+                    <ul aria-label={`Changes of ${it.target}`} className="mt-0.5 ml-5 space-y-0.5">
+                      {changes.map((c, k) => (
+                        <li key={k}>
+                          <ChangeLine change={c} />
+                          {it.status === "rolled-back" && <span className="ml-1 text-xs text-warn">(restored to the previous image)</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               );
             })}
