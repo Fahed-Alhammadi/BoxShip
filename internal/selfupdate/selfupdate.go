@@ -311,8 +311,11 @@ type SystemUpdate struct {
 	Reason    string            `json:"reason,omitempty"` // why self-update is not available here
 	Current   CurrentVersion    `json:"current"`
 	Available *AvailableVersion `json:"available,omitempty"`
-	LastJob   *updates.Job      `json:"lastJob,omitempty"`
-	Agents    []AgentUpdate     `json:"agents"`
+	// Download is the failed background download of the available
+	// image; omitted when there is no failure.
+	Download *DownloadState `json:"download,omitempty"`
+	LastJob  *updates.Job   `json:"lastJob,omitempty"`
+	Agents   []AgentUpdate  `json:"agents"`
 }
 
 // CurrentVersion is the running server.
@@ -330,6 +333,19 @@ type AvailableVersion struct {
 	Downloaded   bool   `json:"downloaded"`
 	ChangelogURL string `json:"changelogUrl,omitempty"`
 	ImageID      string `json:"imageId,omitempty"`
+}
+
+// DownloadFailed is DownloadState.State after a failed background download.
+const DownloadFailed = "failed"
+
+// DownloadState is the background download of the available image when
+// it failed: the last error, how many tries failed and when the next
+// check tries again.
+type DownloadState struct {
+	State       string    `json:"state"` // DownloadFailed
+	Error       string    `json:"error"`
+	Failures    int       `json:"failures"`
+	NextAttempt time.Time `json:"nextAttempt"`
 }
 
 // AgentUpdate is one agent row of SystemUpdate.

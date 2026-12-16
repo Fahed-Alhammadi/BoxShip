@@ -72,17 +72,17 @@ describe("Settings", () => {
     expect(screen.queryByRole("link", { name: /Email/ })).not.toBeInTheDocument();
   });
 
-  it("shows the Users and teams row to admins only", async () => {
+  it("shows the Users & teams row to admins only", async () => {
     renderAt("/settings");
-    // Scoped to the page: the sidebar has a Users and teams item too.
+    // Scoped to the page: the sidebar has a Users & teams item too.
     const main = await screen.findByRole("main");
-    expect(await within(main).findByRole("link", { name: /Users and teams/ })).toHaveAttribute("href", "/settings/users");
+    expect(await within(main).findByRole("link", { name: /Users & teams/ })).toHaveAttribute("href", "/settings/users");
   });
 
-  it("hides the Users and teams row from non-admins", async () => {
+  it("hides the Users & teams row from non-admins", async () => {
     renderAt("/settings", false);
     expect(await screen.findByRole("link", { name: "About BoxShip" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Users and teams/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Users & teams/ })).not.toBeInTheDocument();
   });
 
   it("shows the Registries row to admins and users", async () => {
@@ -97,18 +97,18 @@ describe("Settings", () => {
     expect(screen.queryByRole("link", { name: /Branding/ })).not.toBeInTheDocument();
   });
 
-  it("shows the BoxShip updates row to admins only, before About (Milestone 6)", async () => {
+  it("shows the BoxShip maintenance row to admins only, before About (Milestone 6)", async () => {
     renderAt("/settings");
-    const row = await screen.findByRole("link", { name: /BoxShip updates/ });
+    const row = await screen.findByRole("link", { name: /BoxShip maintenance/ });
     expect(row).toHaveAttribute("href", "/settings/updates");
     const links = within(screen.getByRole("main")).getAllByRole("link").map((l) => l.getAttribute("href"));
     expect(links.indexOf("/settings/updates")).toBe(links.indexOf("/settings/about") - 1);
   });
 
-  it("hides the BoxShip updates row from non-admins", async () => {
+  it("hides the BoxShip maintenance row from non-admins", async () => {
     renderAt("/settings", false);
     expect(await screen.findByRole("link", { name: "About BoxShip" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /BoxShip updates/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /BoxShip maintenance/ })).not.toBeInTheDocument();
   });
 
   it("shows the Registries row to non-admins too", async () => {

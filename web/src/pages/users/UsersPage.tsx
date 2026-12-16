@@ -221,19 +221,19 @@ function TeamsTab() {
   );
 }
 
-/** Settings → Users and teams (admin): tabs Users · Teams. */
+/** Settings → Users & teams (admin): tabs Users · Teams. */
 export function UsersPage() {
   const selfId = useAdminId();
   const [tab, setTab] = useTabParam<TabId>(TABS.map((t) => t.id));
 
   return (
     <section className={settingsPage.wide}>
-      <SettingsHeader title="Users and teams" description="Accounts, roles and host access" />
+      <SettingsHeader title="Users & teams" description="Accounts, roles and host access" />
       {selfId === null ? (
         <AdminOnlyNote />
       ) : (
         <div>
-          <Tabs tabs={TABS} active={tab} onChange={setTab} label="Users and teams" idPrefix="users" />
+          <Tabs tabs={TABS} active={tab} onChange={setTab} label="Users & teams" idPrefix="users" />
           <TabPanel active={tab} idPrefix="users">
             {tab === "users" ? <UsersTab selfId={selfId} /> : <TeamsTab />}
           </TabPanel>

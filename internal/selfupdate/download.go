@@ -232,6 +232,7 @@ func (o *Orchestrator) consider(ctx context.Context, si selfInfo, remote string,
 	prev := o.offer
 	if remote == si.digest {
 		o.offer = nil
+		clear(o.attempts)
 		o.mu.Unlock()
 		recorded()
 		o.dropDownload(ctx, si, prev, "")
@@ -241,22 +242,27 @@ func (o *Orchestrator) consider(ctx context.Context, si selfInfo, remote string,
 		o.offer = &offer{ref: si.ref.String(), current: si.imageID, digest: remote,
 			version: validate.UnknownVersion, offered: true}
 	}
-	tried := o.tried[remote]
+	a := o.attempts[remote]
+	waiting := a != nil && o.cfg.Now().Before(a.nextAttempt)
 	downloaded := o.offer.downloaded
 	o.mu.Unlock()
 	recorded()
-	if downloaded || tried || !o.cfg.Settings().SelfUpdateDownload {
+	if downloaded || waiting || !o.cfg.Settings().SelfUpdateDownload {
 		return
 	}
-	o.mu.Lock()
-	o.tried[remote] = true
-	o.mu.Unlock()
 
 	meta, err := o.fetch(ctx, nil, si.api, hosts.LocalID, si.ref, remote, si.meta.Labels[LabelImageSource])
 	if err != nil {
-		o.cfg.Logger.Warn("download the new BoxShip image", "digest", remote, "err", err)
+		o.mu.Lock()
+		a := o.failedDownload(remote, err)
+		o.mu.Unlock()
+		o.cfg.Logger.Warn("download the new BoxShip image", "digest", remote, "err", err,
+			"failures", a.failures, "next_attempt", a.nextAttempt)
 		return
 	}
+	o.mu.Lock()
+	delete(o.attempts, remote)
+	o.mu.Unlock()
 	v, _ := validate.VersionLabel(meta.Labels[LabelImageVersion])
 	if !o.isNewer(v) {
 		o.cfg.Logger.Info("a BoxShip image that is not newer was found; not offered", "version", v, "digest", remote)
@@ -270,6 +276,63 @@ func (o *Orchestrator) consider(ctx context.Context, si selfInfo, remote string,
 	}
 	o.mu.Unlock()
 	o.dropDownload(ctx, si, prev, remote)
+}
+
+// Background download retries: after a failed download of a digest the
+// next try waits downloadRetryFirst, doubling with each failure up to
+// downloadRetryMax. A check tries at most once; a success forgets the
+// failures. Constants on purpose (no setting).
+const (
+	downloadRetryFirst = 5 * time.Minute
+	downloadRetryMax   = 6 * time.Hour
+)
+
+// attempt is the failed background downloads of one digest.
+type attempt struct {
+	failures    int
+	lastError   string
+	nextAttempt time.Time
+}
+
+// downloadRetryWait is the wait after the given number of failures (≥ 1).
+func downloadRetryWait(failures int) time.Duration {
+	d := downloadRetryFirst
+	for i := 1; i < failures && d < downloadRetryMax; i++ {
+		d *= 2
+	}
+	return min(d, downloadRetryMax)
+}
+
+// failedDownload records a failed download of digest; o.mu is held.
+func (o *Orchestrator) failedDownload(digest string, err error) attempt {
+	a := o.attempts[digest]
+	if a == nil {
+		// Only the digests of the current offer matter: forget the others.
+		for d := range o.attempts {
+			if o.offer == nil || d != o.offer.digest {
+				delete(o.attempts, d)
+			}
+		}
+		a = &attempt{}
+		o.attempts[digest] = a
+	}
+	a.failures++
+	a.lastError = err.Error()
+	a.nextAttempt = o.cfg.Now().Add(downloadRetryWait(a.failures))
+	return *a
+}
+
+// downloadState is the failed background download of the offer's
+// digest, or nil.
+func (o *Orchestrator) downloadState(digest string) *DownloadState {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	a := o.attempts[digest]
+	if a == nil {
+		return nil
+	}
+	return &DownloadState{State: DownloadFailed, Error: a.lastError, Failures: a.failures,
+		NextAttempt: a.nextAttempt.UTC()}
 }
 
 // dropDownload removes the digest reference of an earlier downloaded but

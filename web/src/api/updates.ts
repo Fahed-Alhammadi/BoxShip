@@ -366,7 +366,6 @@ export function forgetStackRollback(hostId: string, name: string): Promise<void>
   return sendJSON("DELETE", `${stackBase(hostId, name)}/rollback`);
 }
 
-/** POST /api/hosts/{h}/updates/all: everything outdated, one at a time, stopping at the first failure. */
 /** PUT /api/hosts/{h}/updates/auto (admin): update this container or BoxShip stack automatically, or stop. */
 export async function setAutoUpdate(
   hostId: string,
@@ -375,8 +374,110 @@ export async function setAutoUpdate(
   await sendJSON("PUT", `${hostBase(hostId)}/updates/auto`, body);
 }
 
-export function updateAllOnHost(hostId: string) {
-  return api.post<UpdateJobStarted>(`${hostBase(hostId)}/updates/all`);
+// ---- The reviewed update plan (GET /updates/plan, POST /updates/all) ----
+
+/** One service of a planned item: the container and the image it moves to. */
+export interface PlanService {
+  service: string;
+  container: string;
+  image: string;
+  digest: string;
+}
+
+/** One workload the server would update, at the digest it would install. */
+export interface PlanItem {
+  kind: "container" | "stack";
+  target: string;
+  /** Stacks: the services' digests, sorted and comma-joined. */
+  digest: string;
+  services: PlanService[];
+}
+
+/** GET /api/hosts/{h}/updates/plan: exactly what Update would run now. */
+export interface UpdatePlan {
+  items: PlanItem[];
+  /** Some containers could not be read: the list may miss workloads. */
+  incomplete: boolean;
+  unreadable: string[];
+  limit: number;
+}
+
+/** What a confirmation approves: the server runs these and nothing else. */
+export interface PlanChoice {
+  kind: "container" | "stack";
+  target: string;
+  digest: string;
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+export function normalizePlan(v: unknown): UpdatePlan {
+  const d = obj(v);
+  return {
+    items: arr<unknown>(d.items)
+      .map(obj)
+      .filter((i) => (i.kind === "container" || i.kind === "stack") && typeof i.target === "string" && i.target !== "")
+      .map((i) => ({
+        kind: i.kind as PlanItem["kind"],
+        target: i.target as string,
+        digest: str(i.digest),
+        services: arr<unknown>(i.services)
+          .map(obj)
+          .map((s) => ({ service: str(s.service), container: str(s.container), image: str(s.image), digest: str(s.digest) })),
+      })),
+    incomplete: d.incomplete === true,
+    unreadable: arr<unknown>(d.unreadable).filter((n): n is string => typeof n === "string"),
+    limit: typeof d.limit === "number" ? d.limit : 0,
+  };
+}
+
+/** GET /api/hosts/{h}/updates/plan. */
+export async function fetchUpdatePlan(hostId: string): Promise<UpdatePlan> {
+  return normalizePlan(await api.get<unknown>(`${hostBase(hostId)}/updates/plan`));
+}
+
+/** 409 "plan-changed": what the dialog showed is no longer what would run. */
+export class PlanChangedError extends ApiError {
+  constructor(message: string) {
+    super(409, message);
+    this.name = "PlanChangedError";
+  }
+}
+
+/**
+ * POST /api/hosts/{h}/updates/all: the reviewed items, one at a time,
+ * stopping at the first failure. Without items the server plans itself
+ * (older callers). A 409 with code "plan-changed" throws PlanChangedError.
+ */
+export async function updateAllOnHost(hostId: string, items?: PlanChoice[]): Promise<UpdateJobStarted> {
+  const headers: Record<string, string> = {
+    "X-Requested-With": "boxship",
+    "X-CSRF-Token": getCsrfToken(),
+    "Content-Type": "application/json",
+  };
+  let res: Response;
+  try {
+    res = await fetch(`/api${hostBase(hostId)}/updates/all`, {
+      method: "POST",
+      headers,
+      credentials: "same-origin",
+      body: JSON.stringify(items ? { items } : {}),
+    });
+  } catch {
+    throw new ApiError(0, "cannot reach the server");
+  }
+  let data: Record<string, unknown> = {};
+  try {
+    data = obj(await res.json());
+  } catch {
+    // no body
+  }
+  // Like postCheck, this skips client.send (it drops the error code), so
+  // the caller refreshes the update queries itself.
+  if (res.ok) return { jobId: str(data.jobId) };
+  const message = str(data.error) || `request failed (${res.status})`;
+  if (res.status === 409 && data.code === "plan-changed") throw new PlanChangedError(message);
+  throw new ApiError(res.status, message);
 }
 
 /** POST /api/system/update/check (admins). */

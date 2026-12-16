@@ -240,7 +240,7 @@ describe("UserDetailPage", () => {
 
     answer = new Response(null, { status: 204 });
     await user.click(confirm);
-    expect(await screen.findByRole("heading", { name: "Users and teams" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Users & teams" })).toBeInTheDocument();
     const deletes = b3Writes(fetchFn).filter(([m]) => m === "DELETE");
     expect(deletes).toHaveLength(2);
     expect(deletes[1][1]).toBe("/api/users/2?expectUsername=bob");

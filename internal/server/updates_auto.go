@@ -202,7 +202,7 @@ func (s *server) runAutoUpdates(hostID string) {
 		return
 	}
 	n := 0
-	for _, it := range plan {
+	for _, it := range plan.Items {
 		if due(it) {
 			n++
 		}
@@ -210,6 +210,8 @@ func (s *server) runAutoUpdates(hostID string) {
 	if n == 0 {
 		return
 	}
+	// More than a job may hold still starts one: it fails at once and its
+	// error in the host's job history says why.
 	j, err := s.Jobs.Start(ctx, updates.JobHostAll, hostID, h.Name, 0)
 	if err != nil {
 		if !errors.Is(err, updates.ErrHostBusy) && !errors.Is(err, updates.ErrSelfUpdateBusy) {

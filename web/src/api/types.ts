@@ -638,6 +638,13 @@ export interface UpdateJobItem {
   hostId?: string;
   status: UpdateJobStatus | "pending" | "skipped";
   error?: string;
+  /** The digest the item was updated to (stacks: sorted, comma-joined). Absent in older jobs. */
+  digest?: string;
+  /** Image ID before and after the update, when the server recorded them. */
+  previousImage?: string;
+  newImage?: string;
+  /** A stack's services and their images before and after. */
+  services?: { service: string; previousImage?: string; newImage?: string }[];
 }
 
 /** GET /api/updates/jobs/{id} */
@@ -693,6 +700,8 @@ export interface SystemUpdate {
   reason?: string;
   current: { version: string; imageRef?: string; imageId?: string; digest?: string };
   available?: { version: string; digest: string; downloaded: boolean; changelogUrl?: string; imageId?: string };
+  /** The failed background download of the available image; absent without a failure. */
+  download?: { state: "failed"; error: string; failures: number; nextAttempt: string };
   lastJob?: UpdateJob;
   agents: AgentUpdate[];
 }

@@ -8,8 +8,8 @@ export type ThemeChoice = Theme | "system";
 export const THEME_CHOICES: readonly ThemeChoice[] = ["dark", "light", "system"];
 
 const KEY = "boxship-theme";
-/** BoxShip is a dark console unless the user picks otherwise. */
-const DEFAULT_CHOICE: ThemeChoice = "dark";
+/** BoxShip follows the device (light or dark) until the user picks a theme. */
+const DEFAULT_CHOICE: ThemeChoice = "system";
 const listeners = new Set<() => void>();
 let override: ThemeChoice | null = null; // used when localStorage is unavailable
 

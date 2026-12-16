@@ -2,6 +2,7 @@ package selfupdate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -555,5 +556,87 @@ func TestUpdateServerKeepZeroEngineHangs(t *testing.T) {
 	}
 	if rs, _ := e.st.Rollbacks(ctx, hosts.LocalID); len(rs) != 0 {
 		t.Fatalf("records %+v", rs)
+	}
+}
+
+// A failed background download is tried again on a later check once its
+// backoff passed (5 min, doubling), at most once per check; the status
+// shows the failure apart from the offer, and a success clears it.
+func TestCheckRetriesFailedDownload(t *testing.T) {
+	f := b3Bare(t, "1.1.0")
+	var clockMu sync.Mutex
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	clock := func() time.Time { clockMu.Lock(); defer clockMu.Unlock(); return now }
+	advance := func(d time.Duration) { clockMu.Lock(); now = now.Add(d); clockMu.Unlock() }
+	e := newB3Env(t, f, func(c *Config) { c.Now = clock })
+	ctx := context.Background()
+	check := func(wantPulls int) SystemUpdate {
+		t.Helper()
+		if err := e.o.Check(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if n := f.Calls("PullImage"); n != wantPulls {
+			t.Fatalf("pulled %d times, want %d", n, wantPulls)
+		}
+		return e.o.Status(ctx)
+	}
+	wantFailed := func(st SystemUpdate, failures int, next time.Time) {
+		t.Helper()
+		if st.Available == nil || st.Available.Digest != b3NewDigest || st.Available.Downloaded {
+			t.Fatalf("available %+v", st.Available)
+		}
+		d := st.Download
+		if d == nil || d.State != DownloadFailed || d.Failures != failures || !d.NextAttempt.Equal(next) ||
+			!strings.Contains(d.Error, "registry timeout") {
+			t.Fatalf("download %+v", d)
+		}
+	}
+
+	f.Errs = map[string]error{"PullImage": errors.New("registry timeout")}
+	start := clock()
+	wantFailed(check(1), 1, start.Add(5*time.Minute))
+
+	// Before the backoff passed: no new pull.
+	advance(4 * time.Minute)
+	wantFailed(check(1), 1, start.Add(5*time.Minute))
+
+	// After it: one more try, failing again; the wait doubles.
+	advance(time.Minute)
+	wantFailed(check(2), 2, start.Add(5*time.Minute+10*time.Minute))
+
+	// The registry works again, the next try waits for the backoff and
+	// then downloads the same digest.
+	delete(f.Errs, "PullImage")
+	advance(9 * time.Minute)
+	wantFailed(check(2), 2, start.Add(15*time.Minute))
+	advance(time.Minute)
+	st := check(3)
+	if st.Available == nil || !st.Available.Downloaded || st.Available.Version != "1.1.0" || st.Download != nil {
+		t.Fatalf("available %+v download %+v", st.Available, st.Download)
+	}
+}
+
+func TestDownloadRetryWait(t *testing.T) {
+	for failures, want := range map[int]time.Duration{
+		1: 5 * time.Minute, 2: 10 * time.Minute, 3: 20 * time.Minute, 7: 320 * time.Minute, 8: 6 * time.Hour, 50: 6 * time.Hour,
+	} {
+		if got := downloadRetryWait(failures); got != want {
+			t.Errorf("%d failures: %s, want %s", failures, got, want)
+		}
+	}
+}
+
+// The API shape of a failed download; omitted without a failure.
+func TestDownloadStateJSON(t *testing.T) {
+	b, err := json.Marshal(SystemUpdate{Download: &DownloadState{State: DownloadFailed, Error: "boom", Failures: 2,
+		NextAttempt: time.Date(2026, 12, 16, 10, 15, 0, 0, time.UTC)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `"download":{"state":"failed","error":"boom","failures":2,"nextAttempt":"2026-12-16T10:15:00Z"}`; !strings.Contains(string(b), want) {
+		t.Fatalf("json %s", b)
+	}
+	if b, _ := json.Marshal(SystemUpdate{}); strings.Contains(string(b), "download") {
+		t.Fatalf("json %s", b)
 	}
 }

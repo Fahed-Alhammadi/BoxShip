@@ -29,6 +29,7 @@ var m6Routes = []struct {
 	{"POST", "/api/hosts/{hostID}/stacks/{name}/update", false, true},
 	{"POST", "/api/hosts/{hostID}/stacks/{name}/rollback", false, true},
 	{"DELETE", "/api/hosts/{hostID}/stacks/{name}/rollback", false, true},
+	{"GET", "/api/hosts/{hostID}/updates/plan", false, true},
 	{"POST", "/api/hosts/{hostID}/updates/all", false, true},
 	{"GET", "/api/hosts/{hostID}/updates/jobs", false, true},
 	{"GET", "/api/updates/jobs/{jobID}", false, false},

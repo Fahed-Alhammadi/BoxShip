@@ -53,9 +53,9 @@ a small agent on your other hosts and connects out to the server, so they need n
 
 | Host dashboard | GPUs |
 | --- | --- |
-| ![Host dashboard with container, stack, image and update counts, a CPU chart beside the resource meters, updates and recent activity](screenshots/web/03-host-overview.png) | ![GPUs page with a card's load, temperature, memory, power and fan](screenshots/web/60-gpus.png) |
-| **Stack editor** | **Image updates** |
-| ![Stack editor with compose.yaml, line numbers and warnings](screenshots/web/35-stack-editor.png) | ![Host updates page after Check now: the check found 5 updates and nothing was updated; each image has Update and an Automatic switch](screenshots/web/63-update-check-result.png) |
+| ![Host overview with containers, local images, port bindings and pending updates, the latest workload update, host resources and the container inventory](screenshots/web/03-host-overview.png) | ![GPUs page with a card's load, temperature, memory, power and fan](screenshots/web/60-gpus.png) |
+| **Stack editor** | **Workload updates** |
+| ![Stack editor with compose.yaml, line numbers and warnings](screenshots/web/35-stack-editor.png) | ![Workload updates page: each container or stack is one row with its change, an Automatic switch and Review](screenshots/web/50-host-updates.png) |
 | **Hosts** | **Host metrics** |
 | ![Hosts page with CPU, memory and disk meters, network rates and update counts for each host](screenshots/web/32-hosts-dark.png) | ![Host metrics with live tiles and 24-hour history charts](screenshots/web/44-host-metrics-dark.png) |
 | **Database backups** | **Updating BoxShip** |
@@ -95,6 +95,20 @@ docker compose up -d
 > **Access to the Docker socket is root access to the host.** Anyone who can sign in and use a host
 > can control it. Use a strong password, turn on two-factor sign-in, and don't expose BoxShip to
 > untrusted networks.
+
+### Sign in safely
+
+Plain `http://` sends your password and session in clear text. That is fine on a home network you
+trust. Anywhere else, pick one of these before you sign in for the first time:
+
+- **SSH tunnel** (nothing else to set up). Publish the port on loopback only, `"127.0.0.1:8080:8080"`
+  in `docker-compose.yaml`, then from your computer run `ssh -L 8080:127.0.0.1:8080 <server>` and
+  open `http://localhost:8080`.
+- **Reverse proxy with HTTPS** (Caddy, Traefik, nginx). Publish on loopback the same way and let the
+  proxy serve BoxShip on a domain. See [Behind a reverse proxy](#configuration).
+- **Built-in HTTPS.** Set `BOXSHIP_TLS_CERT` and `BOXSHIP_TLS_KEY` in `.env` and open `https://<server>:8080`.
+
+Over HTTPS the session cookie is marked `Secure` automatically.
 
 ### Add more hosts
 

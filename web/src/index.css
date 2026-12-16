@@ -131,6 +131,9 @@
   /* Large figures on the summary cards. */
   --text-4xl: 1.875rem;
   --text-4xl--line-height: 2.25rem;
+  /* Page titles on a wide screen. */
+  --text-5xl: 2.25rem;
+  --text-5xl--line-height: 2.75rem;
   /* Controls 8 px, cards 12 px. */
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;

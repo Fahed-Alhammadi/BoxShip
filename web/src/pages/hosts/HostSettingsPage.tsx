@@ -311,7 +311,7 @@ function WhoHasAccess({ host }: { host: Host }) {
   const teams = data?.teams ?? [];
   return (
     <div className="space-y-2 text-sm">
-      <p className="text-muted">Admins can use every host. Grants are managed under Settings → Users and teams.</p>
+      <p className="text-muted">Admins can use every host. Grants are managed under Settings → Users & teams.</p>
       {host.kind === "local" && (
         <p role="note" className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-warn">
           This is the host BoxShip runs on: anyone with access to it can take over BoxShip itself.

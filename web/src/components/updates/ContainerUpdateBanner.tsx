@@ -50,7 +50,7 @@ function UpdateText({ t }: { t: UpdateTarget }) {
 /**
  * Container detail: "A newer image is available" with Update, or "Updated
  * <time>: Roll back" while a rollback is kept. A protected (BoxShip)
- * container links to Settings → BoxShip updates instead.
+ * container links to Settings → BoxShip maintenance instead.
  */
 export function ContainerUpdateBanner({
   hostId,
@@ -106,9 +106,9 @@ export function ContainerUpdateBanner({
     return (
       <div role="status" className={`${bannerClass} border-line bg-surface-2`}>
         <span>
-          A newer BoxShip image is available. BoxShip updates itself from{" "}
+          A newer BoxShip image is available. BoxShip maintenance itself from{" "}
           <Link to="/settings/updates" className="font-medium text-accent hover:underline">
-            Settings → BoxShip updates
+            Settings → BoxShip maintenance
           </Link>{" "}
           (administrators).
         </span>

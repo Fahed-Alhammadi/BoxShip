@@ -82,7 +82,7 @@ describe("ContainerUpdateBanner", () => {
       b4Target({ containers: [{ id: B4_ID_SELF, name: "boxship", managed: false, protected: true, state: "running" }] }),
     ]);
     renderContainer(true, B4_ID_SELF);
-    expect(await screen.findByRole("link", { name: "Settings → BoxShip updates" })).toHaveAttribute("href", "/settings/updates");
+    expect(await screen.findByRole("link", { name: "Settings → BoxShip maintenance" })).toHaveAttribute("href", "/settings/updates");
     expect(screen.queryByRole("button", { name: "Update" })).not.toBeInTheDocument();
     expect(fetch.mock.calls.every(([, i]) => (i?.method ?? "GET") === "GET")).toBe(true);
   });
@@ -192,6 +192,19 @@ describe("UpdateJobDialog", () => {
     expect(items[1]).toHaveTextContent(/^2\.blog\(db unhealthy\).*Rolled back$/);
     expect(items[2]).toHaveTextContent(/^3\.zeta.*Skipped$/);
     expect(screen.getByRole("alert")).toHaveTextContent("Stopped at the first failure: stopped at blog");
+  });
+
+  it("derives the headline from every item and shows each change", async () => {
+    api([], [b4Job({ kind: "host-all", target: "local", status: "rolled-back", error: "stopped at db", items: [
+      { kind: "container", target: "web", status: "failed", error: "edit lock busy" },
+      { kind: "container", target: "db", status: "rolled-back", previousImage: "sha256:" + "1".repeat(64), newImage: "sha256:" + "2".repeat(64) },
+    ] })]);
+    renderWithProviders(<UpdateJobDialog jobId={B4_JOB} onClose={() => {}} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("1 failed · 1 restored");
+    // The header says Failed, not the job's own "rolled-back".
+    expect(within(screen.getByRole("dialog")).getAllByText("Failed").length).toBeGreaterThan(0);
+    expect(screen.getByRole("list", { name: "Changes of db" })).toHaveTextContent("111111111111 → 222222222222");
   });
 
   it("shows how far a running update is", async () => {

@@ -38,7 +38,7 @@ describe("App routes", () => {
   const cases: [string, RegExp][] = [
     ["/settings", /^Settings$/],
     ["/settings/server", /^Server$/],
-    ["/settings/users", /^Users and teams$/],
+    ["/settings/users", /^Users & teams$/],
     ["/settings/users/7", /^User$/],
     ["/settings/teams/3", /^Team$/],
     ["/settings/account/password", /^Change password$/],
@@ -49,6 +49,7 @@ describe("App routes", () => {
     ["/hosts/local/images", /^Images$/],
     ["/hosts/local/images/build", /^Build an image$/],
     ["/hosts/local/networks", /^Networks$/],
+    ["/hosts/local/ports", /^Ports$/],
     ["/hosts/local/volumes", /^Volumes$/],
   ];
   it.each(cases)("%s renders its page", async (route, heading) => {
@@ -153,7 +154,7 @@ describe("App routes", () => {
     await waitFor(() => expect(screen.queryByLabelText("Loading page")).not.toBeInTheDocument());
   });
 
-  // Milestone 6 routes. Area B4: image updates and BoxShip updates (it
+  // Milestone 6 routes. Area B4: image updates and BoxShip maintenance (it
   // adds its API answers to updatesMock when the pages replace the
   // placeholders; the headings stay).
   const updatesMock: ExtraMock = (url) => {
@@ -169,8 +170,8 @@ describe("App routes", () => {
     return undefined;
   };
   const updatesCases: [string, RegExp][] = [
-    ["/hosts/local/updates", /^Updates$/],
-    ["/settings/updates", /^BoxShip updates$/],
+    ["/hosts/local/updates", /Workload updates$/],
+    ["/settings/updates", /^BoxShip maintenance$/],
   ];
   it.each(updatesCases)("%s renders its page (updates)", async (route, heading) => {
     renderApp(route, {}, updatesMock);

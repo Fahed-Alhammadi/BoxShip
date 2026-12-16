@@ -6,7 +6,7 @@ import type { ComponentType } from "react";
 import { containerListQuery } from "../api/containers";
 import { useHosts } from "../api/hosts";
 import { useAuth } from "../auth/context";
-import { hostGroups } from "./Sidebar";
+import { adminGroup, hostGroups, hostSettingsSection } from "./Sidebar";
 
 interface Entry {
   key: string;
@@ -77,19 +77,20 @@ function PaletteDialog({ hostId, onClose }: { hostId: string | null; onClose: ()
 
   const results = useMemo(() => {
     const base = hostId ? `/hosts/${encodeURIComponent(hostId)}` : "";
-    const pages: Entry[] = hostId
-      ? hostGroups.flatMap((g) =>
-          g.items
-            .filter((i) => isAdmin || !i.adminOnly)
-            .map((i) => ({
-              key: `p:${i.to}`,
-              label: i.label,
-              detail: g.label,
-              to: i.to ? `${base}/${i.to}` : base,
-              icon: i.icon,
-            })),
-        )
-      : [];
+    const groups = hostId
+      ? [...hostGroups, { label: "Host", items: [hostSettingsSection] }, adminGroup]
+      : [{ label: "Deployment", items: hostGroups.flatMap((g) => g.items.filter((i) => i.global)) }, adminGroup];
+    const pages: Entry[] = groups.flatMap((g) =>
+      g.items
+        .filter((i) => isAdmin || !i.adminOnly)
+        .map((i) => ({
+          key: `p:${i.to}`,
+          label: i.label,
+          detail: g.label,
+          to: i.global ? i.to : i.to ? `${base}/${i.to}` : base,
+          icon: i.icon,
+        })),
+    );
     const boxes: Entry[] = searched.flatMap((h, n) =>
       (lists[n]?.data ?? []).map((c) => {
         const what = c.composeProject ? `${c.image}, project ${c.composeProject}` : c.image;

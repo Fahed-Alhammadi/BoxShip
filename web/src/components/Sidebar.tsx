@@ -1,40 +1,43 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
-  Cpu,
   Activity,
   Box,
+  Cable,
+  ChartNoAxesColumn,
   Check,
+  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
-  ChevronsUpDown,
-  CircleArrowUp,
+  Cpu,
   HardDrive,
-  History,
+  House,
   Layers,
-  LayoutDashboard,
   LayoutTemplate,
   Library,
   Network,
   Package,
+  RefreshCw,
   Server,
-  Settings,
   Settings2,
+  SlidersHorizontal,
   Users,
+  Wrench,
   type LucideProps,
 } from "lucide-react";
 import { ApiError } from "../api/client";
-import { useHosts, useOverview } from "../api/hosts";
+import { useHosts } from "../api/hosts";
 import { useMetricsSummary } from "../api/metrics";
 import type { HostStatus } from "../api/types";
 import { useUpdatesSummary } from "../api/updates";
 import { useAuth } from "../auth/context";
-import { Logo } from "./Logo";
+import { Logo, Wordmark } from "./Logo";
 import { APP_NAME } from "../config";
 
 type Icon = ComponentType<LucideProps>;
 
-interface Section {
+export interface Section {
+  /** Under the host ("containers"), or a whole path when `global` is set. */
   to: string;
   label: string;
   icon: Icon;
@@ -42,43 +45,58 @@ interface Section {
   adminOnly?: boolean;
   /** Shown only for a host that reports a GPU. */
   gpuOnly?: boolean;
+  /** A page that is not about one host (`to` is the whole path). */
+  global?: boolean;
 }
 
-/** The host's areas, grouped by what you do there. */
+/**
+ * The sidebar's groups that belong to the host in view, in the order they
+ * show. Paths are the old ones: only the labels and the grouping changed.
+ */
 export const hostGroups: { label: string; items: Section[] }[] = [
   {
-    label: "Workspace",
+    label: "Host",
     items: [
-      { to: "", label: "Overview", icon: LayoutDashboard, end: true },
-      { to: "metrics", label: "Metrics", icon: Activity },
-      { to: "gpus", label: "GPUs", icon: Cpu, gpuOnly: true },
-      { to: "events", label: "Events", icon: History },
-    ],
-  },
-  {
-    label: "Docker",
-    items: [
+      { to: "", label: "Overview", icon: House, end: true },
       { to: "containers", label: "Containers", icon: Box },
       { to: "stacks", label: "Stacks", icon: Layers },
-      { to: "templates", label: "Templates", icon: LayoutTemplate },
-      { to: "images", label: "Images", icon: Package },
-      { to: "networks", label: "Networks", icon: Network },
-      { to: "volumes", label: "Volumes", icon: HardDrive },
+      { to: "updates", label: "Updates", icon: RefreshCw },
+      { to: "events", label: "Activity", icon: Activity },
     ],
   },
   {
-    label: "Operations",
+    label: "Infrastructure",
     items: [
-      { to: "updates", label: "Updates", icon: CircleArrowUp },
-      {
-        to: "settings",
-        label: "Host settings",
-        icon: Settings2,
-        adminOnly: true,
-      },
+      { to: "images", label: "Images", icon: Package },
+      { to: "ports", label: "Ports", icon: Cable },
+      { to: "networks", label: "Networks", icon: Network },
+      { to: "volumes", label: "Volumes", icon: HardDrive },
+      { to: "metrics", label: "Resources", icon: ChartNoAxesColumn },
+      { to: "gpus", label: "GPUs", icon: Cpu, gpuOnly: true },
+    ],
+  },
+  {
+    label: "Deployment",
+    items: [
+      { to: "templates", label: "Templates", icon: LayoutTemplate },
+      { to: "/settings/registries", label: "Registries", icon: Library, global: true },
     ],
   },
 ];
+
+/** The pages about BoxShip itself rather than one host. */
+export const adminGroup: { label: string; items: Section[] } = {
+  label: "Administration",
+  items: [
+    { to: "/", label: "Hosts", icon: Server, end: true, global: true },
+    { to: "/settings/updates", label: "Maintenance", icon: Wrench, adminOnly: true, global: true },
+    { to: "/settings/users", label: "Users & teams", icon: Users, adminOnly: true, global: true },
+    { to: "/settings", label: "Settings", icon: SlidersHorizontal, end: true, global: true },
+  ],
+};
+
+/** Host settings sit in the host menu of the top bar (admins only). */
+export const hostSettingsSection: Section = { to: "settings", label: "Host settings", icon: Settings2, adminOnly: true };
 
 const LAST_HOST_KEY = "boxship-last-host";
 
@@ -121,14 +139,12 @@ export function useSidebarCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
-/** Rows are 44 px in the phone drawer and 40 px beside the page. The current page has a blue rail on its left edge. */
+/** Rows are 44 px in the phone drawer and 36 px beside the page. The current page sits on a soft accent tile. */
 const itemClass =
   (rail: boolean) =>
   ({ isActive }: { isActive: boolean }) =>
-    `group flex h-11 items-center gap-3 rounded-md text-sm transition-colors lg:h-10 ${rail ? "justify-center px-0" : "px-3"} ${
-      isActive
-        ? "bg-accent-soft font-medium text-accent shadow-[inset_3px_0_0_var(--primary)]"
-        : "text-fg/80 hover:bg-surface-2 hover:text-fg"
+    `group flex h-11 items-center gap-3 rounded-md text-sm transition-colors lg:h-9 ${rail ? "justify-center px-0" : "px-3"} ${
+      isActive ? "bg-accent-soft font-semibold text-accent" : "text-fg/80 hover:bg-surface-2 hover:text-fg"
     }`;
 
 /** One page in the sidebar. In the icon rail the label is the tooltip. */
@@ -160,7 +176,7 @@ function NavItem({
 
 function GroupLabel({ rail, children }: { rail: boolean; children: ReactNode }) {
   if (rail) return <div aria-hidden="true" className="mx-2 my-3 border-t border-line" />;
-  return <p className="mt-6 px-3 pb-2 text-xs font-semibold text-muted">{children}</p>;
+  return <p className="mt-5 px-3 pb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">{children}</p>;
 }
 
 const dotColor: Record<HostStatus, string> = {
@@ -184,10 +200,15 @@ export function StatusDot({ status, className = "" }: { status: HostStatus; clas
   );
 }
 
-/** The current host, with a menu to switch to another one on the same page. Lives in the top bar. */
+/**
+ * The current host with a menu to switch to another one on the same page,
+ * its Host settings (admins) and the list of all hosts. Lives in the top bar.
+ */
 export function HostSwitcher({ hostId }: { hostId: string | null }) {
   const hosts = useHosts();
   const { pathname } = useLocation();
+  const { state } = useAuth();
+  const isAdmin = state.status === "authenticated" && state.user.isAdmin;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const current = hosts.data?.find((h) => h.id === hostId);
@@ -208,34 +229,31 @@ export function HostSwitcher({ hostId }: { hostId: string | null }) {
 
   // Switching hosts keeps you in the same area (containers stay containers).
   const area = pathname.match(/^\/hosts\/[^/]+\/([^/]+)/)?.[1] ?? "";
+  const menuItem = "flex min-h-11 items-center gap-2.5 px-3 text-sm hover:bg-accent-soft lg:min-h-9";
 
   return (
-    <div ref={box} className="relative min-w-0 sm:w-52">
+    <div ref={box} className="relative min-w-0">
       <button
         type="button"
         aria-haspopup="true"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-md border border-transparent px-3 text-left hover:border-line hover:bg-surface-2 lg:h-10"
+        className="flex h-11 max-w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md border border-transparent px-2.5 text-left hover:border-line hover:bg-surface-2 lg:h-10"
       >
-        {current ? (
-          <StatusDot status={current.status} />
-        ) : (
-          <Server aria-hidden="true" className="size-4 shrink-0 text-muted" strokeWidth={1.75} />
-        )}
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{current?.name ?? "Choose a host"}</span>
-        <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted" />
-        <span className="sr-only">Switch host</span>
+        <Server aria-hidden="true" className="size-[18px] shrink-0 text-muted" strokeWidth={1.75} />
+        <span className="min-w-0 truncate text-sm font-semibold sm:max-w-56">{current?.name ?? "Choose a host"}</span>
+        <ChevronDown aria-hidden="true" className="ml-1 size-4 shrink-0 text-muted" />
+        <span className="sr-only">, switch host</span>
       </button>
       {open && (
-        <div className="absolute top-full right-0 z-30 mt-1 w-64 max-w-[80vw] overflow-hidden rounded-lg border border-line bg-surface-2 py-1 text-fg shadow-pop">
+        <div className="absolute top-full left-0 z-30 mt-1 w-64 max-w-[80vw] overflow-hidden rounded-lg border border-line bg-surface-2 py-1 text-fg shadow-pop">
           <ul className="max-h-72 overflow-y-auto">
             {(hosts.data ?? []).map((h) => (
               <li key={h.id}>
                 <Link
                   to={`/hosts/${encodeURIComponent(h.id)}${area && area !== "settings" ? `/${area}` : ""}`}
                   onClick={() => setOpen(false)}
-                  className="flex min-h-11 items-center gap-2.5 px-3 text-sm hover:bg-accent-soft lg:min-h-9"
+                  className={menuItem}
                 >
                   <StatusDot status={h.status} />
                   <span className="min-w-0 flex-1 truncate">{h.name}</span>
@@ -245,11 +263,18 @@ export function HostSwitcher({ hostId }: { hostId: string | null }) {
             ))}
           </ul>
           <div className="mt-1 border-t border-line pt-1">
-            <Link
-              to="/"
-              onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center px-3 text-sm text-muted hover:bg-accent-soft hover:text-fg lg:min-h-9"
-            >
+            {isAdmin && current && (
+              <Link
+                to={`/hosts/${encodeURIComponent(current.id)}/settings`}
+                onClick={() => setOpen(false)}
+                className={`${menuItem} text-muted hover:text-fg`}
+              >
+                <Settings2 aria-hidden="true" className="size-4" strokeWidth={1.75} />
+                Host settings
+              </Link>
+            )}
+            <Link to="/" onClick={() => setOpen(false)} className={`${menuItem} text-muted hover:text-fg`}>
+              <Server aria-hidden="true" className="size-4" strokeWidth={1.75} />
               All hosts
             </Link>
           </div>
@@ -259,39 +284,41 @@ export function HostSwitcher({ hostId }: { hostId: string | null }) {
   );
 }
 
-/** The host's areas. hostId may be the last host visited when you are elsewhere. */
+/** Whether a section shows for this user and host. */
+function visible(i: Section, isAdmin: boolean, hasGpu: boolean): boolean {
+  return (isAdmin || !i.adminOnly) && (hasGpu || !i.gpuOnly);
+}
+
+/**
+ * The host's areas, plus the deployment pages next to them. hostId may be
+ * the last host visited when you are elsewhere.
+ */
 export function HostNav({ hostId, rail = false }: { hostId: string; rail?: boolean }) {
   const { state } = useAuth();
   const isAdmin = state.status === "authenticated" && state.user.isAdmin;
   const updates = useUpdatesSummary();
   const updateCount = updates.data?.hosts.find((h) => h.hostId === hostId)?.available ?? 0;
   const base = `/hosts/${encodeURIComponent(hostId)}`;
-  const info = useOverview(hostId).data;
   const hasGpu = (useMetricsSummary().data?.hosts?.find((h) => h.hostId === hostId)?.gpus ?? 0) > 0;
-  // How many of each the host has, where the overview knows it.
-  const counts: Record<string, number | undefined> = {
-    containers: info?.info?.containers,
-    images: info?.info?.images,
-    networks: info?.networks,
-    volumes: info?.volumes,
-  };
 
   return (
     <nav aria-label="Host sections">
       {hostGroups.map((g, n) => {
-        const items = g.items.filter((i) => (isAdmin || !i.adminOnly) && (hasGpu || !i.gpuOnly));
+        const items = g.items.filter((i) => visible(i, isAdmin, hasGpu));
         if (items.length === 0) return null;
         return (
           <div key={g.label}>
             {(n > 0 || !rail) && <GroupLabel rail={rail}>{g.label}</GroupLabel>}
             <ul className="space-y-0.5">
               {items.map((i) => (
-                <NavItem key={i.label} to={i.to ? `${base}/${i.to}` : base} end={i.end} icon={i.icon} label={i.label} rail={rail}>
-                  {counts[i.to] !== undefined && (
-                    <span aria-hidden="true" className="figures text-xs opacity-80">
-                      {counts[i.to]}
-                    </span>
-                  )}
+                <NavItem
+                  key={i.label}
+                  to={i.global ? i.to : i.to ? `${base}/${i.to}` : base}
+                  end={i.end}
+                  icon={i.icon}
+                  label={i.label}
+                  rail={rail}
+                >
                   {i.to === "updates" && updateCount > 0 && (
                     <span className="figures rounded-full bg-warn-bg px-2 text-xs leading-5 font-semibold text-warn">
                       <span className="sr-only">: </span>
@@ -370,21 +397,40 @@ export function Sidebar({
   const rail = collapsed;
   const Toggle = rail ? ChevronsRight : ChevronsLeft;
 
+  const isAdmin = user.isAdmin;
+  // Without a host the deployment pages that are not about one host still show.
+  const loose = hostId ? [] : hostGroups.flatMap((g) => g.items.filter((i) => i.global));
+
   return (
     <div className="flex h-full flex-col border-r border-line bg-chrome">
-      <Link to="/" title={rail ? APP_NAME : undefined} className={`flex h-16 shrink-0 items-center gap-3 ${rail ? "justify-center" : "px-5"}`}>
-        <Logo size={rail ? 32 : 36} />
-        <span className={rail ? "sr-only" : "truncate text-xl font-bold tracking-tight"}>{APP_NAME}</span>
+      <Link
+        to="/"
+        aria-label={`${APP_NAME}, all hosts`}
+        title={rail ? APP_NAME : undefined}
+        className={`flex h-16 shrink-0 items-center ${rail ? "justify-center" : "px-5"}`}
+      >
+        {rail ? <Logo size={32} /> : <Wordmark height={36} />}
       </Link>
-      <div className={`min-h-0 flex-1 overflow-y-auto pb-4 ${rail ? "px-2.5 pt-1" : "px-4"}`}>
+      <div className={`min-h-0 flex-1 overflow-y-auto pb-4 ${rail ? "px-2.5 pt-1" : "px-3"}`}>
         {hostId && <HostNav hostId={hostId} rail={rail} />}
         <nav aria-label="Main">
-          <GroupLabel rail={rail}>Administration</GroupLabel>
+          {loose.length > 0 && (
+            <>
+              <GroupLabel rail={rail}>Deployment</GroupLabel>
+              <ul className="space-y-0.5">
+                {loose.map((i) => (
+                  <NavItem key={i.label} to={i.to} end={i.end} icon={i.icon} label={i.label} rail={rail} />
+                ))}
+              </ul>
+            </>
+          )}
+          <GroupLabel rail={rail}>{adminGroup.label}</GroupLabel>
           <ul className="space-y-0.5">
-            <NavItem to="/" end icon={Server} label="Hosts" rail={rail} />
-            <NavItem to="/settings/registries" icon={Library} label="Registries" rail={rail} />
-            {user.isAdmin && <NavItem to="/settings/users" icon={Users} label="Users and teams" rail={rail} />}
-            <NavItem to="/settings" end icon={Settings} label="Settings" rail={rail} />
+            {adminGroup.items
+              .filter((i) => isAdmin || !i.adminOnly)
+              .map((i) => (
+                <NavItem key={i.label} to={i.to} end={i.end} icon={i.icon} label={i.label} rail={rail} />
+              ))}
           </ul>
         </nav>
       </div>

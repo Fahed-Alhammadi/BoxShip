@@ -5,6 +5,7 @@ import type { AgentUpdate, SystemUpdate, UpdateJob } from "../../api/types";
 import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
 import { B4AuthAs, b4Calls, b4Job, b4System, B4_JOB, B4_REMOTE } from "../../components/updates/b4Fixtures";
 import { SELF_UPDATE_JOB_KEY } from "../../components/updates/RestartOverlay";
+import { formatDate } from "../../format";
 import { BoxShipUpdatesPage } from "./BoxShipUpdatesPage";
 
 beforeEach(() => sessionStorage.clear());
@@ -59,7 +60,7 @@ describe("BoxShipUpdatesPage", () => {
   it("is for admins only", () => {
     const fetch = api(b4System());
     renderPage(false);
-    expect(screen.getByRole("heading", { name: "BoxShip updates" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "BoxShip maintenance" })).toBeInTheDocument();
     expect(screen.getByText("Only administrators can update BoxShip.")).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -175,6 +176,30 @@ describe("BoxShipUpdatesPage", () => {
     api(b4System({ available: { ...available, downloaded: false } }));
     renderPage();
     expect(await screen.findByText(/Not downloaded yet/)).toBeInTheDocument();
+  });
+
+  it("shows a failed download apart from the offer, with the next try", async () => {
+    const nextAttempt = "2026-12-16T10:15:00Z";
+    api(
+      b4System({
+        available: { ...available, downloaded: false },
+        download: { state: "failed", error: "pull: registry timeout", failures: 2, nextAttempt },
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText("BoxShip 1.1.0 is available.")).toBeInTheDocument();
+    const failed = screen.getByText("Download failed").closest("[role=status]") as HTMLElement;
+    expect(failed).toHaveTextContent("pull: registry timeout");
+    expect(failed).toHaveTextContent("Failed 2 times.");
+    expect(failed).toHaveTextContent(`Next try at ${formatDate(nextAttempt)}.`);
+    expect(screen.getByRole("button", { name: "Update server" })).toBeEnabled();
+  });
+
+  it("shows no download failure without one", async () => {
+    api(b4System({ available: { ...available, downloaded: false } }));
+    renderPage();
+    expect(await screen.findByText(/Not downloaded yet/)).toBeInTheDocument();
+    expect(screen.queryByText("Download failed")).not.toBeInTheDocument();
   });
 
   it("lists agents with reasons and hides Update all agents until the server is updated", async () => {

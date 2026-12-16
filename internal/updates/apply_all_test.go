@@ -65,7 +65,7 @@ func TestB2PlanAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, it := range items {
+	for _, it := range items.Items {
 		got = append(got, string(it.Kind)+":"+it.Target)
 	}
 	want := "container:c1 container:c2 container:c3 container:c4 container:c5 stack:blog"
@@ -89,7 +89,7 @@ func TestB2PlanAllOwnProjectNeighbour(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, it := range items {
+	for _, it := range items.Items {
 		got = append(got, string(it.Kind)+":"+it.Target)
 	}
 	want := "container:boxship container:c1 container:c2 container:c3 container:c4 container:c5 container:neighbour stack:blog"
@@ -102,7 +102,8 @@ func TestB2UpdateAllStopsAtFirstFailure(t *testing.T) {
 	e, news := b2NewAllEnv(t)
 	e.fake.Behaviors[news["c3"]] = dockertest.Behavior{ExitAfter: 1}
 	job, err := e.all()
-	if err == nil || job.Status != JobRolledBack || !strings.Contains(job.Error, "c3") {
+	// c1 and c2 were updated: the job is not a clean rollback.
+	if err == nil || job.Status != JobFailed || !strings.Contains(job.Error, "c3") {
 		t.Fatalf("%v %s %q\n%s", err, job.Status, job.Error, b2Steps(job))
 	}
 	var got []string

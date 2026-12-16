@@ -8,7 +8,7 @@ import { ErrorBanner, IconButton, iconButtonClass, table, TableMessage, When } f
 import { formatBytes } from "../../format";
 
 /**
- * Settings → BoxShip updates: the database copies made before server
+ * Settings → BoxShip maintenance: the database copies made before server
  * updates, to download or delete. Restoring one is done on the server
  * (docs/guide.md, "Backups"): BoxShip cannot swap its own database while
  * it runs.

@@ -1,17 +1,17 @@
 import { Suspense, useEffect, useState, type MouseEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useMatch } from "react-router";
-import { ChevronRight, Menu, Moon, Sun, X } from "lucide-react";
+import { Menu, Moon, Sun, X } from "lucide-react";
 import { useHost } from "../api/hosts";
 import { useLiveUpdates } from "../api/liveUpdates";
 import { displayName } from "../api/types";
 import { FORCED_PASSWORD_PATH } from "../config";
 import { useAuth } from "../auth/context";
-import { crumbsFor, tabTitleFor, useTabTitle } from "../tabTitle";
+import { crumbsFor, tabTitleFor, useTabTitle, type Crumb } from "../tabTitle";
 import { useTheme } from "../theme";
 import { Avatar } from "./Avatar";
 import { CommandPalette } from "./CommandPalette";
 import { PageFallback } from "./PageFallback";
-import { HostStatusBadge } from "./HostStatusBadge";
+import { HostStatusBadge, lastSeenText } from "./HostStatusBadge";
 import { HostSwitcher, Sidebar, useNavHost, useSidebarCollapsed } from "./Sidebar";
 import { Loading } from "./ui";
 
@@ -60,7 +60,7 @@ export function Layout() {
         <Sidebar hostId={navHost} collapsed={collapsed} onToggle={toggleCollapsed} />
       </aside>
 
-      {/* The top bar: where you are, which host, search, theme and account. */}
+      {/* The top bar: which host, then search, theme and account. Where you are is above the page title. */}
       <header
         className={`fixed top-0 right-0 left-0 z-20 flex h-16 items-center gap-2 border-b border-line bg-chrome px-3 sm:gap-3 sm:px-4 lg:px-8 ${
           collapsed ? "lg:left-16" : "lg:left-60"
@@ -69,34 +69,15 @@ export function Layout() {
         <button type="button" aria-label="Open navigation" onClick={() => setDrawer(true)} className={`${barButton} lg:hidden`}>
           <Menu className="size-5" />
         </button>
-        <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 sm:block">
-          <ol className="flex min-w-0 items-center gap-1.5 text-[0.9375rem]">
-            {crumbs.map((c, i) => {
-              const last = i === crumbs.length - 1;
-              return (
-                <li key={c.to} className={`flex items-center gap-1.5 ${last ? "min-w-0" : "shrink-0"}`}>
-                  {i > 0 && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted" />}
-                  {last ? (
-                    <span aria-current="page" className="truncate font-semibold">
-                      {c.label}
-                    </span>
-                  ) : (
-                    <Link to={c.to} className="text-muted hover:text-fg">
-                      {c.label}
-                    </Link>
-                  )}
-                </li>
-              );
-            })}
-            {host && (
-              <li className="ml-1.5 shrink-0">
-                <HostStatusBadge status={host.status} />
-              </li>
-            )}
-          </ol>
-        </nav>
-        <span className="flex-1 sm:hidden" />
-        <HostSwitcher hostId={navHost} />
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          <HostSwitcher hostId={navHost} />
+          {host && (
+            <span className="flex shrink-0 items-center gap-2">
+              <HostStatusBadge status={host.status} chip />
+              {lastSeenText(host) && <span className="hidden text-xs text-muted md:inline">{lastSeenText(host)}</span>}
+            </span>
+          )}
+        </div>
         <CommandPalette hostId={navHost} />
         <button
           type="button"
@@ -137,11 +118,46 @@ export function Layout() {
 
       <div className={`pt-16 ${collapsed ? "lg:pl-16" : "lg:pl-60"}`}>
         <main className="mx-auto w-full max-w-[1700px] p-4 sm:p-6 lg:p-8">
+          {crumbs.length > 1 && !state.user.mustChangePassword && <Breadcrumbs crumbs={crumbs} />}
           <Suspense fallback={<PageFallback />}>
             <Outlet />
           </Suspense>
         </main>
       </div>
     </div>
+  );
+}
+
+/**
+ * "Hosts / atlas / Overview" above the page title. The last step is plain
+ * text, also on a detail page: its own back link leads up from there.
+ */
+function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
+  return (
+    <nav aria-label="Breadcrumb" className="mb-3 lg:mb-4">
+      <ol className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+        {crumbs.map((c, i) => {
+          const here = i === crumbs.length - 1;
+          return (
+            <li key={i} className="flex min-w-0 items-center gap-2">
+              {i > 0 && (
+                <span aria-hidden="true" className="text-line-strong">
+                  /
+                </span>
+              )}
+              {here ? (
+                <span aria-current="page" className="truncate">
+                  {c.label}
+                </span>
+              ) : (
+                <Link to={c.to} className="truncate hover:text-fg hover:underline">
+                  {c.label}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }

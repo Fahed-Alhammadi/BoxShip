@@ -38,7 +38,7 @@ import {
   useListDraft,
 } from "./shared";
 
-const PARENT = { to: "/settings/users", label: "Users and teams" };
+const PARENT = { to: "/settings/users", label: "Users & teams" };
 
 /** Runs one request at a time and keeps its error and a short success notice. */
 function useAction() {
@@ -453,7 +453,7 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
   );
 }
 
-/** Settings → Users and teams → a user (admin). */
+/** Settings → Users & teams → a user (admin). */
 export function UserDetailPage() {
   const selfId = useAdminId();
   const { userId } = useParams();

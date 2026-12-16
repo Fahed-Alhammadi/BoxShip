@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
 import { Box, HardDrive, Network, Package, Server, type LucideProps } from "lucide-react";
 import type { ComponentType } from "react";
 import { eventsPath, isErrorFrame, prependCapped, wsUrl, type EngineEvent } from "../../api/events";
 import { sentenceCase } from "../../format";
-import { When } from "../ui";
+import { ButtonLink, When } from "../ui";
+import { DashCard } from "./KpiCard";
 
 const MAX_SHOWN = 8;
 /** How far back the list starts. The server keeps at most 24 h. */
@@ -67,7 +67,7 @@ function useRecentEvents(hostId: string, enabled: boolean): State {
   return state;
 }
 
-/** Host overview: what the engine did lately, newest first, with a link to Events. */
+/** Host overview: what the engine did lately, newest first, with a link to Activity. */
 export function RecentActivity({ hostId, online }: { hostId: string; online: boolean }) {
   const { status, events, message } = useRecentEvents(hostId, online);
   const page = `/hosts/${encodeURIComponent(hostId)}/events`;
@@ -78,15 +78,16 @@ export function RecentActivity({ hostId, online }: { hostId: string; online: boo
   else if (events.length === 0) empty = status === "live" ? `Nothing happened in the last ${SINCE_HOURS} hours.` : "Connecting to the event stream…";
 
   return (
-    <section aria-labelledby="dash-activity" className="min-w-0 rounded-lg border border-line bg-surface">
-      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <h2 id="dash-activity" className="text-base font-semibold">
-          Recent activity
-        </h2>
-        <Link to={page} className="shrink-0 text-sm font-medium text-accent hover:underline">
-          View all
-        </Link>
-      </div>
+    <DashCard
+      id="dash-activity"
+      title="Recent events"
+      flush
+      action={
+        <ButtonLink to={page} variant="soft" className="h-10 px-3 lg:h-9">
+          Activity
+        </ButtonLink>
+      }
+    >
       {events.length === 0 ? (
         <p className="px-5 py-6 text-sm text-muted">{empty}</p>
       ) : (
@@ -110,6 +111,6 @@ export function RecentActivity({ hostId, online }: { hostId: string; online: boo
           })}
         </ul>
       )}
-    </section>
+    </DashCard>
   );
 }
