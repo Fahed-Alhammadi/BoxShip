@@ -8,8 +8,9 @@ TMP_BASE="${TMPDIR:-/tmp}"
 WORK="${WORK:-${TMP_BASE%/}/boxship-screenshots}" # build output and run state, outside the repo
 RUN="$WORK/run"
 PORT=${RIG_PORT:-18080}  # another port: RIG_PORT=NNNNN and BOXSHIP_URL=http://127.0.0.1:NNNNN
-VERSION="${VERSION:-1.0.1}"
-NEWVERSION="${NEWVERSION:-1.0.2}"
+# The shots show the version being released (the repo's VERSION file) and offer the next patch.
+VERSION="${VERSION:-$(tr -d '[:space:]' <"$RIG/../../VERSION")}"
+NEWVERSION="${NEWVERSION:-${VERSION%.*}.$((${VERSION##*.} + 1))}"
 export ADMIN_PASSWORD="${ADMIN_PASSWORD:-Harbor-Light-2026}"
 
 [ -x "$WORK/bin/boxship" ] && [ -x "$WORK/bin/fakeengine" ] || { echo "run ./build.sh first" >&2; exit 1; }

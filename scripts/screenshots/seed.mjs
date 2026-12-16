@@ -5,7 +5,7 @@
 //   node seed.mjs reset-settings   Server settings back to defaults
 import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, rmSync, utimesSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { login, BASE } from "./tools/api.mjs";
@@ -249,7 +249,11 @@ for (let i = 0; i < 60; i++) {
 {
   const dir = join(RUN, "server", "backups");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  for (const [from, to, daysAgo] of [["0.9.0", "1.0.0", 6], ["1.0.0", "1.0.1", 1]]) {
+  // Named after the two releases before the running one (VERSION, else the repo's VERSION file).
+  const running = (process.env.VERSION ?? readFileSync(new URL("../../VERSION", import.meta.url), "utf8")).trim();
+  const [maj, min] = running.split(".").map(Number);
+  const earlier = (k) => `${maj}.${Math.max(min - k, 0)}.0`;
+  for (const [from, to, daysAgo] of [[earlier(2), earlier(1), 6], [earlier(1), running, 1]]) {
     const at = new Date(Date.now() - daysAgo * 86400e3);
     const stamp = at.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
     const file = join(dir, `backup-${from}-to-${to}-${stamp}.db`);

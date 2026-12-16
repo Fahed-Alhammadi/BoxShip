@@ -34,9 +34,10 @@ node tools/capture.mjs <outdir> main      # then settings / job, see "Screen map
 - URL `http://127.0.0.1:18080` (when that port is taken: `RIG_PORT=18081 BOXSHIP_URL=http://127.0.0.1:18081` for every step), admin **`admin` / `Harbor-Light-2026`** (`ADMIN_PASSWORD=… ./up.sh` to change).
 - Seeded users `jonas`, `lina`, `omar`, `sam` (admin, 2FA on): password `Seed-Password-2026`.
   `guest`: `Seed-Password-2026-init` (still has to change it → screen 31). `seed.mjs` prints sam's TOTP secret.
-- `VERSION=1.0.1` (default) is the running version on server, agent and the fake images;
-  `NEWVERSION=1.0.2` (default) is the "newer BoxShip" the fake registry offers (screens 2, 53).
-  Set both on `build.sh` and `up.sh` if you want other numbers (e.g. `VERSION=1.0.0 NEWVERSION=1.0.1` like the old shots).
+- `VERSION` (default: the repo's `VERSION` file, so the shots show the release being made) is the
+  running version on server, agent and the fake images; `NEWVERSION` (default: the next patch) is
+  the "newer BoxShip" the fake registry offers (screens 2, 53). Set both on `build.sh` and `up.sh`
+  for other numbers.
 - Helpers: `node seed.mjs reset-settings` (Server settings back to defaults), `node tools/probe.mjs` (GETs every read API, prints failures),
   `node tools/shoot.mjs <outdir> name=/path,… [dark]` (signed-in Playwright 1440×900 @2x shots;
   `{nas}` = media-nas host id, `{c:<name>}` / `{nc:<name>}` = container id on atlas / media-nas),
@@ -79,7 +80,7 @@ succeeds).
 Hub), `metricsIntervalSeconds=15`, `metricsDiskMinutes=1`, and writes 24 h of history straight
 into `run/server/boxship.db` (`metric_host`, `metric_containers`, `metric_container_samples`;
 1-minute points, 15 s for the last 3 h), then runs an update check on both hosts and the
-BoxShip self-update check (downloads the fake 1.0.2 image by digest).
+BoxShip self-update check (downloads the fake NEWVERSION image by digest).
 
 ## Screen map (60)
 
@@ -90,7 +91,7 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | # | File | Route / steps |
 |---|---|---|
 | 01 | sign-in | `/login`, signed out. |
-| 02 | hosts | `/` (3 hosts: atlas, edge-vps pending, media-nas; "11 updates", "BoxShip 1.0.2 is available"). Wait ~1 min after seeding so the sparklines have a live tail. |
+| 02 | hosts | `/` (3 hosts: atlas, edge-vps pending, media-nas; "11 updates", "BoxShip NEWVERSION is available"). Wait ~1 min after seeding so the sparklines have a live tail. |
 | 03 | host-overview | `/hosts/local`. |
 | 04 | containers | `/hosts/local/containers`. |
 | 05 | container-info | `/hosts/local/containers/<nextcloud>` (Info tab). |
@@ -141,7 +142,7 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | 63 | update-check-result | `/hosts/local/updates` → **Check now** → the notice "Check finished. N workloads ready · … Nothing was updated…" (waits out the one-check-a-minute limit). Taken right after 50. |
 | 51 | container-update | `/hosts/local/containers/<grafana>` (banner "A newer image is available"). |
 | 52 | update-job | on 51 click **Update** → confirm → job dialog until "done" (works fully: pull by digest, rollback pin, tag move, recreate, health). Uses up grafana's update. |
-| 53 | boxship-updates | `/settings/updates` (1.0.2 downloaded, **Update server**, agents table: media-nas "already on the target version"). Do NOT click Update server. |
+| 53 | boxship-updates | `/settings/updates` (NEWVERSION downloaded, **Update server**, agents table: media-nas "already on the target version"). Do NOT click Update server. |
 | 54 | settings-server-updates | after reset-settings, `/settings/server` scrolled to Image updates + BoxShip updates. |
 | 55 | containers-selected | `/hosts/local/containers` with grafana, prometheus and node-exporter ticked (the bar with Start, Stop, Restart, Remove). |
 | 56 | account-passkeys | `/settings/account` scrolled to Passkeys (none added: a passkey needs a real authenticator). |

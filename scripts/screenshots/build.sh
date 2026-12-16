@@ -5,14 +5,14 @@
 #   3. web UI build in the copy, then the boxship binary (server + agent)
 #   4. the fake Docker Engine API (fakeengine/)
 # Needs Go (on PATH, or GOENV=<file to source>), Node 22+ and npm.
-# Usage: ./build.sh            (VERSION=1.0.1 by default)
+# Usage: ./build.sh            (VERSION from the repo's VERSION file by default)
 #        VERSION=1.0.2 ./build.sh
 set -euo pipefail
 RIG="$(cd "$(dirname "$0")" && pwd)"
 REPO="${REPO:-$(cd "$RIG/../.." && pwd)}"
 TMP_BASE="${TMPDIR:-/tmp}"
 WORK="${WORK:-${TMP_BASE%/}/boxship-screenshots}" # build output and run state, outside the repo
-VERSION="${VERSION:-1.0.1}"
+VERSION="${VERSION:-$(tr -d '[:space:]' <"$REPO/VERSION")}"
 if [ -n "${GOENV:-}" ]; then
   # shellcheck disable=SC1090
   source "$GOENV"
