@@ -58,9 +58,9 @@ type Orchestrator struct {
 	// tests replace it).
 	agentHTTP func(hostID string) (*http.Client, bool)
 
-	mu    sync.Mutex
-	offer *offer          // the newest BoxShip image found for the server
-	tried map[string]bool // digests whose download was tried
+	mu       sync.Mutex
+	offer    *offer              // the newest BoxShip image found for the server
+	attempts map[string]*attempt // background download failures, by digest
 
 	dlMu     sync.Mutex    // one check or download at a time
 	checking *checkRun     // the running Check; nil when none
@@ -81,7 +81,7 @@ func New(c Config) *Orchestrator {
 	if c.SocketGID == nil {
 		c.SocketGID = statGID
 	}
-	o := &Orchestrator{cfg: c, tried: map[string]bool{}, kick: make(chan struct{}, 1)}
+	o := &Orchestrator{cfg: c, attempts: map[string]*attempt{}, kick: make(chan struct{}, 1)}
 	if c.Hub != nil {
 		o.agentHTTP = c.Hub.AgentHTTP
 	}

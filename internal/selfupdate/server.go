@@ -156,6 +156,9 @@ func (o *Orchestrator) Status(ctx context.Context) SystemUpdate {
 	}
 	if off := o.offerFor(si); off != nil {
 		out.Available = off.available()
+		if !off.downloaded {
+			out.Download = o.downloadState(off.digest)
+		}
 	}
 	out.LastJob = o.lastJob(ctx, updates.JobServer, "")
 	return out
