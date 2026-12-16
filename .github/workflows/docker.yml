@@ -212,7 +212,7 @@ jobs:
           ref="ghcr.io/fahed-alhammadi/boxship@$CANDIDATE"
           docker pull --platform linux/amd64 "$ref"
           docker tag "$ref" boxship:ci
-          docker image inspect -f '{{json .RepoDigests}}' boxship:ci | grep -qF "$CANDIDATE" \
+          grep -qF "$CANDIDATE" <<<"$(docker image inspect -f '{{json .RepoDigests}}' boxship:ci)" \
             || { echo "::error::boxship:ci is not the candidate $CANDIDATE"; exit 1; }
 
       - name: Check docker-compose.yaml and agent/docker-compose.yaml
