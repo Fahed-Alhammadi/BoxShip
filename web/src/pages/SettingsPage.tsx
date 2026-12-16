@@ -71,7 +71,7 @@ export function SettingsPage() {
                 <Users />
               </Tile>
             }
-            title="Users and teams"
+            title="Users & teams"
             detail="Accounts, roles and host access"
           />
           <NavRow
@@ -101,7 +101,7 @@ export function SettingsPage() {
                 <CircleArrowUp />
               </Tile>
             }
-            title="BoxShip updates"
+            title="BoxShip maintenance"
             detail="New versions for this installation and its agents"
           />
         </RowGroup>

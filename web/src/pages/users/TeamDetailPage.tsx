@@ -20,7 +20,7 @@ import {
   useListDraft,
 } from "./shared";
 
-const PARENT = { to: "/settings/users?tab=teams", label: "Users and teams" };
+const PARENT = { to: "/settings/users?tab=teams", label: "Users & teams" };
 
 /** Rename form, re-seeded whenever the team's name changes (keyed by it). */
 function RenameTeamForm({ team, busy, onRename }: { team: Team; busy: boolean; onRename: (name: string) => void }) {
@@ -202,7 +202,7 @@ function TeamDetail({ team }: { team: Team }) {
   );
 }
 
-/** Settings → Users and teams → a team (admin). */
+/** Settings → Users & teams → a team (admin). */
 export function TeamDetailPage() {
   const selfId = useAdminId();
   const { teamId } = useParams();

@@ -139,7 +139,7 @@ describe("TeamDetailPage", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Delete team" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete team" }));
-    expect(await screen.findByRole("heading", { name: "Users and teams" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Users & teams" })).toBeInTheDocument();
     expect(b3Writes(fetchFn)).toEqual([["DELETE", "/api/teams/7?expectName=ops", undefined]]);
   });
 

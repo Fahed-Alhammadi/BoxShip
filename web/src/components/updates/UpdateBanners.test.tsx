@@ -82,7 +82,7 @@ describe("ContainerUpdateBanner", () => {
       b4Target({ containers: [{ id: B4_ID_SELF, name: "boxship", managed: false, protected: true, state: "running" }] }),
     ]);
     renderContainer(true, B4_ID_SELF);
-    expect(await screen.findByRole("link", { name: "Settings → BoxShip updates" })).toHaveAttribute("href", "/settings/updates");
+    expect(await screen.findByRole("link", { name: "Settings → BoxShip maintenance" })).toHaveAttribute("href", "/settings/updates");
     expect(screen.queryByRole("button", { name: "Update" })).not.toBeInTheDocument();
     expect(fetch.mock.calls.every(([, i]) => (i?.method ?? "GET") === "GET")).toBe(true);
   });
