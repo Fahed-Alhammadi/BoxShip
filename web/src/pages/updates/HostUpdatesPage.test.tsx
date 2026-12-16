@@ -330,8 +330,8 @@ describe("HostUpdatesPage", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Check now" }));
     expect(await screen.findByText(/A check never updates anything/)).toBeInTheDocument();
-    expect(await screen.findByText(/Check finished\. 2 updates are ready\. Nothing was updated/, undefined, { timeout: 6000 })).toBeInTheDocument();
-    expect(screen.getByText(/1 image could not be checked/)).toBeInTheDocument();
+    expect(await screen.findByText(/Check finished\. 2 workloads ready\. Nothing was updated/, undefined, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.getByText(/1 workload could not be checked/)).toBeInTheDocument();
   }, 10_000);
 
   it("tells when an automatic item will update", async () => {
@@ -401,7 +401,7 @@ describe("HostUpdatesPage", () => {
   it("words a check's result", () => {
     const autoWeb = b4Target({ containers: [{ ...web.containers[0], auto: true }] });
     expect(checkResultText([autoWeb, blog], "Dec 14, 9:00 PM")).toBe(
-      "Check finished. 2 updates are ready. Nothing was updated: use Update when you are ready. 1 set to Automatic will update at the next scheduled check (Dec 14, 9:00 PM).",
+      "Check finished. 2 workloads ready · 1 automatic. Nothing was updated: review the updates when you are ready. The automatic one updates at the next scheduled check (Dec 14, 9:00 PM).",
     );
     expect(checkResultText([pinned])).toBe("Check finished. Everything that can be checked is up to date.");
     expect(checkResultText([self])).toBe("Check finished. Everything that can be checked is up to date.");
