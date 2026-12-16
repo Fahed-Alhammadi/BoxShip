@@ -103,6 +103,27 @@ function RestartResult({
   );
 }
 
+/** A background download of the new version that failed; BoxShip tries again later. */
+function DownloadFailed({
+  download,
+}: {
+  download: NonNullable<SystemUpdate["download"]>;
+}) {
+  return (
+    <div
+      role="status"
+      className="space-y-1 rounded-md border border-warn bg-warn-bg px-3 py-2.5 text-sm text-warn"
+    >
+      <p className="font-medium">Download failed</p>
+      {download.error && <p className="[overflow-wrap:anywhere]">{download.error}</p>}
+      <p>
+        {download.failures > 1 ? `Failed ${download.failures} times. ` : ""}
+        Next try at {formatDate(download.nextAttempt)}. Update server downloads it now.
+      </p>
+    </div>
+  );
+}
+
 function JobLine({
   job,
   onOpen,
@@ -374,44 +395,49 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
               </pre>
             </div>
           ) : avail ? (
-            <div className="space-y-2 rounded-md border border-accent/30 bg-accent/5 px-3 py-2.5 text-sm">
-              <p className="font-medium">
-                BoxShip{" "}
-                {avail.version !== "unknown"
-                  ? avail.version
-                  : shortDigest(avail.digest)}{" "}
-                is available.
-              </p>
-              <p className="text-muted">
-                {avail.downloaded
-                  ? "Downloaded and ready to install."
-                  : "Not downloaded yet: it is downloaded when you update."}
-                {avail.changelogUrl && (
-                  <>
-                    {" "}
-                    <a
-                      href={avail.changelogUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-accent hover:underline"
-                    >
-                      What's new<span aria-hidden="true"> ↗</span>
-                      <span className="sr-only"> (opens in a new tab)</span>
-                    </a>
-                  </>
-                )}
-              </p>
-              <Button
-                variant="primary"
-                disabled={!canAct}
-                onClick={() => {
-                  setBackupFirst(true);
-                  setPending({ kind: "server" });
-                }}
-              >
-                Update server
-              </Button>
-            </div>
+            <>
+              <div className="space-y-2 rounded-md border border-accent/30 bg-accent/5 px-3 py-2.5 text-sm">
+                <p className="font-medium">
+                  BoxShip{" "}
+                  {avail.version !== "unknown"
+                    ? avail.version
+                    : shortDigest(avail.digest)}{" "}
+                  is available.
+                </p>
+                <p className="text-muted">
+                  {avail.downloaded
+                    ? "Downloaded and ready to install."
+                    : "Not downloaded yet: it is downloaded when you update."}
+                  {avail.changelogUrl && (
+                    <>
+                      {" "}
+                      <a
+                        href={avail.changelogUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-accent hover:underline"
+                      >
+                        What's new<span aria-hidden="true"> ↗</span>
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    </>
+                  )}
+                </p>
+                <Button
+                  variant="primary"
+                  disabled={!canAct}
+                  onClick={() => {
+                    setBackupFirst(true);
+                    setPending({ kind: "server" });
+                  }}
+                >
+                  Update server
+                </Button>
+              </div>
+              {sys.download?.state === "failed" && !avail.downloaded && (
+                <DownloadFailed download={sys.download} />
+              )}
+            </>
           ) : (
             <p className="flex items-center gap-2 text-sm">
               <Badge tone="ok">Up to date</Badge>
@@ -570,8 +596,8 @@ export function BoxShipUpdatesPage() {
   return (
     <section className={settingsPage.wide}>
       <SettingsHeader
-        title="BoxShip updates"
-        description="New versions for this installation and its agents. Nothing is updated without a click."
+        title="BoxShip maintenance"
+        description="New versions for this installation and its agents, and database backups. Nothing is updated without a click."
       />
       {!isAdmin ? (
         <p className="text-sm text-muted">
