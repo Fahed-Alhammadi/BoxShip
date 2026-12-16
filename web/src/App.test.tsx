@@ -49,6 +49,7 @@ describe("App routes", () => {
     ["/hosts/local/images", /^Images$/],
     ["/hosts/local/images/build", /^Build an image$/],
     ["/hosts/local/networks", /^Networks$/],
+    ["/hosts/local/ports", /^Ports$/],
     ["/hosts/local/volumes", /^Volumes$/],
   ];
   it.each(cases)("%s renders its page", async (route, heading) => {

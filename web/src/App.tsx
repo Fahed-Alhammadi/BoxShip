@@ -32,6 +32,7 @@ const ImageDetailPage = lazyPage(() => import("./pages/images/ImageDetailPage"),
 const ImagesPage = lazyPage(() => import("./pages/images/ImagesPage"), "ImagesPage");
 const NetworkDetailPage = lazyPage(() => import("./pages/networks/NetworkDetailPage"), "NetworkDetailPage");
 const NetworksPage = lazyPage(() => import("./pages/networks/NetworksPage"), "NetworksPage");
+const PortsPage = lazyPage(() => import("./pages/ports/PortsPage"), "PortsPage");
 const RegistriesPage = lazyPage(() => import("./pages/registries/RegistriesPage"), "RegistriesPage");
 const RegistryDetailPage = lazyPage(() => import("./pages/registries/RegistryDetailPage"), "RegistryDetailPage");
 const ServerSettingsPage = lazyPage(() => import("./pages/ServerSettingsPage"), "ServerSettingsPage");
@@ -74,6 +75,7 @@ export function App() {
           <Route path="images/build" element={<ImageBuildPage />} />
           <Route path="images/:imageId" element={<ImageDetailPage />} />
           <Route path="updates" element={<HostUpdatesPage />} />
+          <Route path="ports" element={<PortsPage />} />
           <Route path="networks" element={<NetworksPage />} />
           <Route path="networks/:networkId" element={<NetworkDetailPage />} />
           <Route path="volumes" element={<VolumesPage />} />
