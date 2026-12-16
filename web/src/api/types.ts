@@ -638,6 +638,13 @@ export interface UpdateJobItem {
   hostId?: string;
   status: UpdateJobStatus | "pending" | "skipped";
   error?: string;
+  /** The digest the item was updated to (stacks: sorted, comma-joined). Absent in older jobs. */
+  digest?: string;
+  /** Image ID before and after the update, when the server recorded them. */
+  previousImage?: string;
+  newImage?: string;
+  /** A stack's services and their images before and after. */
+  services?: { service: string; previousImage?: string; newImage?: string }[];
 }
 
 /** GET /api/updates/jobs/{id} */

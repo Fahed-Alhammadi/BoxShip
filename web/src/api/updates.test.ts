@@ -8,10 +8,13 @@ import {
   isFinalJob,
   isOutdated,
   normalizeHostUpdates,
+  normalizePlan,
   normalizeSummary,
+  PlanChangedError,
   parseRetryAfter,
   RateLimitedError,
   unignoreUpdate,
+  updateAllOnHost,
   updateStack,
 } from "./updates";
 
@@ -99,5 +102,44 @@ describe("update API calls", () => {
     await expect(updateStack("local", "blog", { db: "sha256:2" })).resolves.toEqual({ jobId: "0123456789abcdef" });
     expect(fetch.mock.calls[1][0]).toBe("/api/hosts/local/stacks/blog/update");
     expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({ services: { db: "sha256:2" } });
+  });
+});
+
+describe("reviewed update plan", () => {
+  it("normalises the plan and drops items it cannot run", () => {
+    expect(
+      normalizePlan({
+        items: [
+          { kind: "stack", target: "monitoring", digest: "sha256:a,sha256:b", services: [{ service: "grafana", container: "g", image: "grafana", digest: "sha256:a" }] },
+          { kind: "server", target: "x" },
+          { kind: "container", target: "" },
+        ],
+        incomplete: true,
+        unreadable: ["db", 3],
+        limit: 500,
+      }),
+    ).toEqual({
+      items: [
+        { kind: "stack", target: "monitoring", digest: "sha256:a,sha256:b", services: [{ service: "grafana", container: "g", image: "grafana", digest: "sha256:a" }] },
+      ],
+      incomplete: true,
+      unreadable: ["db"],
+      limit: 500,
+    });
+    expect(normalizePlan(null)).toEqual({ items: [], incomplete: false, unreadable: [], limit: 0 });
+  });
+
+  it("posts the reviewed items and reports a changed plan", async () => {
+    const fetch = mockFetch(() => jsonResponse(202, { jobId: "abc" }));
+    const items = [{ kind: "container" as const, target: "web", digest: "sha256:2" }];
+    await expect(updateAllOnHost("local", items)).resolves.toEqual({ jobId: "abc" });
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe("/api/hosts/local/updates/all");
+    expect(JSON.parse(String(init?.body))).toEqual({ items });
+
+    mockFetch(() => jsonResponse(409, { error: "the updates changed", code: "plan-changed" }));
+    await expect(updateAllOnHost("local", items)).rejects.toBeInstanceOf(PlanChangedError);
+    mockFetch(() => jsonResponse(409, { error: "another update runs" }));
+    await expect(updateAllOnHost("local", items)).rejects.not.toBeInstanceOf(PlanChangedError);
   });
 });
