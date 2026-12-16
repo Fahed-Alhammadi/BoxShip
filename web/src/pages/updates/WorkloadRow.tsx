@@ -90,7 +90,7 @@ function Automation({ w, nextRun, lastAuto }: { w: Workload; nextRun?: string; l
       )}
       {last && lastAuto && (
         <p>
-          Last automatic update: {last.label.toLowerCase()}, {formatDate(lastAuto.endedAt ?? lastAuto.startedAt)}.
+          Last automatic update: {last.label} ({formatDate(lastAuto.endedAt ?? lastAuto.startedAt)}).
         </p>
       )}
     </div>
@@ -216,14 +216,14 @@ export function WorkloadRow(props: RowProps) {
         data-workload={w.key}
         className="hover:bg-surface-2/60 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:px-4 max-sm:py-3"
       >
-        <th scope="row" className={`${table.td} text-left font-normal max-sm:col-start-1 max-sm:p-0`}>
-          <div className="flex flex-wrap items-center gap-x-2">
+        <th scope="row" className={`${table.td} text-left font-normal max-sm:contents`}>
+          <div className="flex flex-wrap items-center gap-x-2 max-sm:col-start-1 max-sm:row-start-1">
             <Link to={to} className={table.name}>
               {unitTarget(w.unit)}
             </Link>
             {own && <Badge tone="idle">BoxShip</Badge>}
           </div>
-          <p className="mt-0.5 truncate text-xs text-muted sm:max-w-[22rem]" title={under}>
+          <p className="mt-0.5 truncate text-xs text-muted max-sm:col-start-1 max-sm:row-start-2 sm:max-w-[22rem]" title={under}>
             {under}
           </p>
           <button
@@ -232,13 +232,13 @@ export function WorkloadRow(props: RowProps) {
             aria-controls={detailsId}
             aria-label={`${toggleText} of ${unitLabel(w.unit)}`}
             onClick={onToggle}
-            className="mt-1 inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-accent hover:underline max-sm:min-h-10"
+            className="mt-1 inline-flex cursor-pointer items-center gap-1 justify-self-start rounded-sm text-xs font-medium text-accent hover:underline max-sm:col-start-1 max-sm:row-start-4 max-sm:min-h-10"
           >
             <ChevronDown aria-hidden="true" className={`size-3.5 transition-transform motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`} />
             {toggleText}
           </button>
         </th>
-        <td className={`${table.td} max-sm:col-start-1 max-sm:p-0 max-sm:pt-1.5`}>
+        <td className={`${table.td} max-sm:col-start-1 max-sm:row-start-3 max-sm:p-0 max-sm:pt-1.5`}>
           <ChangeChip w={w} />
           {w.state === "error" && w.targets.find((t) => t.status === "error")?.reason && (
             <p className="mt-1 max-w-[20rem] text-xs text-warn">{w.targets.find((t) => t.status === "error")?.reason}</p>
@@ -248,14 +248,14 @@ export function WorkloadRow(props: RowProps) {
         <td className={`${table.td} max-sm:hidden`}>
           <AutoControl w={w} isAdmin={isAdmin} busy={props.busy} onAction={onAction} />
         </td>
-        <td className={`${table.td} text-right max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1 max-sm:self-center max-sm:p-0`}>
+        <td className={`${table.td} text-right max-sm:col-start-2 max-sm:row-span-4 max-sm:row-start-1 max-sm:self-center max-sm:p-0`}>
           {isReviewable(w) ? (
             <Button disabled={!canAct} aria-label={`Review ${unitLabel(w.unit)}`} onClick={() => onReview(w)}>
               Review
             </Button>
           ) : own && w.state === "update" ? (
             isAdmin ? (
-              <Link to="/settings/updates" className="text-sm font-medium text-accent hover:underline">
+              <Link to="/settings/updates" className="text-sm font-medium whitespace-nowrap text-accent hover:underline">
                 BoxShip updates
               </Link>
             ) : (

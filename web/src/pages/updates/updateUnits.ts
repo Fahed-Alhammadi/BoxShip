@@ -121,7 +121,11 @@ export function workloadsOf(targets: UpdateTarget[]): Workload[] {
     w.state = stateOf(w.targets);
     w.services.sort((a, b) => a.service.localeCompare(b.service));
   }
-  return out.sort((a, b) => stateOrder[a.state] - stateOrder[b.state] || workloadName(a).localeCompare(workloadName(b)));
+  // BoxShip's own container last in its group: it is not updated from here.
+  const own = (w: Workload) => (isOwnWorkload(w) ? 1 : 0);
+  return out.sort(
+    (a, b) => stateOrder[a.state] - stateOrder[b.state] || own(a) - own(b) || workloadName(a).localeCompare(workloadName(b)),
+  );
 }
 
 /** The workload's own name (no "stack" in front). */

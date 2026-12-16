@@ -135,15 +135,15 @@ describe("HostUpdatesPage", () => {
     expect(screen.getByRole("heading", { name: /atlas/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Needs attention (4)" })).toHaveAttribute("aria-selected", "true");
     const r = rows();
-    expect(r.map((x) => x.getAttribute("data-workload"))).toEqual(["s:blog", `c:${B4_ID_SELF}`, `c:${"a".repeat(64)}`, `c:${"6".repeat(64)}`]);
+    expect(r.map((x) => x.getAttribute("data-workload"))).toEqual(["s:blog", `c:${"a".repeat(64)}`, `c:${B4_ID_SELF}`, `c:${"6".repeat(64)}`]);
     expect(r[0]).toHaveTextContent("1 service changed");
-    expect(r[2]).toHaveTextContent("New image available");
+    expect(r[1]).toHaveTextContent("New image available");
     expect(r[3]).toHaveTextContent("Could not be checked");
     expect(r[3]).toHaveTextContent("sign-in needed");
     expect(screen.getByText(/^Last checked/)).toBeInTheDocument();
     // BoxShip's own container has no Review here.
-    expect(within(r[1]).queryByRole("button", { name: /^Review/ })).not.toBeInTheDocument();
-    expect(within(r[1]).getByText("BoxShip")).toBeInTheDocument();
+    expect(within(r[2]).queryByRole("button", { name: /^Review/ })).not.toBeInTheDocument();
+    expect(within(r[2]).getByText("BoxShip")).toBeInTheDocument();
     expect(screen.getByText(/BoxShip's own containers update from/)).toBeInTheDocument();
   });
 
@@ -366,7 +366,7 @@ describe("HostUpdatesPage", () => {
     });
     renderPage();
     expect(await screen.findByText(/^Updates automatically at the next scheduled check \(.+\)\.$/)).toBeInTheDocument();
-    expect(await screen.findByText(/^Last automatic update: done,/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Last automatic update: Done \(/)).toBeInTheDocument();
   });
 
   it("ignores a version and shows it again from the disclosure", async () => {
