@@ -246,7 +246,9 @@ jobs:
       - name: Smoke test of image updates (local registry; checker, update, automatic and manual rollback, stack without pull, Update all, restart recovery, server self-update and a broken release, agents)
         run: bash scripts/docker-smoke-updates.sh boxship:ci
 
-  # Tag runs only, after the smoke tests passed: tag the tested digest. Nothing is rebuilt.
+  # Tag runs only, after the smoke tests passed: tag the tested digest and sign it (keyless
+  # cosign: a short-lived certificate for this workflow on this tag, logged in Rekor). Nothing
+  # is rebuilt.
   release:
     needs: [image, docker]
     if: github.event_name == 'push' && github.ref_type == 'tag'
@@ -255,6 +257,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # keyless signing: the job's OIDC token gets the signing certificate
     env:
       DIGEST: ${{ needs.image.outputs.digest }}
       VERSION: ${{ needs.image.outputs.version }}
@@ -281,6 +284,9 @@ jobs:
             [ "$got" = "$DIGEST" ] || { echo "::error::$t is $got, want the tested $DIGEST"; exit 1; }
             echo "$t -> $DIGEST"
           done
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the tested image (keyless)
+        run: cosign sign --yes "ghcr.io/fahed-alhammadi/boxship@$DIGEST"
 
   # Tag runs only, after the image tags moved: the GitHub release for the tag. The only job that
   # may write to the repository (a release needs contents: write).

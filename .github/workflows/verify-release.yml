@@ -1,6 +1,8 @@
 # Checks a published release the way a new user gets it: scripts/verify-release.sh pulls the
 # image without a registry login (amd64 pulled and run; arm64 listed), checks its labels, starts
-# it with only the required settings and the hardened flags, and signs in over plain HTTP.
+# it with only the required settings and the hardened flags, and signs in over plain HTTP. It
+# also checks the image's cosign signature: made by docker.yml on the tag vX.Y.Z of this repo.
+# Releases before signing was added have no signature, so this step fails for them.
 # Started by the tag run's verify job after the GitHub release exists; run it by hand from
 # Actions → Verify release → Run workflow (for example after making the package public).
 # Needs the ghcr.io package to be public: until then it fails and says so.
@@ -39,3 +41,11 @@ jobs:
             || { echo "::error::'$VERSION' is not X.Y.Z or X.Y.Z-pre"; exit 1; }
       - name: Verify the published image
         run: bash scripts/verify-release.sh "$VERSION"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify the image signature
+        run: |
+          cosign verify \
+            --certificate-identity-regexp "^https://github\.com/Fahed-Alhammadi/BoxShip/\.github/workflows/docker\.yml@refs/tags/v${VERSION//./\\.}\$" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "ghcr.io/fahed-alhammadi/boxship:$VERSION" > /dev/null
+          echo "ghcr.io/fahed-alhammadi/boxship:$VERSION is signed by docker.yml on v$VERSION"
