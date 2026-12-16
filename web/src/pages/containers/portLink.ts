@@ -21,7 +21,10 @@ export function portUrl(address: string, publicPort: number, bindIp = "", type =
   if (!address || !publicPort || type !== "tcp") return null;
   if (bindIp === "::1" || bindIp.startsWith("127.")) return null;
   const scheme = HTTPS_PORTS.has(publicPort) ? "https" : "http";
-  const host = address.includes(":") ? `[${address}]` : address;
+  // window.location.hostname gives an IPv6 literal with its brackets ("[2001:db8::1]"); take them off first.
+  const bare = address.startsWith("[") && address.endsWith("]") ? address.slice(1, -1) : address;
+  if (!bare) return null;
+  const host = bare.includes(":") ? `[${bare}]` : bare;
   const standard = (scheme === "http" && publicPort === 80) || (scheme === "https" && publicPort === 443);
   return `${scheme}://${host}${standard ? "" : `:${publicPort}`}/`;
 }

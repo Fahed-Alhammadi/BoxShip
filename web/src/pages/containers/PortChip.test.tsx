@@ -44,7 +44,20 @@ describe("portUrl", () => {
     ["nas", 443, "https://nas/"],
     ["nas", 8443, "https://nas:8443/"],
     ["2001:db8::1", 8080, "http://[2001:db8::1]:8080/"],
-  ])("%s port %d → %s", (address, port, want) => expect(portUrl(address, port)).toBe(want));
+    ["[2001:db8::1]", 8443, "https://[2001:db8::1]:8443/"],
+    ["[2001:db8::1]", 443, "https://[2001:db8::1]/"],
+  ])("%s port %d → %s", (address, port, want) => {
+    const url = portUrl(address, port);
+    expect(url).toBe(want);
+    expect(() => new URL(url ?? "")).not.toThrow();
+  });
+
+  it("gives no link for loopback bindings or UDP, also with an IPv6 address", () => {
+    expect(portUrl("[2001:db8::1]", 8080, "127.0.0.1")).toBeNull();
+    expect(portUrl("[2001:db8::1]", 8080, "::1")).toBeNull();
+    expect(portUrl("[2001:db8::1]", 8080, "0.0.0.0", "udp")).toBeNull();
+    expect(portUrl("[]", 8080)).toBeNull();
+  });
 
   it("has no link without an address or a published port", () => {
     expect(portUrl("", 8080)).toBeNull();

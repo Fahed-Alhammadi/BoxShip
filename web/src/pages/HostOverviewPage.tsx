@@ -1,27 +1,26 @@
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { Box, CircleArrowUp, Layers, Package, RefreshCw } from "lucide-react";
+import { Box, Cable, ChevronDown, CircleAlert, Package, RefreshCw } from "lucide-react";
 import { api } from "../api/client";
 import { useContainerList } from "../api/containers";
-import { hostPath, useHost, useOverview, type DiskUsage, type DiskUsageRow } from "../api/hosts";
-import { useHostHistory, useMetricsSummary } from "../api/metrics";
+import { useImages } from "../api/images";
+import { hostPath, useHost, useOverview, type DiskUsage, type DiskUsageRow, type HostInfo } from "../api/hosts";
 import { useStacks } from "../api/stacks";
-import type { MetricsRange } from "../api/types";
-import { useUpdatesSummary } from "../api/updates";
-import { formatBytes } from "../format";
-import { ContainersCard } from "../components/dashboard/ContainersCard";
-import { Dot, KpiCard } from "../components/dashboard/KpiCard";
+import type { Host } from "../api/types";
+import { useHostUpdateJobs, useUpdatesSummary } from "../api/updates";
+import { formatBytes, sentenceCase } from "../format";
+import { HostResourcesCard } from "../components/dashboard/HostResourcesCard";
+import { InventoryCard } from "../components/dashboard/InventoryCard";
+import { KpiCard } from "../components/dashboard/KpiCard";
+import { jobWorkloads, LatestUpdateCard, latestWorkloadJob } from "../components/dashboard/LatestUpdateCard";
 import { RecentActivity } from "../components/dashboard/RecentActivity";
-import { timeAgo } from "../components/HostStatusBadge";
-import { clampRange, RangePicker, useRetentionHours } from "../components/metrics/common";
-import { everyText } from "../components/metrics/ContainerHistory";
-import { column, timeWindow } from "../components/metrics/ContainerHistory";
-import { LazyTimeSeriesChart } from "../components/charts/LazyTimeSeriesChart";
-import { ResourcesCard } from "../components/metrics/ResourcesCard";
+import { lastSeenText, timeAgo } from "../components/HostStatusBadge";
 import { concerns } from "../components/NeedsAttention";
-import { HostUpdatesCard } from "../components/updates/HostUpdatesCard";
-import { Button, Card, ErrorBanner, PageHeader } from "../components/ui";
+import { jobLook, jobTitle } from "../components/updates/shared";
+import { UpdateJobDialog } from "../components/updates/UpdateJobDialog";
+import { Button, ErrorBanner, Facts, PageHeader } from "../components/ui";
+import { publishedBindings } from "./ports/bindings";
 
 const diskQuery = (hostId: string, refresh: number) => ({
   queryKey: ["disk-usage", hostId, refresh],
@@ -29,106 +28,162 @@ const diskQuery = (hostId: string, refresh: number) => ({
   staleTime: 60_000,
 });
 
-/** The four figures at the top: containers, stacks, images and updates. */
+/** "Docker Engine 29.1 · Ubuntu 24.04 LTS · Local socket": what answers on this host and how BoxShip reaches it. */
+export function engineLine(info: Pick<HostInfo, "serverVersion" | "os"> | undefined, host: Pick<Host, "kind" | "agent" | "engine"> | undefined): string {
+  const version = info?.serverVersion || host?.engine?.version;
+  const os = info?.os || "";
+  const via = host?.kind === "local" ? "Local socket" : host?.kind === "agent" ? `Agent${host.agent?.version ? ` ${host.agent.version}` : ""}` : "";
+  return [version ? `Docker Engine ${version}` : "", os, via].filter(Boolean).join(" · ");
+}
+
+/** The four figures: containers, local images, port bindings and pending updates. */
 function Figures({ hostId, base }: { hostId: string; base: string }) {
   const info = useOverview(hostId).data;
   const list = useContainerList(hostId, { refetchInterval: 15_000 });
-  const stacks = useStacks(hostId);
-  const disk = useQuery(diskQuery(hostId, 0));
+  const images = useImages(hostId);
   const updates = useUpdatesSummary();
 
-  const trouble = Array.isArray(list.data) ? concerns(list.data).length : 0;
-  const managed = Array.isArray(stacks.data?.stacks) ? stacks.data.stacks : null;
-  const external = Array.isArray(stacks.data?.external) ? stacks.data.external.length : 0;
-  const deployed = managed?.filter((s) => s.status !== "not-deployed").length ?? 0;
-  const failed = managed?.filter((s) => s.lastError !== "").length ?? 0;
+  const containers = Array.isArray(list.data) ? list.data : null;
+  const unused = Array.isArray(images.data) ? images.data.filter((i) => !i.inUse).length : null;
+  const bindings = containers ? publishedBindings(containers).length : null;
   const up = updates.data?.hosts.find((h) => h.hostId === hostId);
-
-  const states: [string, number, string][] = info
+  const states: [string, number][] = info
     ? [
-        ["running", info.info.running, "bg-ok"],
-        ["paused", info.info.paused, "bg-warn"],
-        ["stopped", info.info.stopped, "bg-box-idle"],
+        ["running", info.info.running],
+        ["paused", info.info.paused],
+        ["stopped", info.info.stopped],
       ]
     : [];
+
+  let updateLine: ReactNode = null;
+  if (updates.data) {
+    if (!up) updateLine = "This host has not been checked yet.";
+    else if (up.running) updateLine = "Checking now…";
+    else if (up.available > 0)
+      updateLine = `${up.available} ${up.available === 1 ? "container" : "containers"} ready${up.stacks > 0 ? `, in ${up.stacks} ${up.stacks === 1 ? "stack" : "stacks"}` : ""}`;
+    else if (up.errors > 0) updateLine = `${up.errors} could not be checked`;
+    else if (up.lastRun) updateLine = <span title={`Checked ${timeAgo(up.lastRun)}`}>Inventory is current</span>;
+    else updateLine = "Not checked yet.";
+  }
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <KpiCard title="Containers" to={`${base}/containers`} icon={Box} value={info?.info.containers ?? null}>
-        <ul className="flex flex-wrap gap-x-3 gap-y-1">
-          {states
-            .filter(([k, n]) => n > 0 || k !== "paused")
-            .map(([k, n, c]) => (
-              <li key={k} className="flex items-center gap-1.5">
-                <Dot className={c} />
-                <Link to={`${base}/containers?state=${k}`}>
-                  {n} {k}
-                </Link>
-              </li>
-            ))}
-          {trouble > 0 && (
-            <li className="flex items-center gap-1.5 text-bad">
-              <Dot className="bg-bad" />
-              {trouble} in trouble
-            </li>
-          )}
-        </ul>
+        {info && (
+          <span className="figures">
+            {states
+              .filter(([k, n]) => n > 0 || k !== "paused")
+              .map(([k, n], i) => (
+                <span key={k}>
+                  {i > 0 && " · "}
+                  <Link to={`${base}/containers?state=${k}`}>
+                    {n} {k}
+                  </Link>
+                </span>
+              ))}
+          </span>
+        )}
       </KpiCard>
-      <KpiCard title="Stacks" to={`${base}/stacks`} icon={Layers} value={managed ? managed.length : null}>
-        {stacks.error ? (
-          "Stacks are not available on this host."
-        ) : managed ? (
-          <ul className="flex flex-wrap gap-x-3 gap-y-1">
-            <li className="flex items-center gap-1.5">
-              <Dot className="bg-ok" />
-              {deployed} deployed
-            </li>
-            {failed > 0 && (
-              <li className="flex items-center gap-1.5 text-bad">
-                <Dot className="bg-bad" />
-                {failed} failed
-              </li>
-            )}
-            {external > 0 && <li>{external} not managed here</li>}
-          </ul>
-        ) : null}
+      <KpiCard title="Local images" to={`${base}/images`} icon={Package} value={info?.info.images ?? null}>
+        {unused !== null ? `${unused} unused` : images.error ? "Image list not available" : null}
       </KpiCard>
-      <KpiCard title="Images" to={`${base}/images`} icon={Package} value={info?.info.images ?? null}>
-        {disk.data ? `${formatBytes(disk.data.images.size)} on disk, ${formatBytes(disk.data.images.reclaimable)} not in use` : info ? "Measuring size…" : null}
+      <KpiCard title="Port bindings" to={`${base}/ports`} icon={Cable} value={bindings}>
+        {bindings !== null ? "Published on this host" : null}
       </KpiCard>
       <KpiCard
-        title="Updates"
+        title="Pending updates"
         to={`${base}/updates`}
-        icon={CircleArrowUp}
+        icon={RefreshCw}
         value={up ? up.available : null}
         tone={up && up.available > 0 ? "text-warn" : ""}
       >
-        {!updates.data
-          ? null
-          : !up
-            ? "This host has not been checked yet."
-            : up.running
-              ? "Checking now…"
-              : !updates.data.enabled
-                ? "Background checks are off."
-                : up.lastRun
-                  ? `Checked ${timeAgo(up.lastRun)}`
-                  : "Not checked yet."}
+        {updateLine}
       </KpiCard>
     </div>
   );
 }
 
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
+/**
+ * What needs a look first, above everything else: containers in trouble,
+ * a failed update, a stack that failed to deploy, images that could not be
+ * checked. Nothing shows when all is well. A host that is not connected is
+ * explained by the banner above the page.
+ */
+function Attention({ hostId, base }: { hostId: string; base: string }) {
+  const list = useContainerList(hostId, { refetchInterval: 15_000 });
+  const stacks = useStacks(hostId);
+  const jobs = useHostUpdateJobs(hostId);
+  const updates = useUpdatesSummary();
+  const [jobOpen, setJobOpen] = useState<string | null>(null);
+
+  const trouble = Array.isArray(list.data) ? concerns(list.data) : [];
+  const failedStacks = Array.isArray(stacks.data?.stacks) ? stacks.data.stacks.filter((s) => s.lastError !== "") : [];
+  const job = latestWorkloadJob(jobs.data);
+  const jobBad = job && (job.status === "failed" || job.status === "rolled-back" || job.status === "interrupted") ? job : undefined;
+  const checkErrors = updates.data?.hosts.find((h) => h.hostId === hostId)?.errors ?? 0;
+
+  const items: ReactNode[] = [];
+  for (const c of trouble.slice(0, 4))
+    items.push(
+      <>
+        <Link to={`${base}/containers/${encodeURIComponent(c.id)}`} className="font-semibold text-fg hover:underline">
+          {c.name}
+        </Link>{" "}
+        <span className="text-muted">{c.what.toLowerCase()}</span>
+      </>,
+    );
+  if (trouble.length > 4)
+    items.push(
+      <Link to={`${base}/containers`} className="text-accent hover:underline">
+        {trouble.length - 4} more containers
+      </Link>,
+    );
+  if (jobBad) {
+    const names = jobWorkloads(jobBad);
+    items.push(
+      <>
+        <span className="font-semibold">{names.length > 0 ? names.join(" + ") : jobTitle(jobBad)}</span>{" "}
+        <span className="text-muted">update {jobLook(jobBad.status).label.toLowerCase()}</span>{" "}
+        <button type="button" onClick={() => setJobOpen(jobBad.id)} className="cursor-pointer font-medium text-accent hover:underline">
+          View job
+        </button>
+      </>,
+    );
+  }
+  for (const s of failedStacks.slice(0, 3))
+    items.push(
+      <>
+        <Link to={`${base}/stacks/${encodeURIComponent(s.name)}`} className="font-semibold text-fg hover:underline">
+          {s.name}
+        </Link>{" "}
+        <span className="text-muted">stack failed to deploy</span>
+      </>,
+    );
+  if (checkErrors > 0)
+    items.push(
+      <Link to={`${base}/updates`} className="text-accent hover:underline">
+        {checkErrors} {checkErrors === 1 ? "image" : "images"} could not be checked for updates
+      </Link>,
+    );
+
+  if (items.length === 0) return null;
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted">{k}</dt>
-          <dd className="min-w-0 break-words">{v || "—"}</dd>
-        </div>
-      ))}
-    </dl>
+    <section aria-labelledby="needs-attention" className="rounded-lg border border-bad/40 bg-bad-bg/60 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+        <h2 id="needs-attention" className="flex items-center gap-2 text-sm font-bold text-bad">
+          <CircleAlert aria-hidden="true" className="size-4" />
+          Needs attention
+        </h2>
+        <ul className="flex min-w-0 flex-1 flex-wrap gap-x-5 gap-y-1 text-sm">
+          {items.map((it, i) => (
+            <li key={i} className="min-w-0 [overflow-wrap:anywhere]">
+              {it}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {jobOpen && <UpdateJobDialog jobId={jobOpen} onClose={() => setJobOpen(null)} />}
+    </section>
   );
 }
 
@@ -141,6 +196,7 @@ const diskRows: [keyof DiskUsage, string][] = [
 
 const diskColors = ["bg-chart-1", "bg-chart-2", "bg-ok", "bg-box-idle"];
 
+/** Disk use by Docker, measured on demand (it can take a few seconds). */
 function DiskUse({ hostId }: { hostId: string }) {
   const [refresh, setRefresh] = useState(0);
   const q = useQuery(diskQuery(hostId, refresh));
@@ -194,10 +250,10 @@ function DiskUse({ hostId }: { hostId: string }) {
               </tr>
             </thead>
             <tbody>
-              {diskRows.map(([key, label]) => (
+              {diskRows.map(([key, label], i) => (
                 <tr key={key} className="border-t border-line">
                   <th scope="row" className="px-5 py-2.5 font-medium">
-                    <span aria-hidden="true" className={`mr-2 inline-block size-2 rounded-xs ${diskColors[diskRows.findIndex(([k]) => k === key)]}`} />
+                    <span aria-hidden="true" className={`mr-2 inline-block size-2 rounded-xs ${diskColors[i]}`} />
                     {label}
                   </th>
                   {row(q.data[key])}
@@ -211,59 +267,42 @@ function DiskUse({ hostId }: { hostId: string }) {
   );
 }
 
-/** The host's CPU over the range in view, as one large chart; the other series are on the Metrics page. */
-function Usage({ hostId, range, onRange }: { hostId: string; range: MetricsRange; onRange: (r: MetricsRange) => void }) {
-  const retention = useRetentionHours();
-  const history = useHostHistory(hostId, range);
-  const summary = useMetricsSummary();
-  const data = history.data && typeof history.data === "object" && !Array.isArray(history.data) ? history.data : undefined;
-  const points = Array.isArray(data?.host?.points) ? data.host.points : [];
-  const latest = summary.data?.hosts?.find((h) => h?.hostId === hostId)?.latest ?? null;
-
-  let body: ReactNode;
-  if (history.isPending) body = <p className="text-sm text-muted">Reading history…</p>;
-  else if (history.error && !data) body = <p className="text-sm text-muted">History is not available: {history.error.message}</p>;
-  else if (!data || points.length === 0)
-    body = (
-      <p className="rounded-lg border border-dashed border-line-strong px-3 py-8 text-center text-sm text-muted">
-        No history yet. BoxShip samples this host {everyText(summary.data?.interval ?? 60)}; the chart fills in from the next sample.
-      </p>
-    );
-  else {
-    const step = data.host?.step ?? 60;
-    const { from, to } = timeWindow(points, step, range, history.dataUpdatedAt / 1000);
-    body = (
-      <LazyTimeSeriesChart
-        bare
-        title="CPU"
-        detail="of all CPUs"
-        unit="percent"
-        top={100}
-        height={200}
-        times={points.map((p) => p.t)}
-        step={step}
-        from={from}
-        to={to}
-        series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]}
-      />
-    );
-  }
-
-  if (summary.data?.enabled === false) return null; // the Resources card says how to turn it on
+/** The engine's own facts, folded away: the line under the title already names the engine and the OS. */
+function EngineDetails({ info, base, networks, volumes }: { info: HostInfo; base: string; networks: number; volumes: number }) {
   return (
-    <Card
-      as="h2"
-      title={
-        <span className="flex items-baseline gap-3">
-          Resource usage
-          {latest?.cpu != null && <span className="figures text-sm font-normal text-muted">CPU {Math.round(latest.cpu)} % now</span>}
-        </span>
-      }
-      actions={<RangePicker value={range} onChange={onRange} retentionHours={retention} />}
-      className="min-w-0"
-    >
-      {body}
-    </Card>
+    <details className="group min-w-0 rounded-lg border border-line bg-surface">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 [&::-webkit-details-marker]:hidden">
+        <h2 className="text-base font-semibold">Engine details</h2>
+        <ChevronDown aria-hidden="true" className="size-4 text-muted transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="border-t border-line p-5">
+        <Facts
+          rows={[
+            ["Docker", info.serverVersion],
+            ["API", info.apiVersion],
+            ["OS", info.os],
+            ["Kernel", info.kernelVersion],
+            ["Architecture", info.arch],
+            ["CPUs", info.cpus],
+            ["Memory", formatBytes(info.memTotal)],
+            ["Storage driver", info.storageDriver],
+            ["Root dir", <span className="font-mono text-code">{info.dockerRootDir}</span>],
+            [
+              "Volumes",
+              <Link to={`${base}/volumes`} className="text-accent hover:underline">
+                {volumes}
+              </Link>,
+            ],
+            [
+              "Networks",
+              <Link to={`${base}/networks`} className="text-accent hover:underline">
+                {networks}
+              </Link>,
+            ],
+          ]}
+        />
+      </div>
+    </details>
   );
 }
 
@@ -273,20 +312,24 @@ export function HostOverviewPage() {
   const qc = useQueryClient();
   const { host } = useHost(hostId);
   const { data, error, isPending, dataUpdatedAt, isFetching } = useOverview(hostId);
-  const retention = useRetentionHours();
-  const [picked, setPicked] = useState<MetricsRange>("6h");
-  const range = clampRange(picked, retention);
-  const history = useHostHistory(hostId, range).data;
-  const points = history && !Array.isArray(history) && Array.isArray(history.host?.points) ? history.host.points : undefined;
+  const online = !host || host.status === "online";
+  const seen = lastSeenText(host);
+  const line = engineLine(data?.info, host);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Overview"
+        title="Host overview"
         description={
-          data
-            ? `Docker ${data.info.serverVersion} on ${data.info.os}, ${data.info.cpus} CPUs, ${formatBytes(data.info.memTotal)} memory.`
-            : undefined
+          <>
+            {line}
+            {!online && (
+              <>
+                {line && " · "}
+                {seen ? `Offline, ${seen.charAt(0).toLowerCase()}${seen.slice(1)}` : sentenceCase(host?.status ?? "offline")}
+              </>
+            )}
+          </>
         }
         actions={
           <>
@@ -295,57 +338,27 @@ export function HostOverviewPage() {
                 Updated {new Date(dataUpdatedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
               </span>
             )}
-            <Button onClick={() => void qc.invalidateQueries()} disabled={isFetching}>
+            <Button onClick={() => void qc.invalidateQueries()} disabled={isFetching || !online} title={online ? undefined : "The host is not connected"}>
               <RefreshCw aria-hidden="true" className="size-4" strokeWidth={1.75} />
               Refresh all
             </Button>
           </>
         }
       />
+      <Attention hostId={hostId} base={base} />
       {error && <ErrorBanner>{error.message}</ErrorBanner>}
-      {isPending && !error && <p className="text-sm text-muted">Reading the host…</p>}
-      {data && <Figures hostId={hostId} base={base} />}
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
-        <Usage hostId={hostId} range={range} onRange={setPicked} />
-        <ResourcesCard hostId={hostId} points={points} />
+      {isPending && !error && online && <p className="text-sm text-muted">Reading the host…</p>}
+      <Figures hostId={hostId} base={base} />
+      <div className="grid grid-cols-1 items-stretch gap-4 sm:gap-6 xl:grid-cols-2">
+        <LatestUpdateCard hostId={hostId} />
+        <HostResourcesCard hostId={hostId} cpus={data?.info.cpus} memTotal={data?.info.memTotal} />
       </div>
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <HostUpdatesCard hostId={hostId} />
-        <RecentActivity hostId={hostId} online={host?.status === "online"} />
+      <InventoryCard hostId={hostId} />
+      <RecentActivity hostId={hostId} online={host?.status === "online"} />
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-2">
+        <DiskUse hostId={hostId} />
+        {data && <EngineDetails info={data.info} base={base} networks={data.networks} volumes={data.volumes} />}
       </div>
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
-        <ContainersCard hostId={hostId} />
-        {data && (
-          <Card as="h2" title="Engine">
-            <Facts
-              rows={[
-                ["Docker", data.info.serverVersion],
-                ["API", data.info.apiVersion],
-                ["OS", data.info.os],
-                ["Kernel", data.info.kernelVersion],
-                ["Architecture", data.info.arch],
-                ["CPUs", data.info.cpus],
-                ["Memory", formatBytes(data.info.memTotal)],
-                ["Storage driver", data.info.storageDriver],
-                ["Root dir", <span className="font-mono text-code">{data.info.dockerRootDir}</span>],
-                [
-                  "Volumes",
-                  <Link to={`${base}/volumes`} className="text-accent hover:underline">
-                    <span>{data.volumes}</span>
-                  </Link>,
-                ],
-                [
-                  "Networks",
-                  <Link to={`${base}/networks`} className="text-accent hover:underline">
-                    <span>{data.networks}</span>
-                  </Link>,
-                ],
-              ]}
-            />
-          </Card>
-        )}
-      </div>
-      <DiskUse hostId={hostId} />
     </div>
   );
 }

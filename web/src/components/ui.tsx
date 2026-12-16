@@ -1,7 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router";
-import { ArrowDown, ArrowUp, Check, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X } from "lucide-react";
 import { formatDate, formatDay, formatExact } from "../format";
 
 /**
@@ -25,11 +25,22 @@ const dot: Record<Tone, string> = {
   idle: "rounded-full border-[1.5px] border-idle",
 };
 
-/** Status chip: the text carries the meaning, the dot and color reinforce it. */
-export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+/** The same states on a soft fill, for a status that stands alone (top bar, overview inventory). */
+const chips = {
+  ok: "border-transparent bg-ok-bg px-2 font-semibold text-ok",
+  warn: tones.warn,
+  bad: tones.bad,
+  idle: "border-transparent bg-idle-bg px-2 font-semibold text-muted",
+} as const;
+
+/**
+ * Status chip: the text carries the meaning, the dot and color reinforce it.
+ * `chip` puts ok and idle states on a soft fill too.
+ */
+export function Badge({ tone, chip = false, children }: { tone: Tone; chip?: boolean; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border text-xs leading-5 whitespace-nowrap ${tones[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border text-xs leading-5 whitespace-nowrap ${(chip ? chips : tones)[tone]}`}
     >
       <span aria-hidden="true" className={`inline-block size-1.5 shrink-0 ${dot[tone]}`} />
       {children}
@@ -37,7 +48,7 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   );
 }
 
-type Variant = "default" | "primary" | "danger" | "destructive" | "ghost";
+type Variant = "default" | "primary" | "danger" | "destructive" | "ghost" | "soft";
 
 const variants: Record<Variant, string> = {
   default: "border-line-strong bg-transparent text-fg hover:bg-surface-2 hover:border-muted/50",
@@ -46,6 +57,8 @@ const variants: Record<Variant, string> = {
   /** Solid red: the confirm button of a destructive dialog. */
   destructive: "border-transparent bg-danger text-primary-fg hover:bg-danger-hover",
   ghost: "border-transparent bg-transparent text-muted hover:bg-idle-bg hover:text-fg",
+  /** Accent on a soft fill: the quiet "go to" button in a card's header (Resources, Containers, Activity). */
+  soft: "border-transparent bg-accent-soft text-accent hover:border-accent/30",
 };
 
 /** Shared look of buttons and button-styled links. */
@@ -188,12 +201,12 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0 space-y-1.5">
+      <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="font-wide text-2xl font-bold sm:text-3xl">{title}</h2>
+          <h2 className="font-wide text-2xl font-bold sm:text-3xl lg:text-5xl">{title}</h2>
           {children}
         </div>
-        {description && <p className="text-sm text-muted">{description}</p>}
+        {description && <p className="text-sm text-muted lg:text-base">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -359,6 +372,75 @@ export function FilterToggle({
       </span>
       {children}
     </label>
+  );
+}
+
+/**
+ * The secondary filters of a list behind one "Filters" button; `active`
+ * (how many of them hide rows) shows on the button. Closes on Escape or a
+ * click outside.
+ */
+export function FilterMenu({ active = 0, children }: { active?: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-md border bg-bg px-3 text-sm font-medium transition-colors hover:bg-surface-2 ${
+          active > 0 ? "border-accent text-accent" : "border-line text-fg"
+        }`}
+      >
+        <ListFilter aria-hidden="true" className="size-4" />
+        Filters
+        {active > 0 && (
+          <span className="figures rounded-full bg-accent-soft px-1.5 text-xs leading-5">
+            <span className="sr-only">, </span>
+            {active}
+            <span className="sr-only"> on</span>
+          </span>
+        )}
+        <ChevronDown aria-hidden="true" className="size-4 text-muted" />
+      </button>
+      {open && (
+        <div className="absolute top-full right-0 z-30 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-pop [&_select]:w-full">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One active filter as a chip with a button that clears it; `clearLabel` names that button. */
+export function FilterChip({ clearLabel, onClear, children }: { clearLabel: string; onClear: () => void; children: ReactNode }) {
+  return (
+    <span className="inline-flex h-10 items-center gap-1 rounded-md bg-accent-soft pr-1 pl-2.5 lg:h-8 text-xs font-medium text-accent">
+      {children}
+      <button
+        type="button"
+        aria-label={clearLabel}
+        title={clearLabel}
+        onClick={onClear}
+        className="inline-flex size-8 cursor-pointer items-center justify-center rounded-sm hover:bg-accent/15 lg:size-6"
+      >
+        <X aria-hidden="true" className="size-3.5" />
+      </button>
+    </span>
   );
 }
 
