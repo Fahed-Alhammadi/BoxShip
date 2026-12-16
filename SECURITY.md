@@ -89,4 +89,23 @@ BoxShip is self-hosted, so the admin's setup matters as much as the code:
   stack secrets.
 - **Keep `.env` private.** It holds your passwords; never commit it or share it.
 
+## Verify an image
+
+Release images are signed with [cosign](https://docs.sigstore.dev/cosign/) keyless signing. The release
+workflow signs the image after its tests pass. The signature says the image was built by `docker.yml` in this
+repository on a version tag. Releases from before signing was added have no signature.
+
+To check an image yourself, install cosign and run:
+
+```sh
+cosign verify \
+  --certificate-identity-regexp '^https://github\.com/Fahed-Alhammadi/BoxShip/\.github/workflows/docker\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/fahed-alhammadi/boxship:X.Y.Z
+```
+
+Replace `X.Y.Z` with the version. A good image prints the verified signature; any other result means the image
+did not come from this repository's release workflow. BoxShip's own update in Settings does not check the
+signature yet.
+
 © 2026 Fahed Alhammadi. All rights reserved.
