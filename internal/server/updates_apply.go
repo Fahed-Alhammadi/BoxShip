@@ -10,8 +10,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -348,10 +350,43 @@ func (s *server) handleStackRollbackForget(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleHostUpdateAll is POST /api/hosts/{hostID}/updates/all → 202
-// {jobId}: every container and stack with an update, one at a time,
-// stopping at the first failure.
-func (s *server) handleHostUpdateAll(w http.ResponseWriter, r *http.Request) {
+// planChangedMessage answers a confirmed Update all whose reviewed items
+// changed (409, code planChanged).
+const (
+	planChangedMessage = "The updates changed since you reviewed them. Review them again."
+	planChanged        = "plan-changed"
+	maxUpdateAllBody   = 1 << 20
+)
+
+// errPlanChanged stops a confirmed Update all before its job is saved.
+var errPlanChanged = errors.New(planChangedMessage)
+
+// planItem is one item of GET …/updates/plan and of the approved list in
+// POST …/updates/all.
+type planItem struct {
+	Kind     updates.JobKind       `json:"kind"`
+	Target   string                `json:"target"`
+	Digest   string                `json:"digest"`
+	Services []updates.PlanService `json:"services,omitempty"`
+}
+
+// hostPlan is GET /api/hosts/{hostID}/updates/plan.
+type hostPlan struct {
+	Items      []planItem `json:"items"`
+	Incomplete bool       `json:"incomplete"`
+	Unreadable []string   `json:"unreadable"`
+	Limit      int        `json:"limit"`
+}
+
+// planKey identifies an item as reviewed: kind, target and digest.
+func planKey(kind updates.JobKind, target, digest string) string {
+	return string(kind) + "\x00" + target + "\x00" + digest
+}
+
+// handleHostUpdatePlan is GET /api/hosts/{hostID}/updates/plan: what
+// Update all would update now, in the order it runs (read only). The
+// confirmation sends the reviewed items back.
+func (s *server) handleHostUpdatePlan(w http.ResponseWriter, r *http.Request) {
 	h, api, ok := s.hostFor(w, r)
 	if !ok || !s.updaterReady(w) {
 		return
@@ -360,15 +395,134 @@ func (s *server) handleHostUpdateAll(w http.ResponseWriter, r *http.Request) {
 		s.writeUpdateError(w, updates.ErrHostOffline, "host")
 		return
 	}
-	ctx := r.Context()
-	u, _ := currentUser(ctx)
-	j, err := s.Jobs.Start(ctx, updates.JobHostAll, h.ID, h.Name, u.ID)
+	plan, err := s.Updater.PlanAll(r.Context(), h.ID)
 	if err != nil {
 		s.writeUpdateError(w, err, "host")
 		return
 	}
+	out := hostPlan{Items: make([]planItem, 0, len(plan.Items)), Incomplete: plan.Incomplete(),
+		Unreadable: append([]string{}, plan.Unreadable...), Limit: updates.MaxJobItems}
+	for _, it := range plan.Items {
+		pi := planItem{Kind: it.Kind, Target: it.Target, Digest: it.Digest}
+		if it.Kind == updates.JobStack {
+			pi.Services = append([]updates.PlanService{}, it.Services...)
+		}
+		out.Items = append(out.Items, pi)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// approvedItems validates the reviewed items of a confirmed Update all and
+// returns their keys. On failure the answer is written.
+func approvedItems(w http.ResponseWriter, items []planItem) (map[string]bool, bool) {
+	if len(items) == 0 {
+		writeError(w, http.StatusBadRequest, "choose at least one item to update")
+		return nil, false
+	}
+	if len(items) > updates.MaxJobItems {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("at most %d items at a time", updates.MaxJobItems))
+		return nil, false
+	}
+	keys := make(map[string]bool, len(items))
+	for _, it := range items {
+		switch it.Kind {
+		case updates.JobContainer:
+			if !validate.ContainerName(it.Target) {
+				writeError(w, http.StatusBadRequest, "invalid container name")
+				return nil, false
+			}
+			if !validate.Digest(it.Digest) {
+				writeError(w, http.StatusBadRequest, "invalid digest")
+				return nil, false
+			}
+		case updates.JobStack:
+			if !validate.StackName(it.Target) {
+				writeError(w, http.StatusBadRequest, "invalid stack name")
+				return nil, false
+			}
+			digests := strings.Split(it.Digest, ",")
+			if len(digests) > updates.MaxStackServices {
+				writeError(w, http.StatusBadRequest, "invalid digest")
+				return nil, false
+			}
+			for _, d := range digests {
+				if !validate.Digest(d) {
+					writeError(w, http.StatusBadRequest, "invalid digest")
+					return nil, false
+				}
+			}
+		default:
+			writeError(w, http.StatusBadRequest, "kind must be container or stack")
+			return nil, false
+		}
+		keys[planKey(it.Kind, it.Target, it.Digest)] = true
+	}
+	return keys, true
+}
+
+// handleHostUpdateAll is POST /api/hosts/{hostID}/updates/all → 202
+// {jobId}: every container and stack with an update, one at a time,
+// stopping at the first failure. An optional body {items: [{kind,
+// target, digest}]} (from GET …/updates/plan) limits the job to exactly
+// those items: when one of them is gone or its digest changed, nothing
+// starts and the answer is 409 {code: "plan-changed"}.
+func (s *server) handleHostUpdateAll(w http.ResponseWriter, r *http.Request) {
+	h, api, ok := s.hostFor(w, r)
+	if !ok || !s.updaterReady(w) {
+		return
+	}
+	var body struct {
+		Items []planItem `json:"items"`
+	}
+	if !decodeOptionalJSON(w, r, maxUpdateAllBody, &body) {
+		return
+	}
+	var approved map[string]bool
+	if body.Items != nil {
+		if approved, ok = approvedItems(w, body.Items); !ok {
+			return
+		}
+	}
+	if h.Status != hosts.Online || api == nil {
+		s.writeUpdateError(w, updates.ErrHostOffline, "host")
+		return
+	}
+	ctx := r.Context()
+	u, _ := currentUser(ctx)
 	req := updates.AllRequest{HostID: h.ID, User: u, RegistryAuth: s.authFor(h.ID), Stack: s.prepareStackUpdate(h.ID, u),
 		LockContainer: func(hostID, containerID string) (func(), bool) { return lockRecreate(hostID + "/" + containerID) }}
+	var check func(ctx context.Context) error
+	if approved != nil {
+		// Planned again under the host's lock: the job runs exactly the
+		// reviewed items, or nothing when one of them changed.
+		check = func(ctx context.Context) error {
+			plan, err := s.Updater.PlanAll(ctx, h.ID)
+			if err != nil {
+				return err
+			}
+			found := 0
+			for _, it := range plan.Items {
+				if approved[planKey(it.Kind, it.Target, it.Digest)] {
+					found++
+				}
+			}
+			if found != len(approved) {
+				return errPlanChanged
+			}
+			req.Planned = &plan
+			req.Only = func(it updates.AllItem) bool { return approved[planKey(it.Kind, it.Target, it.Digest)] }
+			return nil
+		}
+	}
+	j, err := s.Jobs.StartChecked(ctx, updates.JobHostAll, h.ID, h.Name, u.ID, check)
+	if errors.Is(err, errPlanChanged) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": planChangedMessage, "code": planChanged})
+		return
+	}
+	if err != nil {
+		s.writeUpdateError(w, err, "host")
+		return
+	}
 	s.runUpdateJob(r, j, nil, func(ctx context.Context) { _ = s.Updater.UpdateAll(ctx, j, req) })
 	writeJSON(w, http.StatusAccepted, jobStarted{JobID: j.ID()})
 }

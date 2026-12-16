@@ -14,3 +14,9 @@ import "net/http"
 func NewTestHub(c HubConfig, registryURL, realmURL string, transport http.RoundTripper) *Hub {
 	return newHub(c, registryURL, realmURL, transport)
 }
+
+// SetResultsForTest makes u read check results from fn instead of its
+// checker (other packages' tests).
+func (u *Updater) SetResultsForTest(fn func(hostID, ref, imageID string) (Check, bool)) {
+	u.results = fn
+}
