@@ -1,5 +1,56 @@
 # Changelog
 
+## Unreleased
+
+**Updates you can trust, and a clearer layout.**
+
+### Changed
+
+- **A new layout.** The menu is grouped as Host (Overview, Containers, Stacks, Updates, Activity),
+  Infrastructure (Images, Ports, Networks, Volumes, Resources, GPUs), Deployment (Templates,
+  Registries) and Administration (Hosts, Maintenance, Users & teams, Settings). The top bar shows
+  the host and whether it is online, and the page path sits above each title. Host settings moved
+  into the host menu. Every old address still works.
+- **Host overview leads with what needs a look**: four figures (containers, images, published
+  ports, pending updates), the latest update with its job, host resources, the container
+  inventory and recent events. A strip on top appears only when something is wrong.
+- **Containers**: search and filters sit beside the list, active filters show as chips, other
+  filters are in one Filters menu, and the project chart can be folded away.
+- **The Updates page lists workloads, not images.** A container or a stack is one row; a stack
+  opens to show its services. Tabs: Needs attention, All workloads, History. Image digests and
+  registry messages are in each row's details.
+- **Update all runs exactly what you reviewed.** The review lists the workloads that restart and
+  the services that change, as the server plans them. If something changed since you opened it,
+  BoxShip asks you to review again instead of updating more than you saw.
+- **Settings → BoxShip updates is now BoxShip maintenance.**
+
+### Added
+
+- **Ports page**: every published port of the host with its address, host port, container port
+  and protocol; ports bound to loopback are marked, and ports that are only exposed inside Docker
+  have their own section.
+- **Update history shows what ran**: the image before and after for each container and each stack
+  service, and counts such as "1 updated · 1 failed · 1 restored".
+- **Release images are signed** (keyless cosign). `SECURITY.md` shows how to verify one.
+- **A failed BoxShip download is shown as such** on BoxShip maintenance, with the next try.
+- **README: a safe first sign-in** over an SSH tunnel, a reverse proxy or built-in HTTPS.
+
+### Fixed
+
+- An update of several items could end as "rolled back" while an item had failed. The result now
+  comes from every item: "rolled back" only when nothing was updated and every failure was undone.
+- Automatic updates on a host with more than 500 updatable items never ran, even for one chosen
+  item. The limit now counts only the items that run; a job over the limit fails with the reason
+  in the history.
+- A container that could not be read (an engine timeout, a lost agent) was skipped as if it had
+  been removed, so a job could say "Nothing to update". Such a scan now says it was incomplete.
+- A failed background download of a new BoxShip version was not tried again until a restart. It
+  is now retried with a growing wait (5 minutes up to 6 hours).
+- After Check now, a stack with two changed images counted twice as Automatic.
+- Published-port links were broken when BoxShip was opened through an IPv6 address.
+- The Update all confirmation said a failed update is rolled back, also when it failed before
+  anything changed.
+
 ## 1.18.0 — 2026-12-14
 
 ### Changed
