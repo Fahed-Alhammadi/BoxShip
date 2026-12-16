@@ -23,6 +23,7 @@
   the services that change, as the server plans them. If something changed since you opened it,
   BoxShip asks you to review again instead of updating more than you saw.
 - **Settings → BoxShip updates is now BoxShip maintenance.**
+- **The theme follows your device** (light or dark) until you pick one in Settings → Appearance.
 
 ### Added
 
