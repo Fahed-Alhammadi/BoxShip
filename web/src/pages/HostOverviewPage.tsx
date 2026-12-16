@@ -67,7 +67,7 @@ function Figures({ hostId, base }: { hostId: string; base: string }) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-3 min-[30rem]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <KpiCard title="Containers" to={`${base}/containers`} icon={Box} value={info?.info.containers ?? null}>
         {info && (
           <span className="figures">

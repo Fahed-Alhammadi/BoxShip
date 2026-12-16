@@ -73,8 +73,8 @@ const healthLook: Record<string, { label: string; tone: Tone }> = {
 type SortKey = "name" | "state" | "cpu" | "memory";
 
 /** Row cells: tighter than the shared table so a host's containers fit on one screen. */
-const cell = "px-4 py-3.5 first:pl-5";
-const th = "px-4 py-3 font-semibold whitespace-nowrap";
+const cell = "px-3 py-3 first:pl-5";
+const th = "px-3 py-3 font-semibold whitespace-nowrap";
 /** Room for the name and image, so the actions stay in view at a laptop width. */
 const nameWidth = "max-w-[13rem] 2xl:max-w-[22rem]";
 interface RemoveTarget {
@@ -395,7 +395,7 @@ export function ContainersPage() {
       )}
 
       <div className="relative overflow-x-auto">
-        <table className={`${table.table} ${showUsage ? "min-w-[68rem]" : "min-w-[58rem]"}`}>
+        <table className={`${table.table} ${showUsage ? "min-w-[62rem]" : "min-w-[54rem]"}`}>
           <thead className={table.head}>
             <tr>
               <SelectAllCell selection={selection} noun="containers" disabled={bulk.busy} />
@@ -441,7 +441,7 @@ export function ContainersPage() {
                       <td className={cell}>
                         {/* The width limit sits on the blocks: a table cell ignores max-width. */}
                         <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 ${nameWidth}`}>
-                          <Link to={detail} className="font-semibold text-fg hover:text-accent hover:underline">
+                          <Link to={detail} className="font-semibold whitespace-nowrap text-fg hover:text-accent hover:underline">
                             {c.name}
                           </Link>
                           {self && <Badge tone="idle">BoxShip</Badge>}
@@ -465,7 +465,7 @@ export function ContainersPage() {
                         )}
                       </td>
                       <td className={cell}>
-                        <div className="max-w-[16rem] truncate font-mono text-code text-muted 2xl:max-w-[24rem]" title={c.image}>
+                        <div className="max-w-[11rem] truncate font-mono text-code text-muted xl:max-w-[14rem] 2xl:max-w-[24rem]" title={c.image}>
                           {c.imageId ? (
                             <Link
                               to={`${hostPage}/images/${encodeURIComponent(c.imageId)}`}

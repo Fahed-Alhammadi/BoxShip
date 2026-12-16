@@ -102,8 +102,8 @@ export function InventoryCard({ hostId }: { hostId: string }) {
                       {label}
                     </Badge>
                   </td>
-                  <td className={`${table.td} max-w-80 [overflow-wrap:anywhere]`}>
-                    <WrappingRef text={c.image} />
+                  <td className={`${table.td} [overflow-wrap:anywhere]`}>
+                    <div className="min-w-[12rem] max-w-80"><WrappingRef text={c.image} /></div>
                   </td>
                   <td className={`${table.td} figures`}>
                     <PortLines c={c} />
