@@ -37,6 +37,7 @@ func (s *server) updateRoutes(r chi.Router) {
 	r.Post("/hosts/{hostID}/stacks/{name}/update", s.handleStackImageUpdate)
 	r.Post("/hosts/{hostID}/stacks/{name}/rollback", s.handleStackRollback)
 	r.Delete("/hosts/{hostID}/stacks/{name}/rollback", s.handleStackRollbackForget)
+	r.Get("/hosts/{hostID}/updates/plan", s.handleHostUpdatePlan)
 	r.Post("/hosts/{hostID}/updates/all", s.handleHostUpdateAll)
 	r.Get("/hosts/{hostID}/updates/jobs", s.handleHostUpdateJobs)
 	r.Get("/updates/jobs/{jobID}", s.handleUpdateJob)

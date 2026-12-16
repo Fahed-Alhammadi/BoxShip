@@ -129,6 +129,13 @@ func (js *Jobs) Init(ctx context.Context) error {
 // for agents-all. It fails with ErrHostBusy, ErrSelfUpdateBusy or
 // ErrUpdatesRunning when the locks are held.
 func (js *Jobs) Start(ctx context.Context, kind JobKind, hostID, target string, userID int64) (*JobHandle, error) {
+	return js.StartChecked(ctx, kind, hostID, target, userID, nil)
+}
+
+// StartChecked is Start with a check that runs once the locks are taken
+// and before anything is saved: when check fails, the locks are released,
+// no job is left behind and its error is returned. nil check: Start.
+func (js *Jobs) StartChecked(ctx context.Context, kind JobKind, hostID, target string, userID int64, check func(ctx context.Context) error) (*JobHandle, error) {
 	if !kind.Valid() {
 		return nil, fmt.Errorf("unknown job kind %q", kind)
 	}
@@ -159,6 +166,12 @@ func (js *Jobs) Start(ctx context.Context, kind JobKind, hostID, target string, 
 	}
 	js.mu.Unlock()
 
+	if check != nil {
+		if err := check(ctx); err != nil {
+			js.release(h)
+			return nil, err
+		}
+	}
 	if err := h.save(ctx); err != nil {
 		js.release(h)
 		return nil, err
@@ -377,6 +390,9 @@ func (h *JobHandle) Snapshot() Job {
 	j := h.job
 	j.Steps = append([]Step(nil), h.job.Steps...)
 	j.Items = append([]JobItem(nil), h.job.Items...)
+	for i := range j.Items {
+		j.Items[i].Services = append([]JobService(nil), j.Items[i].Services...)
+	}
 	j.Plan = append(json.RawMessage(nil), h.job.Plan...)
 	if p := h.job.Progress; p != nil {
 		c := *p
@@ -501,6 +517,20 @@ func (h *JobHandle) SetItem(i int, status JobStatus, err error) {
 	if err != nil {
 		h.job.Items[i].Error = truncateText(err.Error())
 	}
+	h.dirty = true
+}
+
+// SetItemImages records what item i changed: the image IDs before and
+// after (containers) or its services (stacks).
+func (h *JobHandle) SetItemImages(i int, previous, next string, services []JobService) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if i < 0 || i >= len(h.job.Items) {
+		return
+	}
+	it := &h.job.Items[i]
+	it.PreviousImage, it.NewImage = previous, next
+	it.Services = append([]JobService(nil), services...)
 	h.dirty = true
 }
 
