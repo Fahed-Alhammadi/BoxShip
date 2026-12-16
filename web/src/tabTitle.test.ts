@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { tabTitleFor, useTabTitle } from "./tabTitle";
+import { crumbsFor, tabTitleFor, useTabTitle } from "./tabTitle";
 
 describe("tab title", () => {
   it("names the page and, on a host's pages, the host", () => {
@@ -10,11 +10,24 @@ describe("tab title", () => {
     expect(tabTitleFor("/hosts/local/templates", undefined)).toBe("App templates");
     expect(tabTitleFor("/hosts/local/settings", "atlas")).toBe("Host settings · atlas");
     expect(tabTitleFor("/settings")).toBe("Settings");
-    expect(tabTitleFor("/settings/users/3")).toBe("Users and teams");
+    expect(tabTitleFor("/settings/users/3")).toBe("Users & teams");
     expect(tabTitleFor("/settings/account/password")).toBe("Change password");
-    expect(tabTitleFor("/settings/updates")).toBe("BoxShip updates");
+    expect(tabTitleFor("/settings/updates")).toBe("Maintenance");
+    expect(tabTitleFor("/hosts/local/metrics", "atlas")).toBe("Resources · atlas");
+    expect(tabTitleFor("/hosts/local/events", "atlas")).toBe("Activity · atlas");
+    expect(tabTitleFor("/hosts/local/ports", "atlas")).toBe("Ports · atlas");
     expect(tabTitleFor("/settings/about/license")).toBe("Software license");
     expect(tabTitleFor("/settings/about/licenses")).toBe("Third-party licenses");
+  });
+
+  it("leads from Hosts through the host to the page, Overview included", () => {
+    expect(crumbsFor("/hosts/local", "atlas")).toEqual([
+      { label: "Hosts", to: "/" },
+      { label: "atlas", to: "/hosts/local" },
+      { label: "Overview", to: "/hosts/local" },
+    ]);
+    expect(crumbsFor("/hosts/local/containers/abc", "atlas").map((c) => c.label)).toEqual(["Hosts", "atlas", "Containers"]);
+    expect(crumbsFor("/settings/updates").map((c) => c.label)).toEqual(["Settings", "Maintenance"]);
   });
 
   it("puts the page in front of the app's name and takes it away again", () => {

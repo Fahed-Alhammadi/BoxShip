@@ -46,7 +46,8 @@ export function HostLayout() {
           )}
         </div>
       )}
-      <Suspense fallback={<PageFallback />}>
+      {/* Keyed by host: switching hosts starts each page afresh, so a selection or a draft made for one host never carries over to another. */}
+      <Suspense key={hostId} fallback={<PageFallback />}>
         <Outlet />
       </Suspense>
     </div>

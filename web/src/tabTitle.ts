@@ -24,9 +24,10 @@ export function useTabTitle(title: string): void {
 
 const HOST_PAGES: Record<string, string> = {
   "": "Overview",
-  metrics: "Metrics",
+  metrics: "Resources",
   gpus: "GPUs",
-  events: "Events",
+  events: "Activity",
+  ports: "Ports",
   containers: "Containers",
   stacks: "Stacks",
   templates: "App templates",
@@ -42,10 +43,10 @@ const SETTINGS_PAGES: Record<string, string> = {
   account: "Account",
   server: "Server",
   email: "Email",
-  users: "Users and teams",
-  teams: "Users and teams",
+  users: "Users & teams",
+  teams: "Users & teams",
   registries: "Registries",
-  updates: "BoxShip updates",
+  updates: "Maintenance",
   about: "About",
 };
 
@@ -90,7 +91,7 @@ export function crumbsFor(pathname: string, hostName?: string): Crumb[] {
       { label: hostName ?? decodeURIComponent(first), to: base },
     ];
     const page = HOST_PAGES[second];
-    if (second && page) out.push({ label: page, to: `${base}/${second}` });
+    if (page) out.push({ label: page, to: second ? `${base}/${second}` : base });
     return out;
   }
   if (area === "settings") {

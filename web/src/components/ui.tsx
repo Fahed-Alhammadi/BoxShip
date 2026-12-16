@@ -25,11 +25,22 @@ const dot: Record<Tone, string> = {
   idle: "rounded-full border-[1.5px] border-idle",
 };
 
-/** Status chip: the text carries the meaning, the dot and color reinforce it. */
-export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+/** The same states on a soft fill, for a status that stands alone (top bar, overview inventory). */
+const chips = {
+  ok: "border-transparent bg-ok-bg px-2 font-semibold text-ok",
+  warn: tones.warn,
+  bad: tones.bad,
+  idle: "border-transparent bg-idle-bg px-2 font-semibold text-muted",
+} as const;
+
+/**
+ * Status chip: the text carries the meaning, the dot and color reinforce it.
+ * `chip` puts ok and idle states on a soft fill too.
+ */
+export function Badge({ tone, chip = false, children }: { tone: Tone; chip?: boolean; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border text-xs leading-5 whitespace-nowrap ${tones[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border text-xs leading-5 whitespace-nowrap ${(chip ? chips : tones)[tone]}`}
     >
       <span aria-hidden="true" className={`inline-block size-1.5 shrink-0 ${dot[tone]}`} />
       {children}
@@ -37,7 +48,7 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   );
 }
 
-type Variant = "default" | "primary" | "danger" | "destructive" | "ghost";
+type Variant = "default" | "primary" | "danger" | "destructive" | "ghost" | "soft";
 
 const variants: Record<Variant, string> = {
   default: "border-line-strong bg-transparent text-fg hover:bg-surface-2 hover:border-muted/50",
@@ -46,6 +57,8 @@ const variants: Record<Variant, string> = {
   /** Solid red: the confirm button of a destructive dialog. */
   destructive: "border-transparent bg-danger text-primary-fg hover:bg-danger-hover",
   ghost: "border-transparent bg-transparent text-muted hover:bg-idle-bg hover:text-fg",
+  /** Accent on a soft fill: the quiet "go to" button in a card's header (Resources, Containers, Activity). */
+  soft: "border-transparent bg-accent-soft text-accent hover:border-accent/30",
 };
 
 /** Shared look of buttons and button-styled links. */
@@ -188,12 +201,12 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0 space-y-1.5">
+      <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="font-wide text-2xl font-bold sm:text-3xl">{title}</h2>
+          <h2 className="font-wide text-2xl font-bold sm:text-3xl lg:text-5xl">{title}</h2>
           {children}
         </div>
-        {description && <p className="text-sm text-muted">{description}</p>}
+        {description && <p className="text-sm text-muted lg:text-base">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
