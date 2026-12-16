@@ -84,7 +84,11 @@ export function ChangeLine({ change }: { change: ItemChange }) {
   return (
     <span className="font-mono text-code text-muted tabular-nums">
       {change.service && <span className="font-sans text-xs">{change.service}: </span>}
-      {change.from ? (
+      {change.from && !change.to ? (
+        <>
+          was {change.from}
+        </>
+      ) : change.from ? (
         <>
           {change.from} <span aria-label="to">→</span> <span className="text-fg">{change.to}</span>
         </>
