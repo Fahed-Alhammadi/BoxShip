@@ -23,7 +23,7 @@ networks, volumes, Compose stacks, metrics and image updates, for several users 
 access. It ships as one container image for `linux/amd64` and `linux/arm64`. The same image runs as
 a small agent on your other hosts and connects out to the server, so they need no open ports.
 
-![BoxShip containers in the dark theme: the menu grouped by Host, Infrastructure, Deployment and Administration, the project chart, and the inventory with search, filters, state, health, image, published ports, CPU and memory](screenshots/web/21-containers-dark.png)
+![BoxShip containers in the dark theme: the menu grouped by Host, Infrastructure, Deployment and Administration with a colour for each kind of resource, and the inventory grouped by project with search, filters, state, health, image, published ports, CPU and memory](screenshots/web/21-containers-dark.png)
 
 ## Features
 
@@ -48,6 +48,9 @@ a small agent on your other hosts and connects out to the server, so they need n
   codes, passkeys and saved registry logins.
 - **Email.** Through your own mail server: password reset links, a welcome email, and a note to
   administrators when an automatic update fails or a host stays offline.
+- **Easy to find your way.** Each kind of resource has its own colour (containers blue, stacks
+  violet, images magenta, networks and ports teal, volumes ochre), in the menu and before each name
+  in the lists. Status badges carry a symbol, so they never rest on colour alone.
 - **Yours.** Light and dark themes that follow your device, and settings that apply without a restart. No telemetry: nothing
   about you or your containers leaves your server.
 
