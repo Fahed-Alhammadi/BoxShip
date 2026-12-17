@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+**Colour that helps you find your way.**
+
+### Changed
+
+- **Each kind of resource has its own colour.** Containers are blue, stacks violet, images
+  magenta, networks and ports teal, volumes ochre and updates orange. Every item in the menu has a
+  coloured symbol, in light and dark. Tables stay neutral.
+- **Lists show a small symbol tile before each name**: Containers, Stacks, Images, Networks,
+  Volumes, Ports, Updates and the inventory on the host overview. The four figures on the
+  overview have the same tiles.
+- **Status badges carry a symbol**: Healthy, Unhealthy and Starting on containers; Done, Failed,
+  Restored, Interrupted and Skipped in update jobs and their history.
+- **Containers opens with the list first.** The project chart starts folded; if you opened it
+  before in this browser, it stays open.
+
 ## 1.19.0 — 2026-12-16
 
 **Updates you can trust, and a clearer layout.**

@@ -11,6 +11,7 @@ import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../..
 import { Eye, FilePen, Play, Plus, RotateCw, Square, Layers } from "lucide-react";
 import { Badge, Button, ButtonLink, ErrorBanner, PageHeader, SearchField, table, IconLink, TableMessage, Notice, When } from "../../components/ui";
 import { ProtectedBadge, StackStatusBadge } from "./shared";
+import { ResourceIcon } from "../../components/ResourceIcon";
 
 const DEFAULT_DIR = "/opt/boxship/stacks";
 const NOUN = ["stack", "stacks"] as const;
@@ -168,6 +169,7 @@ export function StacksPage() {
                   <SelectCell selection={selection} id={s.name} name={s.name} />
                   <td className={table.td}>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <ResourceIcon kind="stack" size="sm" className="mr-1" />
                       <Link to={detail} className={table.name}>
                         {s.name}
                       </Link>
@@ -250,6 +252,7 @@ export function StacksPage() {
                   <tr key={x.project} className={table.row}>
                     <td className={table.td}>
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <ResourceIcon kind="stack" size="sm" className="mr-1" />
                         <Link to={detail} className={table.name}>
                           {x.project}
                         </Link>

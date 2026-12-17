@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ComponentType, InputHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router";
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X, type LucideProps } from "lucide-react";
 import { formatDate, formatDay, formatExact } from "../format";
 
 /**
@@ -37,12 +37,27 @@ const chips = {
  * Status chip: the text carries the meaning, the dot and color reinforce it.
  * `chip` puts ok and idle states on a soft fill too.
  */
-export function Badge({ tone, chip = false, children }: { tone: Tone; chip?: boolean; children: ReactNode }) {
+export function Badge({
+  tone,
+  chip = false,
+  icon: Icon,
+  children,
+}: {
+  tone: Tone;
+  chip?: boolean;
+  /** A symbol in place of the dot (Healthy, Updated, Restored…). */
+  icon?: ComponentType<LucideProps>;
+  children: ReactNode;
+}) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-md border text-xs leading-5 whitespace-nowrap ${(chip ? chips : tones)[tone]}`}
     >
-      <span aria-hidden="true" className={`inline-block size-1.5 shrink-0 ${dot[tone]}`} />
+      {Icon ? (
+        <Icon aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
+      ) : (
+        <span aria-hidden="true" className={`inline-block size-1.5 shrink-0 ${dot[tone]}`} />
+      )}
       {children}
     </span>
   );

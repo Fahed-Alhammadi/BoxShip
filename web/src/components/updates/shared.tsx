@@ -1,7 +1,8 @@
 // Shared pieces of the update UI: chips, job labels and the "start a job,
 // then show its dialog" state. Tokens only (light and dark come from them).
 import { formatDate } from "../../format";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
+import { Check, CircleAlert, CircleSlash, Minus, Undo2, type LucideProps } from "lucide-react";
 import { ApiError } from "../../api/client";
 import type { UpdateJob, UpdateJobItem, UpdateJobKind, UpdateStatus } from "../../api/types";
 import type { Tone } from "../ui";
@@ -74,20 +75,22 @@ export function jobTitle(j: Pick<UpdateJob, "kind" | "target"> & Partial<Pick<Up
   return titles[j.kind] ?? j.target;
 }
 
-export const jobStatusLook: Record<UpdateJobItem["status"], { label: string; tone: Tone }> = {
+type Look = { label: string; tone: Tone; icon?: ComponentType<LucideProps> };
+
+export const jobStatusLook: Record<UpdateJobItem["status"], Look> = {
   running: { label: "Running", tone: "idle" },
   "handed-over": { label: "Finishing", tone: "idle" },
-  done: { label: "Done", tone: "ok" },
-  failed: { label: "Failed", tone: "bad" },
-  "rolled-back": { label: "Rolled back", tone: "warn" },
-  interrupted: { label: "Interrupted", tone: "warn" },
+  done: { label: "Done", tone: "ok", icon: Check },
+  failed: { label: "Failed", tone: "bad", icon: CircleAlert },
+  "rolled-back": { label: "Rolled back", tone: "warn", icon: Undo2 },
+  interrupted: { label: "Interrupted", tone: "warn", icon: CircleSlash },
   pending: { label: "Waiting", tone: "idle" },
-  skipped: { label: "Skipped", tone: "idle" },
+  skipped: { label: "Skipped", tone: "idle", icon: Minus },
 };
 
-/** Label and tone of a job or item status (unknown ones show as they are). */
-export function jobLook(status: string): { label: string; tone: Tone } {
-  return (jobStatusLook as Record<string, { label: string; tone: Tone }>)[status] ?? { label: status, tone: "idle" };
+/** Label, tone and symbol of a job or item status (unknown ones show as they are). */
+export function jobLook(status: string): Look {
+  return (jobStatusLook as Record<string, Look>)[status] ?? { label: status, tone: "idle" };
 }
 
 /** The message of a failed request; 409 explains that another update runs. */

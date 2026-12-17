@@ -68,7 +68,7 @@ function Figures({ hostId, base }: { hostId: string; base: string }) {
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-      <KpiCard title="Containers" to={`${base}/containers`} icon={Box} value={info?.info.containers ?? null}>
+      <KpiCard title="Containers" to={`${base}/containers`} icon={Box} tint="container" value={info?.info.containers ?? null}>
         {info && (
           <span className="figures">
             {states
@@ -84,16 +84,17 @@ function Figures({ hostId, base }: { hostId: string; base: string }) {
           </span>
         )}
       </KpiCard>
-      <KpiCard title="Local images" to={`${base}/images`} icon={Package} value={info?.info.images ?? null}>
+      <KpiCard title="Local images" to={`${base}/images`} icon={Package} tint="image" value={info?.info.images ?? null}>
         {unused !== null ? `${unused} unused` : images.error ? "Image list not available" : null}
       </KpiCard>
-      <KpiCard title="Port bindings" to={`${base}/ports`} icon={Cable} value={bindings}>
+      <KpiCard title="Port bindings" to={`${base}/ports`} icon={Cable} tint="port" value={bindings}>
         {bindings !== null ? "Published on this host" : null}
       </KpiCard>
       <KpiCard
         title="Pending updates"
         to={`${base}/updates`}
         icon={RefreshCw}
+        tint="update"
         value={up ? up.available : null}
         tone={up && up.available > 0 ? "text-warn" : ""}
       >

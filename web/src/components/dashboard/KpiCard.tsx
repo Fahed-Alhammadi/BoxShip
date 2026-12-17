@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 import { Link } from "react-router";
 import type { LucideProps } from "lucide-react";
+import { ResourceIcon, type Resource } from "../ResourceIcon";
 
 /**
  * One figure of the host overview: symbol and title, the number, one line
@@ -11,6 +12,7 @@ export function KpiCard({
   title,
   to,
   icon: Icon,
+  tint = "neutral",
   value,
   tone = "",
   children,
@@ -18,6 +20,8 @@ export function KpiCard({
   title: string;
   to: string;
   icon: ComponentType<LucideProps>;
+  /** The resource family the symbol tile is coloured by. */
+  tint?: Resource;
   /** The figure, or null while it is not known. */
   value: number | null;
   /** Colour class of the figure when it needs a look. */
@@ -26,8 +30,8 @@ export function KpiCard({
 }) {
   return (
     <section className="relative flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-surface px-5 py-4 transition-colors hover:border-line-strong">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <Icon aria-hidden="true" className="size-4 shrink-0 text-accent" strokeWidth={1.75} />
+      <h2 className="flex items-center gap-2.5 text-sm font-semibold">
+        <ResourceIcon kind={tint} icon={Icon} />
         <Link to={to} className="after:absolute after:inset-0 after:rounded-lg hover:text-accent">
           {title}
         </Link>

@@ -8,10 +8,12 @@ import { sentenceCase } from "../../format";
 import { stateTone } from "../containers/containerState";
 import { hostLinkAddress, portUrl } from "../containers/portLink";
 import { formatAddress, internalPorts, publishedBindings, scopeOf, type Binding } from "./bindings";
+import { ResourceIcon } from "../../components/ResourceIcon";
 
 function ContainerCell({ base, c }: { base: string; c: Binding["container"] }) {
   return (
     <span className="flex flex-wrap items-center gap-2">
+      <ResourceIcon kind="container" size="sm" className="mr-0.5" />
       <Link to={`${base}/containers/${encodeURIComponent(c.id)}`} className={table.name}>
         {c.name}
       </Link>

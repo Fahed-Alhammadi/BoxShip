@@ -32,8 +32,8 @@ describe("ContainersPage", () => {
     expect(await screen.findByRole("link", { name: "web" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "db" })).toBeInTheDocument();
     expect(screen.getByText("8080:80/tcp")).toBeInTheDocument();
-    // The project names the pile in the yard and the group of rows.
-    expect(screen.getAllByText("shop")).toHaveLength(2);
+    // The project chart starts folded: the project names only the group of rows.
+    expect(screen.getAllByText("shop")).toHaveLength(1);
 
     await user.type(screen.getByRole("searchbox", { name: "Search containers" }), "post");
 
@@ -194,16 +194,28 @@ describe("ContainersPage", () => {
     await vi.waitFor(() => expect(listCalls).toBe(2));
   });
 
-  it("folds the project chart and remembers it", async () => {
+  it("starts with the project chart folded, opens it and remembers it", async () => {
     localStorage.clear();
     mockFetch(() => jsonResponse(200, containers));
     renderPage();
     await screen.findByRole("link", { name: "web" });
+    expect(screen.getAllByText("shop")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Show project chart" }));
     expect(screen.getAllByText("shop")).toHaveLength(2);
+    expect(localStorage.getItem("boxship-containers-yard")).toBe("1");
     await userEvent.click(screen.getByRole("button", { name: "Hide project chart" }));
     expect(screen.getAllByText("shop")).toHaveLength(1);
     expect(localStorage.getItem("boxship-containers-yard")).toBe("0");
-    expect(screen.getByRole("button", { name: "Show project chart" })).toHaveAttribute("aria-expanded", "false");
+    localStorage.clear();
+  });
+
+  it("keeps the project chart open for someone who opened it before", async () => {
+    localStorage.setItem("boxship-containers-yard", "1");
+    mockFetch(() => jsonResponse(200, containers));
+    renderPage();
+    await screen.findByRole("link", { name: "web" });
+    expect(screen.getAllByText("shop")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Hide project chart" })).toHaveAttribute("aria-expanded", "true");
     localStorage.clear();
   });
 

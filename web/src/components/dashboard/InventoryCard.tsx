@@ -7,6 +7,7 @@ import { formatAddress, internalPorts, publishedBindings } from "../../pages/por
 import { concerns } from "../NeedsAttention";
 import { Badge, ButtonLink, table, WrappingRef, type Tone } from "../ui";
 import { DashCard } from "./KpiCard";
+import { ResourceName } from "../ResourceIcon";
 
 const MAX_SHOWN = 8;
 
@@ -93,9 +94,11 @@ export function InventoryCard({ hostId }: { hostId: string }) {
               {rows.slice(0, MAX_SHOWN).map(({ c, label, tone }) => (
                 <tr key={c.id} className={table.row}>
                   <td className={table.td}>
-                    <Link to={`${base}/${encodeURIComponent(c.id)}`} className="font-medium text-accent hover:underline">
-                      {c.name}
-                    </Link>
+                    <ResourceName kind="container" sub="Container">
+                      <Link to={`${base}/${encodeURIComponent(c.id)}`} className={table.name}>
+                        {c.name}
+                      </Link>
+                    </ResourceName>
                   </td>
                   <td className={table.td}>
                     <Badge tone={tone} chip>

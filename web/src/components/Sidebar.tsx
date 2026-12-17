@@ -33,6 +33,7 @@ import { useUpdatesSummary } from "../api/updates";
 import { useAuth } from "../auth/context";
 import { Logo, Wordmark } from "./Logo";
 import { APP_NAME } from "../config";
+import { resourceText, type Resource } from "./ResourceIcon";
 
 type Icon = ComponentType<LucideProps>;
 
@@ -47,6 +48,8 @@ export interface Section {
   gpuOnly?: boolean;
   /** A page that is not about one host (`to` is the whole path). */
   global?: boolean;
+  /** The resource family whose colour the symbol takes. */
+  tint?: Resource;
 }
 
 /**
@@ -57,29 +60,29 @@ export const hostGroups: { label: string; items: Section[] }[] = [
   {
     label: "Host",
     items: [
-      { to: "", label: "Overview", icon: House, end: true },
-      { to: "containers", label: "Containers", icon: Box },
-      { to: "stacks", label: "Stacks", icon: Layers },
-      { to: "updates", label: "Updates", icon: RefreshCw },
-      { to: "events", label: "Activity", icon: Activity },
+      { to: "", label: "Overview", icon: House, end: true, tint: "container" },
+      { to: "containers", label: "Containers", icon: Box, tint: "container" },
+      { to: "stacks", label: "Stacks", icon: Layers, tint: "stack" },
+      { to: "updates", label: "Updates", icon: RefreshCw, tint: "update" },
+      { to: "events", label: "Activity", icon: Activity, tint: "activity" },
     ],
   },
   {
     label: "Infrastructure",
     items: [
-      { to: "images", label: "Images", icon: Package },
-      { to: "ports", label: "Ports", icon: Cable },
-      { to: "networks", label: "Networks", icon: Network },
-      { to: "volumes", label: "Volumes", icon: HardDrive },
-      { to: "metrics", label: "Resources", icon: ChartNoAxesColumn },
-      { to: "gpus", label: "GPUs", icon: Cpu, gpuOnly: true },
+      { to: "images", label: "Images", icon: Package, tint: "image" },
+      { to: "ports", label: "Ports", icon: Cable, tint: "port" },
+      { to: "networks", label: "Networks", icon: Network, tint: "network" },
+      { to: "volumes", label: "Volumes", icon: HardDrive, tint: "volume" },
+      { to: "metrics", label: "Resources", icon: ChartNoAxesColumn, tint: "metrics" },
+      { to: "gpus", label: "GPUs", icon: Cpu, gpuOnly: true, tint: "gpu" },
     ],
   },
   {
     label: "Deployment",
     items: [
-      { to: "templates", label: "Templates", icon: LayoutTemplate },
-      { to: "/settings/registries", label: "Registries", icon: Library, global: true },
+      { to: "templates", label: "Templates", icon: LayoutTemplate, tint: "template" },
+      { to: "/settings/registries", label: "Registries", icon: Library, global: true, tint: "image" },
     ],
   },
 ];
@@ -88,10 +91,10 @@ export const hostGroups: { label: string; items: Section[] }[] = [
 export const adminGroup: { label: string; items: Section[] } = {
   label: "Administration",
   items: [
-    { to: "/", label: "Hosts", icon: Server, end: true, global: true },
-    { to: "/settings/updates", label: "Maintenance", icon: Wrench, adminOnly: true, global: true },
-    { to: "/settings/users", label: "Users & teams", icon: Users, adminOnly: true, global: true },
-    { to: "/settings", label: "Settings", icon: SlidersHorizontal, end: true, global: true },
+    { to: "/", label: "Hosts", icon: Server, end: true, global: true, tint: "host" },
+    { to: "/settings/updates", label: "Maintenance", icon: Wrench, adminOnly: true, global: true, tint: "update" },
+    { to: "/settings/users", label: "Users & teams", icon: Users, adminOnly: true, global: true, tint: "user" },
+    { to: "/settings", label: "Settings", icon: SlidersHorizontal, end: true, global: true, tint: "settings" },
   ],
 };
 
@@ -154,6 +157,7 @@ function NavItem({
   icon: I,
   label,
   rail,
+  tint,
   children,
 }: {
   to: string;
@@ -161,12 +165,13 @@ function NavItem({
   icon: Icon;
   label: string;
   rail: boolean;
+  tint?: Resource;
   children?: ReactNode;
 }) {
   return (
     <li>
       <NavLink to={to} end={end} title={rail ? label : undefined} className={itemClass(rail)}>
-        <I aria-hidden="true" className="size-[18px] shrink-0" strokeWidth={1.75} />
+        <I aria-hidden="true" className={`size-[18px] shrink-0 ${tint ? resourceText[tint] : ""}`} strokeWidth={1.75} />
         <span className={rail ? "sr-only" : "min-w-0 flex-1 truncate"}>{label}</span>
         {!rail && children}
       </NavLink>
@@ -318,6 +323,7 @@ export function HostNav({ hostId, rail = false }: { hostId: string; rail?: boole
                   icon={i.icon}
                   label={i.label}
                   rail={rail}
+                  tint={i.tint}
                 >
                   {i.to === "updates" && updateCount > 0 && (
                     <span className="figures rounded-full bg-warn-bg px-2 text-xs leading-5 font-semibold text-warn">
@@ -419,7 +425,7 @@ export function Sidebar({
               <GroupLabel rail={rail}>Deployment</GroupLabel>
               <ul className="space-y-0.5">
                 {loose.map((i) => (
-                  <NavItem key={i.label} to={i.to} end={i.end} icon={i.icon} label={i.label} rail={rail} />
+                  <NavItem key={i.label} to={i.to} end={i.end} icon={i.icon} label={i.label} rail={rail} tint={i.tint} />
                 ))}
               </ul>
             </>
@@ -429,7 +435,7 @@ export function Sidebar({
             {adminGroup.items
               .filter((i) => isAdmin || !i.adminOnly)
               .map((i) => (
-                <NavItem key={i.label} to={i.to} end={i.end} icon={i.icon} label={i.label} rail={rail} />
+                <NavItem key={i.label} to={i.to} end={i.end} icon={i.icon} label={i.label} rail={rail} tint={i.tint} />
               ))}
           </ul>
         </nav>

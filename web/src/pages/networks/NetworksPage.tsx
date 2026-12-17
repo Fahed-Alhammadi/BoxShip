@@ -15,6 +15,7 @@ import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../..
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { Plus, Trash2, Network } from "lucide-react";
 import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, FilterSelect, SearchField, SortTh, sortRows, useSort, TableMessage, table } from "../../components/ui";
+import { ResourceIcon } from "../../components/ResourceIcon";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
@@ -314,6 +315,7 @@ export function NetworksPage() {
               >
                 <SelectCell selection={selection} id={n.predefined ? undefined : n.id} name={n.name} />
                 <td className="px-4 py-2.5 font-medium">
+                  <ResourceIcon kind="network" size="sm" className="mr-2.5 align-middle" />
                   <Link to={`${page}/${encodeURIComponent(n.id)}`} className={table.name}>
                     {n.name}
                   </Link>

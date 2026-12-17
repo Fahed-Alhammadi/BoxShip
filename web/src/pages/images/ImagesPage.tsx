@@ -12,6 +12,7 @@ import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { Download, FileDown, Hammer, Tag, Trash2, Upload, Package } from "lucide-react";
 import { Badge, Button, ButtonLink, ErrorBanner, IconButton, PageHeader, FilterSelect, SearchField, SortTh, sortRows, useSort, inputClass, iconButtonClass, table, TableMessage, Notice, When, WrappingRef } from "../../components/ui";
 import { formatBytes, shortId } from "../../format";
+import { ResourceIcon } from "../../components/ResourceIcon";
 
 const FILTERS = [
   { id: "all", label: "All images" },
@@ -201,7 +202,10 @@ export function ImagesPage() {
               return (
                 <tr key={img.id} className={`${table.row} ${selection.has(img.id) ? "bg-accent-soft/50" : ""}`}>
                   <SelectCell selection={selection} id={img.id} name={name === "<none>" ? shortId(img.id) : name} />
-                  <td className="max-w-[26rem] px-4 py-2">
+                  <td className="max-w-[28rem] px-4 py-2">
+                    <div className="flex items-center gap-2.5">
+                    <ResourceIcon kind="image" size="sm" />
+                    <div className="min-w-0">
                     <div className="flex min-w-56 flex-wrap items-center gap-x-2 gap-y-0.5">
                       <Link
                         to={detail}
@@ -221,6 +225,8 @@ export function ImagesPage() {
                       <RollbackImageChip repoTags={img.repoTags} />
                     </div>
                     <div className="font-mono text-xs text-muted">{shortId(img.id)}</div>
+                    </div>
+                    </div>
                   </td>
                   <td className="px-4 py-2 whitespace-nowrap">
                     <UsageBadge img={img} />

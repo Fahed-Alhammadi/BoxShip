@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ComponentType } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../../api/client";
@@ -19,7 +19,7 @@ import { RenameDialog } from "../../components/RenameDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Box, ChevronDown, Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
+import { Box, ChevronDown, HeartCrack, HeartPulse, Hourglass, Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2, type LucideProps } from "lucide-react";
 import { concerns } from "../../components/NeedsAttention";
 import { Badge, Button, ButtonLink, ErrorBanner, FilterChip, FilterMenu, IconButton, IconLink, PageHeader, panelClass, SearchField, Switch, table, TableMessage, Notice, FilterToggle, FilterSelect, SortTh, sortRows, useSort, type Tone } from "../../components/ui";
 import { yardBoxes } from "../../components/HostYard";
@@ -30,6 +30,7 @@ import { SELF_REFUSED, STOPPED_STATES, actionsFor, stateTone } from "./container
 import { hostLinkAddress } from "./portLink";
 import { STATE_FILTERS, matchesState, HEALTHS, healthOf } from "./containerFilters";
 import { PortList } from "./PortList";
+import { ResourceIcon } from "../../components/ResourceIcon";
 
 const REFRESH_MS = 5000;
 const GROUPED_KEY = "boxship-containers-grouped";
@@ -43,13 +44,13 @@ function readGrouped(): boolean {
     return true;
   }
 }
-/** Whether the project chart above the list is open (default) or folded; remembered on this device. */
+/** Whether the project chart above the list is open or folded (default: the list comes first); remembered on this device. */
 function useYardOpen(): [boolean, () => void] {
   const [open, setOpen] = useState(() => {
     try {
-      return localStorage.getItem(YARD_KEY) !== "0";
+      return localStorage.getItem(YARD_KEY) === "1";
     } catch {
-      return true;
+      return false;
     }
   });
   const toggle = () =>
@@ -64,10 +65,10 @@ function useYardOpen(): [boolean, () => void] {
   return [open, toggle];
 }
 
-const healthLook: Record<string, { label: string; tone: Tone }> = {
-  healthy: { label: "Healthy", tone: "ok" },
-  unhealthy: { label: "Unhealthy", tone: "bad" },
-  starting: { label: "Starting", tone: "warn" },
+const healthLook: Record<string, { label: string; tone: Tone; icon: ComponentType<LucideProps> }> = {
+  healthy: { label: "Healthy", tone: "ok", icon: HeartPulse },
+  unhealthy: { label: "Unhealthy", tone: "bad", icon: HeartCrack },
+  starting: { label: "Starting", tone: "warn", icon: Hourglass },
 };
 
 type SortKey = "name" | "state" | "cpu" | "memory";
@@ -440,12 +441,15 @@ export function ContainersPage() {
                       <SelectCell selection={selection} id={c.id} name={c.name} />
                       <td className={cell}>
                         {/* The width limit sits on the blocks: a table cell ignores max-width. */}
-                        <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 ${nameWidth}`}>
-                          <Link to={detail} className="font-semibold whitespace-nowrap text-fg hover:text-accent hover:underline">
-                            {c.name}
-                          </Link>
-                          {self && <Badge tone="idle">BoxShip</Badge>}
-                          <UpdateBadge hostId={hostId} targets={update ? [update] : undefined} />
+                        <div className="flex items-center gap-2.5">
+                          <ResourceIcon kind="container" size="sm" />
+                          <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 ${nameWidth}`}>
+                            <Link to={detail} className="font-semibold whitespace-nowrap text-fg hover:text-accent hover:underline">
+                              {c.name}
+                            </Link>
+                            {self && <Badge tone="idle">BoxShip</Badge>}
+                            <UpdateBadge hostId={hostId} targets={update ? [update] : undefined} />
+                          </div>
                         </div>
                       </td>
                       <td className={`${cell} whitespace-nowrap`}>
@@ -456,7 +460,9 @@ export function ContainersPage() {
                       </td>
                       <td className={`${cell} whitespace-nowrap`}>
                         {healthLook[healthOf(c)] ? (
-                          <Badge tone={healthLook[healthOf(c)].tone}>{healthLook[healthOf(c)].label}</Badge>
+                          <Badge chip tone={healthLook[healthOf(c)].tone} icon={healthLook[healthOf(c)].icon}>
+                            {healthLook[healthOf(c)].label}
+                          </Badge>
                         ) : (
                           <span className="text-muted" title="No health check">
                             <span aria-hidden="true">—</span>

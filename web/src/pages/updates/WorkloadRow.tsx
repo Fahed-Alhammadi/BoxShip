@@ -8,6 +8,7 @@ import { AccentPill, KeptUntil, StatusChip } from "../../components/updates/shar
 import { verdictLook, jobVerdict } from "../../components/updates/jobOutcome";
 import { formatDate } from "../../format";
 import { changeText, isOwnWorkload, isReviewable, type Unit, unitLabel, unitTarget, type Workload } from "./updateUnits";
+import { ResourceIcon } from "../../components/ResourceIcon";
 
 /** A change the page asks about first (rollback, automatic on) or runs at once. */
 export type Action =
@@ -218,6 +219,7 @@ export function WorkloadRow(props: RowProps) {
       >
         <th scope="row" className={`${table.td} text-left font-normal max-sm:contents`}>
           <div className="flex flex-wrap items-center gap-x-2 max-sm:col-start-1 max-sm:row-start-1">
+            <ResourceIcon kind={w.unit.kind === "stack" ? "stack" : "container"} size="sm" className="mr-0.5" />
             <Link to={to} className={table.name}>
               {unitTarget(w.unit)}
             </Link>

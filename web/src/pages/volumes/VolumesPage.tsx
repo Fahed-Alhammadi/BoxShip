@@ -9,6 +9,7 @@ import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyVal
 import { Plus, Trash2, HardDrive } from "lucide-react";
 import { Badge, Button, ErrorBanner, inputClass, IconButton, FilterSelect, PageHeader, SearchField, SortTh, sortRows, useSort, TableMessage, When, table } from "../../components/ui";
 import { formatBytes } from "../../format";
+import { ResourceIcon } from "../../components/ResourceIcon";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
 const USE_FILTERS = ["all", "used", "unused"] as const;
@@ -261,6 +262,7 @@ export function VolumesPage() {
               >
                 <SelectCell selection={selection} id={v.name} name={shortVolumeName(v)} />
                 <td className="px-4 py-2.5 font-medium">
+                  <ResourceIcon kind="volume" size="sm" className="mr-2.5 align-middle" />
                   <Link
                     to={`${page}/${encodeURIComponent(v.name)}`}
                     title={v.name}
