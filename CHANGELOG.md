@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.20.0 — 2026-12-17
 
 **Colour that helps you find your way.**
 
