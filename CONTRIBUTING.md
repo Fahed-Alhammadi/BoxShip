@@ -49,49 +49,11 @@ bash scripts/docker-smoke-dashboards.sh boxship:dev
 bash scripts/docker-smoke-updates.sh boxship:dev
 ```
 
-## Tech stack
+## Tech stack and project structure
 
-| Part | Technology |
-| --- | --- |
-| Server | Go 1.27, [chi](https://github.com/go-chi/chi), official Docker SDK (`moby/moby/client`), [coder/websocket](https://github.com/coder/websocket) |
-| Agent tunnel | [hashicorp/yamux](https://github.com/hashicorp/yamux) over one WebSocket, Ed25519 agent keys |
-| Stacks | `docker compose` CLI on each host; server-side checks with [compose-go](https://github.com/compose-spec/compose-go) |
-| Storage | SQLite ([modernc.org/sqlite](https://modernc.org/sqlite), no cgo); secrets sealed with AES-256-GCM |
-| Auth | Argon2id, database-backed sessions, TOTP (RFC 6238) |
-| Web UI | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, xterm.js, CodeMirror 6, Lucide icons, Archivo and IBM Plex Mono |
-| Image | Debian (slim), multi-stage, multi-arch via Buildx |
-| CI | GitHub Actions: tests, image build, smoke tests, weekly dependency audit, release to ghcr.io |
-
-## Project structure
-
-```text
-cmd/boxship/          CLI: server, agent, users (lock-out recovery), healthcheck, version
-internal/
-  server/             HTTP API, middleware, WebSockets (logs, console, stats, events)
-  docker/             Docker Engine API wrapper: containers, recreate, images, networks, volumes
-  agent/  tunnel/     the agent, its connection loop, and the yamux tunnel with its handshake
-  hosts/              local engine and agent sessions, host status
-  stacks/  compose/   stack runner (docker compose) and compose file checks, Adopt
-  updates/            image update checks, update and rollback jobs
-  selfupdate/         BoxShip and agent updates through the updater container
-  metrics/  hostprobe/  metrics collector and history; host counters read from /proc
-  auth/  secret/      passwords, sessions, TOTP, recovery codes; data/secret.key sealing
-  store/              SQLite store and migrations
-  templates/          app templates; safefetch/ is their guarded HTTPS client
-  settings/           Settings → Server
-  config/  validate/  webui/  environment, input checks, the embedded UI
-  e2e/                in-process end-to-end tests: server, real agents and fake engines
-web/                  React + TypeScript UI (built into internal/webui/dist and embedded)
-agent/                the agent's docker-compose.yaml and .env.example
-docker/entrypoint.sh  container start: hand /data to PUID:PGID, drop root
-templates/stacks/     compose files of the built-in stack templates
-scripts/              release script and Docker smoke tests
-docs/                 user guide and architecture overview
-Website/              project website (GitHub Pages)
-screenshots/          current interface screenshots
-```
-
-See the [architecture overview](docs/architecture.md) for how the parts fit together.
+Both are in the README: [Tech stack](README.md#tech-stack) and
+[Project structure](README.md#project-structure). See the
+[architecture overview](docs/architecture.md) for how the parts fit together.
 
 ## Conventions
 

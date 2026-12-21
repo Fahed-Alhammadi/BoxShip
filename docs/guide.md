@@ -523,6 +523,7 @@ Optional settings (commented out in `.env.example`):
 
 | Variable | Meaning |
 |---|---|
+| `BOXSHIP_ADMIN_USERNAME_FILE` | Path of a file that holds the admin username, used instead of `BOXSHIP_ADMIN_USERNAME` ([Secrets from files](#secrets-from-files)). |
 | `BOXSHIP_ADMIN_PASSWORD_FILE` | Path of a file that holds the admin password, used instead of `BOXSHIP_ADMIN_PASSWORD` ([Secrets from files](#secrets-from-files)). |
 | `BOXSHIP_TRUSTED_PROXIES` | Reverse proxy IPs/CIDRs whose `X-Forwarded-For` is trusted. See [below](#behind-a-reverse-proxy). |
 | `BOXSHIP_SECURE_COOKIES` | Session cookie `Secure` flag: `auto` (default, only over HTTPS), `true` or `false`. |
@@ -532,11 +533,12 @@ Optional settings (commented out in `.env.example`):
 
 ### Secrets from files
 
-The two secret values can come from a file instead of a variable, so they stay out of `.env` and
-out of the container's settings (`docker inspect`):
+The admin sign-in and the join token can come from a file instead of a variable, so they stay out
+of `.env` and out of the container's settings (`docker inspect`):
 
 | Instead of | Set | On |
 |---|---|---|
+| `BOXSHIP_ADMIN_USERNAME` | `BOXSHIP_ADMIN_USERNAME_FILE` | the server |
 | `BOXSHIP_ADMIN_PASSWORD` | `BOXSHIP_ADMIN_PASSWORD_FILE` | the server |
 | `BOXSHIP_JOIN_TOKEN` | `BOXSHIP_JOIN_TOKEN_FILE` | an agent |
 
@@ -558,11 +560,16 @@ secrets:
 
 Remove the `BOXSHIP_ADMIN_PASSWORD` line from `.env` when you do this: setting both is refused.
 
-- The path must be absolute. Line ends at the end of the file are dropped; the file may be at most
-  4096 bytes and must not be empty.
-- The file is read by the app, which runs as `PUID:PGID`, so that user must be able to read it.
-  Compose mounts a secret file with the owner and mode it has on the host: a file owned by root
-  with mode `600` cannot be read (the start-up error says so).
+- The path must be absolute. Line ends at the end of the file (also a Windows line end) are
+  dropped; the file may be at most 4096 bytes and must not be empty.
+- The container reads the file when it starts, while it is still root, so a file owned by root
+  with mode `600` works. If root cannot read it, it tries again as `PUID:PGID`. Then the app runs
+  as `PUID:PGID` with the value, and the `_FILE` variable is removed from its environment.
+- Setting a variable and its `_FILE` form together stops the container with exit code 64. A file
+  that is missing, cannot be read or is empty stops it with a one-line error. The value itself is
+  never printed.
+- A container started as a non-root user (compose `user:`) skips that step; the app then reads the
+  file itself, so that user must be able to read it.
 
 ### Settings → Server
 

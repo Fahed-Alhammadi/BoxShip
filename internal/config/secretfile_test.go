@@ -97,3 +97,14 @@ func TestLoadAdminPasswordFile(t *testing.T) {
 		t.Fatal("both set: want an error")
 	}
 }
+
+func TestLoadAdminUsernameFile(t *testing.T) {
+	p := writeSecret(t, "harbor-admin\r\n")
+	c, err := Load(env(map[string]string{"BOXSHIP_ADMIN_USERNAME_FILE": p}))
+	if err != nil || c.AdminUsername != "harbor-admin" {
+		t.Fatalf("got %q, %v", c.AdminUsername, err)
+	}
+	if _, err := Load(env(map[string]string{"BOXSHIP_ADMIN_USERNAME": "x", "BOXSHIP_ADMIN_USERNAME_FILE": p})); err == nil {
+		t.Fatal("both set: want an error")
+	}
+}
