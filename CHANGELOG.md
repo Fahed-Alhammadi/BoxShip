@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.21.0 (2026-12-21)
 
 **The admin sign-in can come from Docker secrets that only root can read.**
 
