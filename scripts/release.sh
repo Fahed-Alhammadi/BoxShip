@@ -4,7 +4,7 @@
 # commits "release: vX.Y.Z" and tags it. Does not push; it prints the command.
 #
 # The CHANGELOG.md section, in this order of preference:
-#   1. a hand-written "## Unreleased" section: renamed to "## X.Y.Z — YYYY-MM-DD";
+#   1. a hand-written "## Unreleased" section: renamed to "## X.Y.Z (YYYY-MM-DD)";
 #   2. a hand-written "## X.Y.Z" section: kept, with the date added if it has none;
 #   3. otherwise a new section made of the commit subjects since the last tag.
 # CI publishes that section as the GitHub release notes, so it must not be empty.
@@ -63,17 +63,17 @@ if has_section Unreleased; then
     exit 1
   fi
   # Rename the first "## Unreleased" heading only.
-  awk -v h="## $VERSION — $TODAY" '
+  awk -v h="## $VERSION ($TODAY)" '
     !done && $1 == "##" && $2 == "Unreleased" { print h; done = 1; next }
     { print }' CHANGELOG.md >CHANGELOG.md.new
-  echo "CHANGELOG.md: \"## Unreleased\" is now \"## $VERSION — $TODAY\""
+  echo "CHANGELOG.md: \"## Unreleased\" is now \"## $VERSION ($TODAY)\""
 elif [ "$count" -eq 1 ]; then
   if ! section_has_text "$VERSION"; then
     echo "error: the \"## $VERSION\" section of CHANGELOG.md is empty" >&2
     exit 1
   fi
   # Add the date when the heading is just "## X.Y.Z".
-  awk -v n="$VERSION" -v h="## $VERSION — $TODAY" '
+  awk -v n="$VERSION" -v h="## $VERSION ($TODAY)" '
     $1 == "##" && $2 == n && NF == 2 { print h; next }
     { print }' CHANGELOG.md >CHANGELOG.md.new
   echo "CHANGELOG.md: using the hand-written \"## $VERSION\" section"
@@ -91,7 +91,7 @@ else
   fi
   {
     head -n 1 CHANGELOG.md
-    printf '\n## %s — %s\n\n%s\n' "$VERSION" "$TODAY" "$notes"
+    printf '\n## %s (%s)\n\n%s\n' "$VERSION" "$TODAY" "$notes"
     tail -n +2 CHANGELOG.md
   } >CHANGELOG.md.new
   echo "CHANGELOG.md: new \"## $VERSION\" section from the commit subjects (edit it before pushing if you like)"

@@ -1,25 +1,13 @@
 # Dependency audit: govulncheck for the Go code (only vulnerabilities the code can actually reach) and npm audit
-# for the web UI. Runs when the dependencies change, and weekly (Monday) for new advisories; the weekly run opens
-# one issue when it finds something. Release checklist: this workflow must be green before tagging.
+# for the web UI. Runs on every push to main and every pull request, and weekly (Monday) for new advisories; the
+# weekly run opens one issue when it finds something. Release checklist: this workflow must be green before tagging.
 name: Security audit
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - "go.mod"
-      - "go.sum"
-      - "web/package.json"
-      - "web/package-lock.json"
-      - ".github/workflows/security.yml"
   pull_request:
-    paths:
-      - "go.mod"
-      - "go.sum"
-      - "web/package.json"
-      - "web/package-lock.json"
-      - ".github/workflows/security.yml"
   schedule:
     - cron: "23 5 * * 1"
 

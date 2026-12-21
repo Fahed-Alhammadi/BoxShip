@@ -575,7 +575,7 @@ NEW_ID=""
 for _ in $(seq 1 120); do
   id="$(cid "$APPC")"
   if [ -n "$id" ] && [ "$id" != "$APP_BEFORE" ] && [ "$(state "$id")" = running ] &&
-    docker ps -a --format '{{.Names}}' | grep -q -- "^$APPC-bs-old-"; then
+    grep -q -- "^$APPC-bs-old-" <<<"$(docker ps -a --format '{{.Names}}')"; then
     NEW_ID="$id"
     break
   fi

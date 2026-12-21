@@ -13,6 +13,8 @@ WORK="$(mktemp -d)"
 # Named volumes start root-owned; the entrypoint hands /data to PUID:PGID.
 DATA="${PREFIX}-data"
 EMPTY="${PREFIX}-empty"
+SECRETS="${PREFIX}-secrets" # root-only secret files (Docker secrets check)
+SDATA="${PREFIX}-sdata"     # data of the server started from secret files
 docker volume create "$DATA" >/dev/null
 docker volume create "$EMPTY" >/dev/null
 JAR="$WORK/cookies.txt"
@@ -45,7 +47,7 @@ cleanup() {
   docker rm -f $(docker ps -aq --filter "name=${PREFIX}") >/dev/null 2>&1 || true
   # shellcheck disable=SC2046
   docker rm -f $(docker ps -aq --filter "label=boxship-smoke=${PREFIX}") >/dev/null 2>&1 || true
-  docker volume rm -f "$DATA" "$EMPTY" "$VOL" >/dev/null 2>&1 || true
+  docker volume rm -f "$DATA" "$EMPTY" "$VOL" "$SECRETS" "$SDATA" >/dev/null 2>&1 || true
   if [ -n "$ANON_VOL" ]; then docker volume rm -f "$ANON_VOL" >/dev/null 2>&1 || true; fi
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker rmi "$IMG:a" "$IMG:b" "$IMG:exp" "$BUILD:1" >/dev/null 2>&1 || true
@@ -470,7 +472,7 @@ code="$(api --max-time 120 -D "$WORK/exp.headers" -o "$WORK/exp.tar" "$BASE/api$
 code="${code##*$'\n'}"
 [ "$code" = 200 ] || fail "image export returned $code: $(head -c 300 "$WORK/exp.tar")"
 grep -qi '^content-disposition: attachment' "$WORK/exp.headers" || fail "export is not an attachment"
-tar -tf "$WORK/exp.tar" | grep -qx manifest.json || fail "export has no manifest.json: $(tar -tf "$WORK/exp.tar" | head)"
+grep -qx manifest.json <<<"$(tar -tf "$WORK/exp.tar")" || fail "export has no manifest.json: $(tar -tf "$WORK/exp.tar" | head)"
 call DELETE "$H/images/$A_HEX" -G --data-urlencode "ref=$IMG:exp"
 want 200 "untag"
 if docker image inspect "$IMG:exp" >/dev/null 2>&1; then fail "untag left $IMG:exp"; fi
@@ -557,7 +559,7 @@ jq -e '.values.sessionTtlHours == 1 and .values.uploadLimitMb == 1' <<<"$BODY" >
 curl --max-time 10 -sS -o /dev/null -c "$WORK/jar2" -D "$WORK/login2.headers" -X POST "$BASE/api/auth/login" \
   -H 'X-Requested-With: boxship' -H 'Content-Type: application/json' \
   -d "$(jq -n --arg p "$PASSWORD" '{username:"smoke",password:$p}')"
-grep -i '^set-cookie: boxship_session=' "$WORK/login2.headers" | grep -qi 'max-age=3600' \
+grep -qi 'max-age=3600' <<<"$(grep -i '^set-cookie: boxship_session=' "$WORK/login2.headers")" \
   || fail "new sign-in cookie lacks Max-Age=3600: $(grep -i '^set-cookie' "$WORK/login2.headers")"
 head -c 2097152 /dev/urandom >"$WORK/big.bin"
 tar -cf "$WORK/big.tar" -C "$WORK" big.bin
@@ -618,14 +620,70 @@ step "empty data dir and no admin env refuses to start"
 run_app "${PREFIX}-empty" "$EMPTY"
 exit_code="$(timeout 60 docker wait "${PREFIX}-empty")"
 [ "$exit_code" != "0" ] || fail "server started with no admin user"
-docker logs "${PREFIX}-empty" 2>&1 | grep -q "no admin user" || fail "logs lack 'no admin user'"
+grep -q "no admin user" <<<"$(docker logs "${PREFIX}-empty" 2>&1)" || fail "logs lack 'no admin user'"
+
+step "secrets from files: root-only files (mode 600) are read before the switch to PUID:PGID"
+# The files live in a volume, written by root in a throwaway container, so they
+# are owned by root with mode 600 like a Compose secret from a root-owned file.
+SPASS="$(openssl rand -hex 16)"
+docker run --rm -v "$SECRETS:/s" -e "SPASS=$SPASS" busybox sh -c \
+  'printf "fileadmin\r\n" >/s/user && printf "%s\n" "$SPASS" >/s/password && : >/s/empty && chown 0:0 /s/* && chmod 600 /s/*' ||
+  fail "could not write the secret files"
+SPORT="$(python3 -c 'import socket;s=socket.socket();s.bind(("",0));print(s.getsockname()[1])')"
+run_app "${PREFIX}-secret" "$SDATA" -p "127.0.0.1:${SPORT}:8080" -v "$SECRETS:/run/secrets:ro" \
+  -e BOXSHIP_ADMIN_USERNAME_FILE=/run/secrets/user -e BOXSHIP_ADMIN_PASSWORD_FILE=/run/secrets/password
+for _ in $(seq 1 60); do
+  curl --max-time 10 -fsS "http://127.0.0.1:${SPORT}/api/health" >/dev/null 2>&1 && break
+  [ "$(docker inspect -f '{{.State.Running}}' "${PREFIX}-secret")" = "true" ] ||
+    fail "server with secret files stopped: $(docker logs "${PREFIX}-secret" 2>&1 | tail -5)"
+  sleep 1
+done
+code="$(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${SPORT}/api/auth/login" \
+  -H 'X-Requested-With: boxship' -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg p "$SPASS" '{username:"fileadmin",password:$p}')")"
+[ "$code" = "200" ] || fail "sign-in with the admin from secret files returned $code"
+[ "$(docker exec "${PREFIX}-secret" awk '/^Uid:/ {print $2}' /proc/1/status)" = "$PUID" ] ||
+  fail "server with secret files does not run as $PUID"
+# Read as PUID:PGID: root in the container has no capabilities to read another user's process.
+app_env="$(docker exec -u "$PUID:$PGID" "${PREFIX}-secret" cat /proc/1/environ | tr '\0' '\n')" ||
+  fail "cannot read the app's environment"
+grep -q '^BOXSHIP_DATA_DIR=' <<<"$app_env" || fail "the app's environment looks empty"
+if grep -q '_FILE=' <<<"$app_env"; then
+  fail "the _FILE variables are still set in the app's environment"
+fi
+docker rm -fv "${PREFIX}-secret" >/dev/null
+
+# secret_refused NAME WANT_EXIT LOG_TEXT docker-args...: the container must stop
+# with WANT_EXIT ("nonzero" = any failure) and say LOG_TEXT.
+secret_refused() {
+  local name="$1" want="$2" text="$3" logs
+  shift 3
+  run_app "$name" "$SDATA" -v "$SECRETS:/run/secrets:ro" "$@"
+  exit_code="$(timeout 60 docker wait "$name")"
+  case "$want" in
+    nonzero) [ "$exit_code" != "0" ] || fail "$name: started, want a refusal" ;;
+    *) [ "$exit_code" = "$want" ] || fail "$name: exit $exit_code, want $want" ;;
+  esac
+  logs="$(docker logs "$name" 2>&1)"
+  grep -q "$text" <<<"$logs" || fail "$name: logs lack '$text': $(tail -3 <<<"$logs")"
+  if grep -q "$SPASS" <<<"$logs"; then fail "$name: the secret appears in the logs"; fi
+  docker rm -fv "$name" >/dev/null
+}
+
+step "secrets from files: a variable and its _FILE set together are refused (exit 64)"
+secret_refused "${PREFIX}-sboth" 64 "are both set" \
+  -e BOXSHIP_ADMIN_PASSWORD=something-else -e BOXSHIP_ADMIN_PASSWORD_FILE=/run/secrets/password
+
+step "secrets from files: a missing file and an empty file are refused"
+secret_refused "${PREFIX}-smissing" nonzero "does not exist" -e BOXSHIP_ADMIN_PASSWORD_FILE=/run/secrets/nope
+secret_refused "${PREFIX}-sempty" nonzero "is empty" -e BOXSHIP_ADMIN_PASSWORD_FILE=/run/secrets/empty
 
 step "missing capabilities give a clear error"
 docker run -d --name "${PREFIX}-nocaps" --read-only --tmpfs /tmp --cap-drop ALL \
   -v "$EMPTY:/data" "$IMAGE" >/dev/null
 exit_code="$(timeout 60 docker wait "${PREFIX}-nocaps")"
 [ "$exit_code" != "0" ] || fail "started without CHOWN/SETUID/SETGID"
-docker logs "${PREFIX}-nocaps" 2>&1 | grep -q "missing capabilities" || fail "logs lack 'missing capabilities'"
+grep -q "missing capabilities" <<<"$(docker logs "${PREFIX}-nocaps" 2>&1)" || fail "logs lack 'missing capabilities'"
 
 if [ "${#SOFT_FAILS[@]}" -gt 0 ]; then
   echo "--- ${#SOFT_FAILS[@]} check(s) failed:" >&2

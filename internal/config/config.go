@@ -64,14 +64,16 @@ func Load(getenv func(string) string) (Config, error) {
 		return def
 	}
 	c := Config{
-		Listen:        get("BOXSHIP_LISTEN", ":8080"),
-		DataDir:       get("BOXSHIP_DATA_DIR", "/data"),
-		AdminUsername: getenv("BOXSHIP_ADMIN_USERNAME"),
-		DockerHost:    get("BOXSHIP_DOCKER_HOST", "unix:///var/run/docker.sock"),
-		TLSCert:       getenv("BOXSHIP_TLS_CERT"),
-		TLSKey:        getenv("BOXSHIP_TLS_KEY"),
+		Listen:     get("BOXSHIP_LISTEN", ":8080"),
+		DataDir:    get("BOXSHIP_DATA_DIR", "/data"),
+		DockerHost: get("BOXSHIP_DOCKER_HOST", "unix:///var/run/docker.sock"),
+		TLSCert:    getenv("BOXSHIP_TLS_CERT"),
+		TLSKey:     getenv("BOXSHIP_TLS_KEY"),
 	}
 	var err error
+	if c.AdminUsername, err = Secret(getenv, "BOXSHIP_ADMIN_USERNAME"); err != nil {
+		return Config{}, err
+	}
 	if c.AdminPassword, err = Secret(getenv, "BOXSHIP_ADMIN_PASSWORD"); err != nil {
 		return Config{}, err
 	}

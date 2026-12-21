@@ -31,6 +31,41 @@ if [ $((0x$cap_eff & need)) -ne "$need" ]; then
   fail "missing capabilities: add 'cap_add: [CHOWN, SETUID, SETGID]' to docker-compose.yaml (they are used only at startup)"
 fi
 
+# Secrets from files (Docker and Compose secrets): read NAME_FILE while still
+# root, so a secret file only root can read works, and hand the value to the
+# app as NAME. When root cannot read it (no capabilities to override file
+# permissions), try again as PUID:PGID. The value is never printed.
+cr="$(printf '\r')"
+file_env() {
+  var="$1"
+  file_var="${1}_FILE"
+  eval "file=\${$file_var:-}"
+  eval "val=\${$var:-}"
+  [ -n "$file" ] || return 0
+  if [ -n "$val" ]; then
+    echo "boxship entrypoint: $var and $file_var are both set: use only one" >&2
+    exit 64
+  fi
+  case "$file" in
+    /*) ;;
+    *) fail "$file_var must be an absolute path such as /run/secrets/name, got '$file'" ;;
+  esac
+  [ -f "$file" ] || fail "$file_var: $file does not exist or is not a file"
+  if ! content="$(head -c 4097 -- "$file" 2>/dev/null)"; then
+    content="$(setpriv --reuid="$PUID" --regid="$PGID" --clear-groups head -c 4097 -- "$file" 2>/dev/null)" ||
+      fail "$file_var: $file cannot be read by root or by $PUID:$PGID (PUID:PGID)"
+  fi
+  [ "${#content}" -le 4096 ] || fail "$file_var: $file is larger than 4096 bytes"
+  content="${content%"$cr"}"
+  [ -n "$content" ] || fail "$file_var: $file is empty"
+  export "$var=$content"
+  unset "$file_var"
+}
+file_env BOXSHIP_ADMIN_USERNAME
+file_env BOXSHIP_ADMIN_PASSWORD
+file_env BOXSHIP_JOIN_TOKEN
+unset cr var file_var file val content
+
 # The app's own data folder; the user's other folders are never touched.
 data_dir="${BOXSHIP_DATA_DIR:-/data}"
 mkdir -p "$data_dir"

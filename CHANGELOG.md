@@ -1,6 +1,24 @@
 # Changelog
 
-## 1.20.0 — 2026-12-17
+## Unreleased
+
+**The admin sign-in can come from Docker secrets that only root can read.**
+
+### Changed
+
+- **Secret files are read when the container starts, while it is still root.** A Compose secret
+  owned by root with mode `600` now works for `BOXSHIP_ADMIN_PASSWORD_FILE` and
+  `BOXSHIP_JOIN_TOKEN_FILE`; before, the app read the file as `PUID:PGID` and stopped with "cannot
+  be read". If root cannot read the file, it is tried again as `PUID:PGID`. The `_FILE` variables
+  are removed before the app starts, and the value is never printed.
+- **A variable and its `_FILE` form set together stop the container with exit code 64**, with a
+  one-line error. A missing, unreadable or empty file also stops it with a clear error.
+
+### Added
+
+- **`BOXSHIP_ADMIN_USERNAME_FILE`**, so the admin username can come from a file too.
+
+## 1.20.0 (2026-12-17)
 
 **Colour that helps you find your way.**
 
@@ -17,7 +35,7 @@
 - **Containers opens with the list first.** The project chart starts folded; if you opened it
   before in this browser, it stays open.
 
-## 1.19.0 — 2026-12-16
+## 1.19.0 (2026-12-16)
 
 **Updates you can trust, and a clearer layout.**
 
@@ -69,7 +87,7 @@
 - The Update all confirmation said a failed update is rolled back, also when it failed before
   anything changed.
 
-## 1.18.0 — 2026-12-14
+## 1.18.0 (2026-12-14)
 
 ### Changed
 
@@ -86,7 +104,7 @@
   containers change when it is done. It uses one light connection (`/api/updates/events`); if a
   proxy blocks it, the page falls back to refreshing every minute as before.
 
-## 1.17.0 — 2026-12-14
+## 1.17.0 (2026-12-14)
 
 ### Changed
 
@@ -101,7 +119,7 @@
   license and Third-party licenses), with no internet connection needed. The image build collects
   the license texts of every npm package in the web interface and every Go module in the server.
 
-## 1.16.0 — 2026-12-10
+## 1.16.0 (2026-12-10)
 
 ### Changed
 
@@ -119,7 +137,7 @@
   show. Ports are plain text: published ones in blue with a globe.
 - The website uses the same colours.
 
-## 1.15.0 — 2026-12-08
+## 1.15.0 (2026-12-08)
 
 ### Security
 
@@ -141,7 +159,7 @@
   to admins only.
 - **User IDs are never reused.** A new user no longer gets the ID of a deleted one.
 
-## 1.14.1 — 2026-12-08
+## 1.14.1 (2026-12-08)
 
 ### Added
 
@@ -157,11 +175,11 @@
 - A release test checked too early that the updater container was gone after a BoxShip update
   (the job finishes just before the container is removed); it now waits a moment.
 
-## 1.14.0 — not published
+## 1.14.0 (not published)
 
 Its release checks failed (the test above); 1.14.1 has its changes.
 
-## 1.13.0 — 2026-12-08
+## 1.13.0 (2026-12-08)
 
 ### Removed
 
@@ -171,7 +189,7 @@ Its release checks failed (the test above); 1.14.1 has its changes.
   "Forgot password?" and passkeys. Branding saved by an earlier version stays in the database
   unused and is no longer shown.
 
-## 1.12.0 — 2026-12-07
+## 1.12.0 (2026-12-07)
 
 ### Added
 
@@ -180,7 +198,7 @@ Its release checks failed (the test above); 1.14.1 has its changes.
   They are kept in the page only and start again when you reload: BoxShip still reads the GPUs
   only while somebody looks, and stores nothing.
 
-## 1.11.1 — 2026-12-07
+## 1.11.1 (2026-12-07)
 
 ### Fixed
 
@@ -190,7 +208,7 @@ Its release checks failed (the test above); 1.14.1 has its changes.
 - When the helper cannot start, the page shows the cause instead of only the engine's long lead-in
   to it.
 
-## 1.11.0 — 2026-12-07
+## 1.11.0 (2026-12-07)
 
 ### Added
 
@@ -207,7 +225,7 @@ Its release checks failed (the test above); 1.14.1 has its changes.
   The image is larger; nothing changes in `docker-compose.yaml` or `.env`. The Docker, Compose and
   Buildx command lines in the image now come from Docker's own image.
 
-## 1.10.0 — 2026-12-07
+## 1.10.0 (2026-12-07)
 
 ### Changed
 
@@ -244,7 +262,7 @@ Its release checks failed (the test above); 1.14.1 has its changes.
 - **Pages no longer scroll sideways on a phone.** Containers, Updates, Users, Registries and
   BoxShip updates did. Buttons in lists, column headings and menus are larger on a phone.
 
-## 1.9.7 — 2026-12-06
+## 1.9.7 (2026-12-06)
 
 ### Fixed
 
@@ -256,7 +274,7 @@ Its release checks failed (the test above); 1.14.1 has its changes.
   container's previous image when the previous version is not kept. An image left by an earlier
   update can be removed under Images → Unused.
 
-## 1.9.6 — 2026-12-06
+## 1.9.6 (2026-12-06)
 
 ### Fixed
 
@@ -272,11 +290,11 @@ Its release checks failed (the test above); 1.14.1 has its changes.
   UI shows the 1.9.4 fix at work: with "Keep the previous version" off, the previous BoxShip image
   is removed within about a minute of the update.
 
-## 1.9.5 — not published
+## 1.9.5 (not published)
 
 Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 
-## 1.9.4 — 2026-12-06
+## 1.9.4 (2026-12-06)
 
 ### Added
 
@@ -297,7 +315,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   had started, saw nothing running and waited a minute before asking again. A check now counts as
   running from the moment it is accepted, so the page follows it until it ends.
 
-## 1.9.3 — 2026-12-06
+## 1.9.3 (2026-12-06)
 
 ### Fixed
 
@@ -308,7 +326,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   in the form Compose used for that container. This applies to container updates and rollbacks
   and to BoxShip's own updates.
 
-## 1.9.2 — 2026-12-06
+## 1.9.2 (2026-12-06)
 
 ### Fixed
 
@@ -317,7 +335,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   as soon as the new version runs, instead of at the next hourly clean-up. An image an earlier
   BoxShip update kept goes with it.
 
-## 1.9.1 — 2026-12-05
+## 1.9.1 (2026-12-05)
 
 ### Fixed
 
@@ -329,7 +347,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   forgotten. Images left behind by earlier updates are not touched; remove them once from the
   Images page (filter "Unused").
 
-## 1.9.0 — 2026-12-05
+## 1.9.0 (2026-12-05)
 
 ### Changed
 
@@ -342,7 +360,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   one panel. The yard's legend shows how many containers are running, have an update ready, are
   unhealthy or are stopped.
 
-## 1.8.1 — 2026-12-04
+## 1.8.1 (2026-12-04)
 
 ### Added
 
@@ -351,7 +369,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   the password and the join token no longer need to be in `.env` or in the container's settings.
   Setting both the variable and its `_FILE` form is refused. See "Secrets from files" in the guide.
 
-## 1.8.0 — 2026-12-03
+## 1.8.0 (2026-12-03)
 
 ### Changed
 
@@ -393,7 +411,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 - **The browser tab names the page**: "Containers · atlas · BoxShip" instead of only "BoxShip",
   so tabs, history and bookmarks say where they lead.
 
-## 1.7.1 — 2026-12-03
+## 1.7.1 (2026-12-03)
 
 ### Fixed
 
@@ -405,7 +423,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 - **An automatic update whose download failed is tried again at the next check.** Before, the
   version was set aside as one that does not work, although it had never run.
 
-## 1.7.0 — 2026-12-03
+## 1.7.0 (2026-12-03)
 
 ### Added
 
@@ -414,7 +432,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   new image") and how much has been downloaded. For "update all" it also says which item
   is running ("Item 2 of 5").
 
-## 1.6.1 — 2026-12-03
+## 1.6.1 (2026-12-03)
 
 ### Fixed
 
@@ -422,7 +440,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   reload before the registry had answered, so a new version appeared only on the second click.
   A check that gets no answer now says why instead of "Up to date".
 
-## 1.6.0 — 2026-12-03
+## 1.6.0 (2026-12-03)
 
 ### Added
 
@@ -454,7 +472,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 - **Settings → Server** is laid out as rows: each setting's name and help on the left, its value
   or switch on the right, with a list of the sections at the side on wide screens.
 
-## 1.5.0 — 2026-12-02
+## 1.5.0 (2026-12-02)
 
 ### Added
 
@@ -478,7 +496,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 - **First name, last name and email address** on users, all optional. Administrators set them
   under Users and teams; users change their own in Account.
 
-## 1.4.0 — 2026-12-02
+## 1.4.0 (2026-12-02)
 
 ### Added
 
@@ -496,7 +514,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 - A host's Updates list is split into "Update ready", "Could not be checked" and "Up to date or
   ignored".
 
-## 1.3.0 — 2026-12-02
+## 1.3.0 (2026-12-02)
 
 ### Changed
 
@@ -514,7 +532,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   choices such as Automatic, Show stopped and Group by project are switches.
 - The sign-in page shows the yard beside the form on wide screens.
 
-## 1.2.0 — 2026-12-02
+## 1.2.0 (2026-12-02)
 
 ### Added
 
@@ -528,7 +546,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   On, the old image is kept for the number of days you set so that you can roll back; off, it is
   deleted as soon as an update has succeeded.
 
-## 1.1.2 — 2026-12-02
+## 1.1.2 (2026-12-02)
 
 ### Fixed
 
@@ -541,7 +559,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
   container's page; ports reachable only from Docker networks stay grey.
 - Image names, ports, IDs and other monospace text are one step larger.
 
-## 1.1.1 — 2026-12-02
+## 1.1.1 (2026-12-02)
 
 ### Changed
 
@@ -550,7 +568,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 - Refined colours: a cool, navy-tinted background and borders in the light theme, a deeper navy
   dark theme, and stronger contrast for secondary text in both.
 
-## 1.1.0 — 2026-12-01
+## 1.1.0 (2026-12-01)
 
 ### Changed
 
@@ -577,7 +595,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 - The interface uses IBM Plex Sans and IBM Plex Mono, served by BoxShip itself.
 - A theme switch sits next to your name at the bottom of the sidebar.
 
-## 1.0.1 — 2026-12-01
+## 1.0.1 (2026-12-01)
 
 ### Fixed
 
@@ -590,7 +608,7 @@ Its release checks failed (the rollback fix above); 1.9.6 has its changes.
 - Updated the OpenTelemetry Go modules, an indirect dependency of the Docker client, to v1.47.0
   (GO-2026-6974). BoxShip does not turn on tracing, so it was not exposed in practice.
 
-## 1.0.0 — 2026-12-01
+## 1.0.0 (2026-12-01)
 
 The first public release of BoxShip: a self-hosted Docker manager with a web UI, shipped as one
 container image for `linux/amd64` and `linux/arm64`. The same image runs as an agent on other hosts.
