@@ -18,6 +18,11 @@
 
 - **`BOXSHIP_ADMIN_USERNAME_FILE`**, so the admin username can come from a file too.
 
+### Other
+
+- Dependency updates: coder/websocket 1.8.17, golang.org/x/crypto 0.62.0, and minor and patch
+  updates of the web UI's libraries (lucide-react 1.94, Vite 8.4.5, React Router 8.5.5 and others).
+
 ## 1.20.0 (2026-12-17)
 
 **Colour that helps you find your way.**

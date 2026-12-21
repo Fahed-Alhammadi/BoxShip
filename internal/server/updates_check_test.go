@@ -229,6 +229,16 @@ func TestUpdatesCheckNow(t *testing.T) {
 	if rec.Code != 429 || rec.Header().Get("Retry-After") != "60" {
 		t.Fatalf("again: %d %q %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
 	}
+	// The check records its start when it begins in the background: let it
+	// finish before the clock moves, or it may record the later time.
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if s := e.c.Summary([]string{hosts.LocalID}); len(s) == 1 && !s[0].Running && s[0].LastRun != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the local check did not finish")
+		}
+	}
 	e.clock.add(30 * time.Second)
 	if rec := e.admin.do(e.h, "POST", "/api/hosts/local/updates/check", ""); rec.Code != 429 || rec.Header().Get("Retry-After") != "30" {
 		t.Fatalf("after 30 s: %d %q", rec.Code, rec.Header().Get("Retry-After"))
