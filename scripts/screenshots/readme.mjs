@@ -70,7 +70,7 @@ svg{position:absolute;inset:0}
 
 // ---- Features: x, y, width and height of the part worth showing, in CSS pixels.
 const cuts = [
-  ["04-containers", "containers", 273, 289, 1110, 520], // without the last column, which the window cuts off
+  ["04-containers", "containers", 273, 289, 1134, 490],
   ["64-update-review", "updates", 256, 176, 1168, 548],
   ["35-stack-editor", "stacks", 294, 424, 640, 447],
   ["43-host-metrics", "resources", 256, 282, 1168, 601],

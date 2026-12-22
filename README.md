@@ -182,7 +182,7 @@ made before an update are listed under **Maintenance**, to download or delete. G
 
 </details>
 
-The pictures come from BoxShip 1.21.0 with sample data.
+The pictures come from BoxShip 1.21.1 with sample data.
 
 ## Development
 
