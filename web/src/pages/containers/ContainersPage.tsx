@@ -74,10 +74,11 @@ const healthLook: Record<string, { label: string; tone: Tone; icon: ComponentTyp
 type SortKey = "name" | "state" | "cpu" | "memory";
 
 /** Row cells: tighter than the shared table so a host's containers fit on one screen. */
-const cell = "px-3 py-3 first:pl-5";
-const th = "px-3 py-3 font-semibold whitespace-nowrap";
+// Tight below 3xl, so that the menu at the end of each row is in view on a laptop.
+const cell = "px-2.5 py-3 first:pl-5 3xl:px-3";
+const th = "px-2.5 py-3 font-semibold whitespace-nowrap 3xl:px-3";
 /** Room for the name and image, so the actions stay in view at a laptop width. */
-const nameWidth = "max-w-[13rem] 2xl:max-w-[22rem]";
+const nameWidth = "max-w-[13rem] 3xl:max-w-[22rem]";
 interface RemoveTarget {
   container: Container;
   volumes: boolean;
@@ -471,7 +472,7 @@ export function ContainersPage() {
                         )}
                       </td>
                       <td className={cell}>
-                        <div className="max-w-[11rem] truncate font-mono text-code text-muted xl:max-w-[14rem] 2xl:max-w-[24rem]" title={c.image}>
+                        <div className="max-w-[9.5rem] truncate font-mono text-code text-muted min-[90rem]:max-w-[11rem] 3xl:max-w-[24rem]" title={c.image}>
                           {c.imageId ? (
                             <Link
                               to={`${hostPage}/images/${encodeURIComponent(c.imageId)}`}
@@ -505,9 +506,10 @@ export function ContainersPage() {
                         <td className={cell}>{c.composeProject || <span className="text-muted">—</span>}</td>
                       )}
                       <td className="py-1 pr-4 pl-2">
-                        <div className="flex items-center justify-end gap-0.5">
-                          {/* Quick actions show on the row in view (hover or keyboard); the menu is always there. */}
-                          <div className="flex items-center gap-0.5 transition-opacity lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
+                        <div className="relative flex items-center justify-end gap-0.5">
+                          {/* Quick actions show on the row in view (hover or keyboard); the menu is always there.
+                              Between lg and 3xl they float over the row, so they take no width while hidden. */}
+                          <div className="flex items-center gap-0.5 transition-opacity lg:pointer-events-none lg:opacity-0 lg:group-focus-within:pointer-events-auto lg:group-focus-within:opacity-100 lg:group-hover:pointer-events-auto lg:group-hover:opacity-100 lg:max-3xl:absolute lg:max-3xl:right-full lg:max-3xl:rounded-md lg:max-3xl:border lg:max-3xl:border-line lg:max-3xl:bg-surface">
                           {inline.map((a) => {
                             const I = iconFor[a.action as keyof typeof iconFor];
                             return (

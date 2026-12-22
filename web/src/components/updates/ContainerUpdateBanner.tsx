@@ -106,7 +106,7 @@ export function ContainerUpdateBanner({
     return (
       <div role="status" className={`${bannerClass} border-line bg-surface-2`}>
         <span>
-          A newer BoxShip image is available. BoxShip maintenance itself from{" "}
+          A newer BoxShip image is available. BoxShip updates itself from{" "}
           <Link to="/settings/updates" className="font-medium text-accent hover:underline">
             Settings → BoxShip maintenance
           </Link>{" "}

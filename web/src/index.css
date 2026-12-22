@@ -168,6 +168,8 @@
  * page titles 28, the large figures 30.
  */
 @theme {
+  /* Wide desktop: room for full image names and row actions beside each other (1720 px). */
+  --breakpoint-3xl: 107.5rem;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.125rem;
   /* Monospace (images, ports, IDs). */
