@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.21.1 (2026-12-22)
 
 **The Containers list fits laptop screens again, and the documentation is easier to use.**
 
