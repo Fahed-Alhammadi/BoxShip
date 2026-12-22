@@ -13,7 +13,7 @@ exists there.
 | 1.x (newest release) | Yes |
 | Older releases | No; update first |
 
-Update BoxShip from **Settings → BoxShip updates**, or with `docker compose pull && docker compose up -d` in its
+Update BoxShip from **Settings → BoxShip maintenance**, or with `docker compose pull && docker compose up -d` in its
 folder (agents the same way in theirs). Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Reporting a vulnerability

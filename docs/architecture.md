@@ -1,6 +1,6 @@
 # BoxShip architecture
 
-A one-page overview of how BoxShip is built. The [README](../README.md) covers installing and
+A one-page overview of how BoxShip is built. [Installing](guides/install.md) and the [guide](guide.md) cover
 using it; [SECURITY.md](../SECURITY.md) covers reporting problems.
 
 ## Components

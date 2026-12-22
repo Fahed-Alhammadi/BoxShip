@@ -13,8 +13,12 @@ Playwright install (`npm i -g playwright && npx playwright install chromium`; se
 ## Retake everything
 
 ```bash
-scripts/screenshots/retake.sh          # build, up, seed, all 63 shots into screenshots/web, down
+scripts/screenshots/retake.sh          # build, up, seed, all 63 shots into screenshots/web, README pictures, down
 ```
+
+It ends with `readme.mjs`, which makes the pictures of the README in `docs/assets` (the header and
+the cut features) from the shots. Alone: `node scripts/screenshots/readme.mjs`. When a page of the app
+changes its layout, check the cuts at the end of that file.
 
 Then look at every shot before committing (`node tools/sheet.mjs <dir> <out.png> [01,02,…]`
 makes a contact sheet).

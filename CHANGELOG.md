@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+**Documentation you can find your way in.**
+
+### Changed
+
+- **A shorter README** with a quick start near the top. The details moved to guides:
+  [installing](docs/guides/install.md), [everyday use](docs/guides/everyday.md),
+  [all features](docs/features.md) and [what was tested](docs/tested.md), listed under
+  [Documentation](docs/README.md).
+
+### Added
+
+- **[Getting help](SUPPORT.md)** with the usual problems and what to try, a
+  [code of conduct](CODE_OF_CONDUCT.md), and forms for bug reports and suggestions.
+
 ## 1.21.0 (2026-12-21)
 
 **The admin sign-in can come from Docker secrets that only root can read.**

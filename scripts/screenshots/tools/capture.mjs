@@ -42,7 +42,8 @@ async function page({ dark = false, anon = false } = {}) {
   return p;
 }
 const go = async (p, path, wait = 2000) => {
-  await p.goto(BASE + path, { waitUntil: "networkidle" }).catch(() => {});
+  // The app keeps a live event stream open, so the network never goes idle: stop waiting after 6 s.
+  await p.goto(BASE + path, { waitUntil: "networkidle", timeout: 6000 }).catch(() => {});
   await p.waitForTimeout(wait);
 };
 /** Scroll the element into view near the top of the window. */
@@ -68,7 +69,7 @@ const shots = {
     }],
     ["61-database-backups", {}, async (p) => {
       await go(p, "/settings/updates");
-      await p.getByText(/^backup-1\.0\.0-to-1\.0\.1-/).waitFor({ timeout: 10000 }).catch(() => console.log("61-database-backups", "FAILED: no backups listed"));
+      await p.getByText(/^backup-\d/).waitFor({ timeout: 10000 }).catch(() => console.log("61-database-backups", "FAILED: no backups listed"));
       await scrollTo(p, p.getByText("Agents", { exact: true }), 90);
     }],
     ["62-update-without-backup", {}, async (p) => {

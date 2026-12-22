@@ -1,95 +1,60 @@
-<div align="center">
+<h1 align="center">
+  <a href="https://fahed-alhammadi.github.io/BoxShip/"><img src="docs/assets/header.png" alt="BoxShip: every Docker host, one browser tab. Containers stacked like cargo above the list of hosts, each with its state, updates, CPU, memory and disk" width="100%"></a>
+</h1>
 
-<img src="assets/brand/boxship-mark.png" width="88" alt="BoxShip logo">
+<p align="center">
+  <b>See, run and update the containers on all your servers from one page.</b><br>
+  BoxShip is a web app for Docker that you host yourself, with an undo for updates that go wrong.
+</p>
 
-<h1>BoxShip</h1>
-
-<p><strong>Self-hosted Docker management for all your hosts,<br>from one browser tab</strong></p>
-
-<p>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/github/v/release/Fahed-Alhammadi/BoxShip?label=release&color=015ad0" alt="Latest release"></a>
-  <a href="https://github.com/Fahed-Alhammadi/BoxShip/actions/workflows/docker.yml"><img src="https://github.com/Fahed-Alhammadi/BoxShip/actions/workflows/docker.yml/badge.svg" alt="Build and test status"></a>
-  <a href="https://github.com/Fahed-Alhammadi/BoxShip/actions/workflows/security.yml"><img src="https://github.com/Fahed-Alhammadi/BoxShip/actions/workflows/security.yml/badge.svg" alt="Security audit status"></a>
-  <a href="https://github.com/Fahed-Alhammadi/BoxShip/pkgs/container/boxship"><img src="https://img.shields.io/badge/GHCR-boxship-015ad0?logo=docker&logoColor=white" alt="Image on GitHub Container Registry"></a>
+<p align="center">
+  <a href="https://github.com/Fahed-Alhammadi/BoxShip/releases/latest"><img src="https://img.shields.io/github/v/release/Fahed-Alhammadi/BoxShip?label=release&color=015ad0" alt="Latest release"></a>
+  <a href="https://github.com/Fahed-Alhammadi/BoxShip/actions/workflows/docker.yml"><img src="https://github.com/Fahed-Alhammadi/BoxShip/actions/workflows/docker.yml/badge.svg?branch=main" alt="Build and test status"></a>
+  <a href="https://github.com/Fahed-Alhammadi/BoxShip/actions/workflows/security.yml"><img src="https://github.com/Fahed-Alhammadi/BoxShip/actions/workflows/security.yml/badge.svg?branch=main" alt="Security audit status"></a>
+  <a href="https://github.com/Fahed-Alhammadi/BoxShip/pkgs/container/boxship"><img src="https://img.shields.io/badge/image-amd64%20%7C%20arm64-015ad0?logo=docker&logoColor=white" alt="Container image for amd64 and arm64"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-09224a" alt="MIT License"></a>
 </p>
 
-<p><a href="https://fahed-alhammadi.github.io/BoxShip/">Website</a> · <a href="#install">Install</a> · <a href="#features">Features</a> · <a href="CHANGELOG.md">What's new</a> · <a href="SECURITY.md">Security</a></p>
+<p align="center">
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="https://fahed-alhammadi.github.io/BoxShip/">Website</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="CHANGELOG.md">What's new</a> ·
+  <a href="SUPPORT.md">Get help</a>
+</p>
 
-</div>
+---
 
-![BoxShip containers in the dark theme: the menu grouped by Host, Infrastructure, Deployment and Administration with a colour for each kind of resource, and the inventory grouped by project with search, filters, state, health, image, published ports, CPU and memory](screenshots/web/21-containers-dark.png)
-
-BoxShip manages the Docker engines on all your servers from one web interface: containers, images,
-networks, volumes, Compose stacks, metrics and image updates, for several users with their own
-access. It ships as one container image for `linux/amd64` and `linux/arm64`. The same image runs as
-a small agent on your other hosts and connects out to the server, so they need no open ports.
-
-## Why BoxShip
-
-- **One image, every host.** The same image is the server and the agent. Agents dial out to the
-  server, so remote hosts need no open port and no exposed Docker socket.
-- **Updates you can undo.** You review exactly what will restart. A new version that fails its
-  health check is replaced by the old one again, and BoxShip backs up its own database before it
-  updates itself.
-- **Your server, your data.** No telemetry, no account with anyone, no third-party requests from
-  the interface. Everything lives in one data folder you can back up.
-- **Hardened by default.** It runs as your `PUID:PGID` with no capabilities left, from a read-only
-  container, with two-factor sign-in and passkeys for every user.
-- **Two short files to run it.** A `docker-compose.yaml` and a `.env` with four lines; every other
-  setting is in the app and applies without a restart.
+You have Docker on a server, maybe on a second one and on the NAS too. To see what runs, you open a terminal on each. To update,
+you pull, restart and hope. BoxShip puts all of them on one page: what runs, what is behind, and what restarts when you say yes.
+If a new version does not start, the old one comes back by itself.
 
 ## Contents
 
+- [Why BoxShip](#why-boxship)
+- [Quick start](#quick-start)
 - [Features](#features)
-- [Install](#install)
-- [Everyday use](#everyday-use)
-- [Updating](#updating)
-- [Backup and restore](#backup-and-restore)
-- [Configuration](#configuration)
+- [How it works](#how-it-works)
+- [Updating](#updating), [backup and restore](#backup-and-restore)
+- [Documentation](#documentation)
 - [Screenshots](#screenshots)
-- [Tech stack](#tech-stack)
-- [Project structure](#project-structure)
-- [Build from source](#build-from-source)
-- [Known limitations](#known-limitations)
-- [Security](#security)
-- [Support](#support)
-- [Contributing](#contributing)
-- [License](#license)
+- [Development](#development)
+- [Security](#security), [support](#support), [contributing](#contributing) and [license](#license)
 
-## Features
+## Why BoxShip
 
-- **Every host in one place.** An overview for each host that leads with what needs a look, and
-  its containers, images, published ports, networks, volumes and activity, on your local engine and
-  on remote hosts through agents. Live logs, an
-  in-browser console and live stats. Lists sort and filter, and several rows can be started,
-  stopped, restarted or removed together.
-- **Compose stacks.** Write and deploy `compose.yaml` in the browser with checks as you type, adopt
-  existing Compose projects, and start apps from a catalogue of templates.
-- **Safe updates.** See which containers and stacks are behind, one row per workload. Review shows
-  exactly what will restart, and Update runs exactly that list. If a new version fails, the old one
-  comes back by itself, and the history shows the image before and after. BoxShip updates itself
-  and its agents the same way, with a database backup first that you can download, delete or skip.
-  Nothing is updated without a click, unless you switch on automatic updates for a container or
-  stack (they run at the scheduled check; Check now only checks). The page shows checks and updates
-  as they happen, with progress, without reloading.
-- **Metrics and GPUs.** Live and historical CPU, memory, disk and network for every host and
-  container. For NVIDIA GPUs: requests in the container form, and each card's load, temperature,
-  memory, power and fan on the host's GPUs page.
-- **Users and teams.** Give people access to the hosts they need, with two-factor sign-in, recovery
-  codes, passkeys and saved registry logins.
-- **Email.** Through your own mail server: password reset links, a welcome email, and a note to
-  administrators when an automatic update fails or a host stays offline.
-- **Easy to find your way.** Each kind of resource has its own colour (containers blue, stacks
-  violet, images magenta, networks and ports teal, volumes ochre), in the menu and before each name
-  in the lists. Status badges carry a symbol, so they never rest on colour alone.
-- **Yours.** Light and dark themes that follow your device, and settings that apply without a restart. No telemetry: nothing
-  about you or your containers leaves your server.
+- **Updates you can undo.** You see what will restart before anything happens. A new version has to stay up or turn healthy, or
+  the same old container is started again.
+- **No open ports on your other servers.** A small agent there calls your BoxShip server, never the other way round.
+- **It stays with you.** No telemetry and no account with anyone. Everything BoxShip knows is in one folder you can back up.
+- **Few rights for itself.** It runs as your own user, with a read-only file system and no capabilities left. Each user can turn
+  on two-factor sign-in and passkeys.
+- **Two short files.** A `docker-compose.yaml` and a `.env` with four lines. Every other setting is in the app and applies without
+  a restart.
 
-## Install
+## Quick start
 
-You need Linux with Docker Engine and Docker Compose v2. GPU readings also need the
-[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/) on the host. BoxShip uses two files:
+You need Linux with Docker Engine and Docker Compose v2. The image is a download of about 90 MB.
 
 ```bash
 mkdir boxship && cd boxship
@@ -98,242 +63,158 @@ curl -fsSL https://raw.githubusercontent.com/Fahed-Alhammadi/BoxShip/main/.env.e
 chmod 600 .env
 ```
 
-In `.env`, set `BOXSHIP_ADMIN_PASSWORD` to a password of at least 12 characters, and `PUID`/`PGID`
-to the user that should own the data folder (`id -u` and `id -g`):
-
-```env
-PUID=1000
-PGID=1000
-BOXSHIP_ADMIN_USERNAME=admin
-BOXSHIP_ADMIN_PASSWORD=change-me-to-a-long-password
-```
-
-Start BoxShip and open `http://<server>:8080`:
+Open `.env` and set your own `BOXSHIP_ADMIN_PASSWORD`, 12 characters or more. If your user is not number 1000 (`id -u` tells you),
+change `PUID` and `PGID` too. Then start it:
 
 ```bash
 docker compose up -d
 ```
 
-> [!WARNING]
-> **Access to the Docker socket is root access to the host.** Anyone who can sign in and use a host
-> can control it. Use a strong password, turn on two-factor sign-in, and don't expose BoxShip to
-> untrusted networks.
+Open `http://YOUR_SERVER:8080` and sign in as `admin`. The containers of this server are already there. To add the next server,
+choose **Hosts → Add host** and copy the two files it shows you.
 
-### Sign in safely
+> [!IMPORTANT]
+> **Whoever can use a host in BoxShip has root on it**, because that is what access to Docker means. Use a strong password and
+> two-factor sign-in. Outside a network you trust, use HTTPS or an SSH tunnel from the first sign-in on:
+> [sign in safely](docs/guides/install.md#sign-in-safely).
 
-Plain `http://` sends your password and session in clear text. That is fine on a home network you
-trust. Anywhere else, pick one of these before you sign in for the first time:
+## Features
 
-- **SSH tunnel** (nothing else to set up). Publish the port on loopback only, `"127.0.0.1:8080:8080"`
-  in `docker-compose.yaml`, then from your computer run `ssh -L 8080:127.0.0.1:8080 <server>` and
-  open `http://localhost:8080`.
-- **Reverse proxy with HTTPS** (Caddy, Traefik, nginx). Publish on loopback the same way and let the
-  proxy serve BoxShip on a domain. See [Configuration](#configuration).
-- **Built-in HTTPS.** Set `BOXSHIP_TLS_CERT` and `BOXSHIP_TLS_KEY` in `.env` and open `https://<server>:8080`.
+### See everything that runs
 
-Over HTTPS the session cookie is marked `Secure` automatically.
+<img src="docs/assets/containers.png" alt="The list of containers, grouped by project. Each row has its state, image, published ports, CPU and memory, and one has a blue Update mark" width="100%">
 
-### Add more hosts
+- Containers, images, networks, volumes, published ports and activity of each host
+- Live logs, a console and stats in the browser
+- Start, stop or remove several containers at once
+- Search over all hosts with `Ctrl K`
 
-Open **Hosts → Add host**. BoxShip shows a short `docker-compose.yaml` and `.env` for the new host;
-copy them to that host and run `docker compose up -d`. The agent connects to your server and the
-host appears within seconds. See [Adding a remote host](docs/guide.md#adding-a-remote-host).
+### Update without fear
 
-## Everyday use
+<img src="docs/assets/updates.png" alt="A window titled Review updates on atlas. It lists five containers in the order they restart, says that a failed update is put back, and has the button Update 5 workloads" width="100%">
 
-- **Hosts** lists every engine with its CPU, memory, disk and update counts. Pick one to see its
-  overview, containers, stacks, images, ports, networks and volumes.
-- **Containers** opens logs, a console, live stats and settings for each container. Select several
-  rows to start, stop, restart or remove them together.
-- **Stacks** holds your Compose projects: write a `compose.yaml` in the browser, deploy it, or adopt
-  a project that already runs.
-- **Updates** shows which workloads are behind. Review, then Update; switch on Automatic for the
-  ones that should follow new images by themselves.
-- **Settings** has your account, two-factor sign-in and passkeys, and for admins the users and
-  teams, registries, email and server limits.
+- A mark on every container and stack that has a newer image
+- A review of what restarts, in which order. Update runs exactly that list
+- The old version back by itself after a failure, or by hand for 7 days
+- Nothing updates without a click, unless you choose **Automatic** for it
+- Your data is never rolled back: if a new version changed it, that stays
 
+### Edit Compose stacks in the browser
 
-The full reference:
+<p align="center"><img src="docs/assets/stacks.png" alt="The editor with a compose.yaml. Yellow marks stand beside the lines for a fixed container name, a privileged container and the Docker socket" width="75%"></p>
 
-- [Guide](docs/guide.md): remote hosts, stacks, templates, registries, metrics, GPUs,
-  image updates, every setting, reverse proxies, security notes and known limitations
-- [Architecture](docs/architecture.md): how the server, agents and helpers fit together
-- [Security policy](SECURITY.md): supported versions, reporting a vulnerability, running BoxShip safely
-- [Changelog](CHANGELOG.md): what changed in each release
+- `compose.yaml` and `.env` with errors and warnings beside the line as you type
+- Deploy and watch the output live
+- Adopt a project you started by hand, under the same name
+- 14 app templates to start from, or your own list
+
+### Know how your hosts are doing
+
+<img src="docs/assets/resources.png" alt="CPU, memory, network, swap and disk of a host, and below them charts of the last 24 hours" width="100%">
+
+- CPU, memory, disk and network of each host and container, live and up to 7 days back
+- Load, temperature, memory, power and fan of NVIDIA GPUs
+- An email when an automatic update fails or a host stays offline, through your own mail server
+- Users and teams who see only the hosts you give them
+
+[**See the full list of features**](docs/features.md), and [what BoxShip cannot do](docs/guide.md#known-limitations).
+
+## How it works
+
+```mermaid
+flowchart LR
+    you(["Your browser"]) --> server["<b>BoxShip server</b><br>app and database"]
+    server --> local["Docker<br>on the same host"]
+    server <-- opened by the agent --> nas["<b>BoxShip agent</b><br>on the NAS"] --> d1["Docker"]
+    server <-- opened by the agent --> vps["<b>BoxShip agent</b><br>on another server"] --> d2["Docker"]
+```
+
+One image is both the server and the agent. The server has the web app, the users and a small database. An agent sits beside
+Docker on each other host, calls the server and keeps that line open; everything you do on that host goes through it.
+
+BoxShip asks the registries of your images whether there is a newer version, and downloads its own new version ahead of time. You
+can turn both off. It reads a file from GitHub when you use one of the stack templates, and uses your mail server if you set one
+up. That is all it contacts by itself. [Architecture](docs/architecture.md) has the details.
 
 ## Updating
 
-Update from **Maintenance** in the menu (Settings → BoxShip maintenance), which backs up the database first (you can turn that
-off for one update) and restores the current version if the new one fails to start, or from the
-command line:
+Choose **Maintenance** in the menu. BoxShip copies its database, starts the new version, and goes back to the current one if the
+new one does not turn healthy. Or do it by hand, in its folder:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
+[What's new](CHANGELOG.md) lists every version. [More about updating](docs/guide.md#updating-boxship)
+
 ## Backup and restore
 
-Before it updates itself, BoxShip saves a copy of its database. **Settings → BoxShip maintenance**
-lists these backups to download or delete; restoring one is a few commands on the server
-([guide](docs/guide.md#backups)).
+Back up the `./data` folder. It holds the database and `secret.key`; without that key, saved passwords cannot be read. The copies
+made before an update are listed under **Maintenance**, to download or delete. Going back to one takes four commands:
+[backups](docs/guide.md#backups).
 
-**Back up** the `./data` folder too. It holds the database and `secret.key`, without which saved
-passwords and secrets cannot be read.
+## Documentation
 
-## Configuration
-
-Only the admin password is required (as `BOXSHIP_ADMIN_PASSWORD` or as a file). Everything else is optional:
-
-| Variable | Purpose |
+| | |
 | --- | --- |
-| `PUID`, `PGID` | User and group BoxShip runs as (default `1000`) |
-| `BOXSHIP_ADMIN_USERNAME`, `BOXSHIP_ADMIN_PASSWORD` | First administrator, created on first start |
-| `BOXSHIP_ADMIN_USERNAME_FILE`, `BOXSHIP_ADMIN_PASSWORD_FILE` | Files with the username and password (Docker secrets), instead of the variables |
-| `BOXSHIP_TRUSTED_PROXIES` | Addresses of your reverse proxy, so sign-in limits apply per visitor |
-| `BOXSHIP_SECURE_COOKIES` | `auto` (default), `true` or `false` |
-| `BOXSHIP_TLS_CERT`, `BOXSHIP_TLS_KEY` | Built-in HTTPS, if you don't use a reverse proxy |
-| `BOXSHIP_STACKS_DIR` | Stacks folder (default `/opt/boxship/stacks`) |
-
-Limits, timeouts, metrics and update checks are set in **Settings → Server** and apply at once.
-
-**Behind a reverse proxy**, serve BoxShip at the root of a domain, publish the port as
-`"127.0.0.1:8080:8080"`, and make sure the proxy forwards WebSockets and the `Host` header (Caddy
-and Traefik do this by default). The Updates pages also keep a live event stream open; a proxy that
-buffers it only makes them refresh once a minute instead. Examples for nginx and proxy containers are in the
-[guide](docs/guide.md#behind-a-reverse-proxy).
-
-### Docker secrets
-
-The admin username and password, and an agent's join token, can come from files instead of `.env`,
-so they stay out of `docker inspect`. Set `<NAME>_FILE` to the file's path and leave `<NAME>` out:
-
-```yaml
-services:
-  boxship:
-    # ...
-    environment:
-      BOXSHIP_ADMIN_PASSWORD_FILE: /run/secrets/boxship_admin_password
-    secrets:
-      - boxship_admin_password
-
-secrets:
-  boxship_admin_password:
-    file: ./admin_password.txt
-```
-
-The container reads the file when it starts, while it is still root, so a file only root can read
-(`chmod 600`) works. Setting a variable and its `_FILE` form together, or a missing or empty file,
-stops the container with a one-line error. Details: [Secrets from files](docs/guide.md#secrets-from-files).
+| [Installing](docs/guides/install.md) | Every step, HTTPS, the settings in `.env`, removing it again |
+| [Everyday use](docs/guides/everyday.md) | Where things are, and how the common jobs go |
+| [The guide](docs/guide.md) | Everything in detail: hosts, stacks, templates, registries, updates, metrics, GPUs, email, reverse proxies, Docker secrets |
+| [All features](docs/features.md) | The full list |
+| [What was tested](docs/tested.md) | What runs on every change, and what nobody has tried yet |
+| [Getting help](SUPPORT.md) | The usual problems and what to do |
 
 ## Screenshots
 
-| Host dashboard | GPUs |
+<details>
+<summary><b>Show more of BoxShip</b></summary>
+
+| | |
 | --- | --- |
-| ![Host overview with containers, local images, port bindings and pending updates, the latest workload update, host resources and the container inventory](screenshots/web/03-host-overview.png) | ![GPUs page with a card's load, temperature, memory, power and fan](screenshots/web/60-gpus.png) |
-| **Stack editor** | **Workload updates** |
-| ![Stack editor with compose.yaml, line numbers and warnings](screenshots/web/35-stack-editor.png) | ![Workload updates page: each container or stack is one row with its change, an Automatic switch and Review](screenshots/web/50-host-updates.png) |
-| **Hosts** | **Host metrics** |
-| ![Hosts page with CPU, memory and disk meters, network rates and update counts for each host](screenshots/web/32-hosts-dark.png) | ![Host metrics with live tiles and 24-hour history charts](screenshots/web/44-host-metrics-dark.png) |
-| **Database backups** | **Updating BoxShip** |
-| ![BoxShip maintenance page with the database backups made before updates, each with Download and Delete](screenshots/web/61-database-backups.png) | ![Update server confirmation with the "Back up the database first" switch turned off](screenshots/web/62-update-without-backup.png) |
+| **One host at a glance** | **GPUs** |
+| ![Host overview with the number of containers, images, ports and waiting updates, and the CPU, memory and disk of the host](screenshots/web/03-host-overview.png) | ![An NVIDIA card with its load, temperature, memory, power and fan, and charts below](screenshots/web/60-gpus.png) |
+| **Live logs** | **An update while it runs** |
+| ![The log of a container with a search field and new lines arriving at the bottom](screenshots/web/06-live-logs.png) | ![A window with a progress bar at the first of three steps, downloading the new image](screenshots/web/59-update-progress.png) |
+| **App templates** | **Add another host** |
+| ![Tiles of ready-made apps such as Nginx, Uptime Kuma and Nextcloud](screenshots/web/38-templates.png) | ![A window with the two files to copy to the new host](screenshots/web/23-add-host.png) |
+| **Users and teams** | **Dark** |
+| ![A list of users with their names, roles and the hosts they may use](screenshots/web/25-users.png) | ![The list of containers in the dark theme](screenshots/web/21-containers-dark.png) |
 
-The [website](https://fahed-alhammadi.github.io/BoxShip/) shows each area with its screen.
+</details>
 
-## Tech stack
+The pictures come from BoxShip 1.21.0 with sample data.
 
-| Part | Technology |
-| --- | --- |
-| Server | Go 1.27, [chi](https://github.com/go-chi/chi), official Docker SDK (`moby/moby/client`), [coder/websocket](https://github.com/coder/websocket) |
-| Agent tunnel | [hashicorp/yamux](https://github.com/hashicorp/yamux) over one WebSocket, Ed25519 agent keys |
-| Stacks | `docker compose` CLI on each host; server-side checks with [compose-go](https://github.com/compose-spec/compose-go) |
-| Storage | SQLite ([modernc.org/sqlite](https://modernc.org/sqlite), no cgo); secrets sealed with AES-256-GCM |
-| Auth | Argon2id, database-backed sessions, TOTP (RFC 6238) |
-| Web UI | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, xterm.js, CodeMirror 6, Lucide icons, Inter and JetBrains Mono |
-| Image | Debian (slim), multi-stage, multi-arch via Buildx |
-| CI | GitHub Actions: tests, image build, smoke tests, weekly dependency audit, release to ghcr.io |
+## Development
 
-## Project structure
+BoxShip is written in Go, with a web interface in TypeScript and React. `docker build -t boxship:dev .` builds the image.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the checks and a map of the code.
 
-```text
-cmd/boxship/          CLI: server, agent, users (lock-out recovery), healthcheck, version
-internal/
-  server/             HTTP API, middleware, WebSockets (logs, console, stats, events)
-  docker/             Docker Engine API wrapper: containers, recreate, images, networks, volumes
-  agent/  tunnel/     the agent, its connection loop, and the yamux tunnel with its handshake
-  hosts/              local engine and agent sessions, host status
-  stacks/  compose/   stack runner (docker compose) and compose file checks, Adopt
-  updates/            image update checks, update and rollback jobs
-  selfupdate/         BoxShip and agent updates through the updater container
-  metrics/  hostprobe/  metrics collector and history; host counters read from /proc
-  auth/  secret/      passwords, sessions, TOTP, recovery codes; data/secret.key sealing
-  store/              SQLite store and migrations
-  templates/          app templates; safefetch/ is their guarded HTTPS client
-  settings/           Settings → Server
-  config/  validate/  webui/  environment, input checks, the embedded UI
-  e2e/                in-process end-to-end tests: server, real agents and fake engines
-web/                  React + TypeScript UI (built into internal/webui/dist and embedded)
-agent/                the agent's docker-compose.yaml and .env.example
-docker/entrypoint.sh  container start: hand /data to PUID:PGID, drop root
-templates/stacks/     compose files of the built-in stack templates
-scripts/              release script and Docker smoke tests
-docs/                 user guide and architecture overview
-Website/              project website (GitHub Pages)
-screenshots/          current interface screenshots
-```
-
-See the [architecture overview](docs/architecture.md) for how the parts fit together.
-
-## Build from source
-
-You need Go 1.27, Node.js 24 and Docker.
-
-```bash
-git clone https://github.com/Fahed-Alhammadi/BoxShip.git && cd BoxShip
-docker build -t boxship:dev .
-```
-
-To work on the code without building the image, see the development setup in
-[CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Known limitations
-
-
-- GPU readings are live only: the charts cover the time the page has been open, nothing is stored, and there is no reading per container. Only NVIDIA GPUs.
-- No image signature verification; no update schedules, maintenance windows or notifications
-  (automatic updates run when the scheduled check finds a newer image). Stopped containers that are not part of a stack are not checked for updates.
-- A rollback restores the previous image, never data: if a new version changed its data, rolling
-  back does not undo that.
-- A multi-platform image whose index changed only for another platform can show "Update" once.
-- On Docker Desktop, host metrics are those of Docker's VM.
-- Sub-path proxying (`https://example.com/docker/`) is not supported; serve BoxShip at the root of
-  a (sub)domain.
-- Image builds use the engine's classic builder (no BuildKit-only Dockerfile features).
+It stands on the work of others: [Docker Compose](https://github.com/docker/compose),
+[compose-go](https://github.com/compose-spec/compose-go), [yamux](https://github.com/hashicorp/yamux),
+[chi](https://github.com/go-chi/chi), [SQLite for Go](https://modernc.org/sqlite), [CodeMirror](https://codemirror.net),
+[xterm.js](https://xtermjs.org) and [Lucide](https://lucide.dev). Thank you.
 
 ## Security
 
-Access to the Docker socket is root access to the host, so treat BoxShip like any root login. See
-[SECURITY.md](SECURITY.md) for supported versions, how to report a vulnerability privately, and how
-to run BoxShip safely. Release images are signed with cosign; how to verify one is in the same file.
+Found a weak spot? Please [report it privately](https://github.com/Fahed-Alhammadi/BoxShip/security/advisories/new), not in an
+issue. [SECURITY.md](SECURITY.md) says what happens then, how to run BoxShip safely, and how to check the signature of an image.
 
 ## Support
 
-Questions and bug reports go to [GitHub Issues](https://github.com/Fahed-Alhammadi/BoxShip/issues).
-Please include the BoxShip version (Settings → About) and what you did. Never post passwords,
-tokens or your server's address.
+Questions and problems go to [GitHub Issues](https://github.com/Fahed-Alhammadi/BoxShip/issues). [SUPPORT.md](SUPPORT.md) has a
+few things to look at first, which often solve it.
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and
-checks, and report security problems privately as described in [SECURITY.md](SECURITY.md).
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and please keep to the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-BoxShip is released under the [MIT License](LICENSE). It includes
-[hashicorp/yamux](https://github.com/hashicorp/yamux) under the
-[Mozilla Public License 2.0](https://www.mozilla.org/en-US/MPL/2.0/),
-[go-webauthn/webauthn](https://github.com/go-webauthn/webauthn) under the
-[BSD 3-Clause License](https://github.com/go-webauthn/webauthn/blob/master/LICENSE) and the Inter and JetBrains Mono typefaces under
-the [SIL Open Font License 1.1](https://openfontlicense.org).
+BoxShip is free and open source under the [MIT License](LICENSE), and comes without warranty of any kind. The parts it is built
+with keep their own licenses, among them [yamux](https://github.com/hashicorp/yamux) (MPL 2.0),
+[go-webauthn](https://github.com/go-webauthn/webauthn) (BSD 3-Clause) and the Inter and JetBrains Mono fonts (SIL Open Font
+License 1.1). The app lists all of them under **Settings → About BoxShip**.
 
 ---
 
