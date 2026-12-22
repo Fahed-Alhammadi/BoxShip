@@ -2,7 +2,8 @@
 
 The full reference for running BoxShip: remote hosts, stacks, templates, registries, metrics, GPUs,
 image updates, updating BoxShip itself, every setting, reverse proxies and the security
-design. For installation and a short overview, see the [README](../README.md).
+design. To install it, see [Installing](guides/install.md); for the daily jobs, see
+[Everyday use](guides/everyday.md). All guides are listed under [Documentation](README.md).
 
 ## Contents
 
@@ -244,7 +245,7 @@ network tiles say which line to add. On Docker Desktop the numbers are those of 
 LXC or other systems that virtualise `/proc`, the mount gives the real host values. The mount is
 read-only and needs no capabilities.
 
-**Live and history.** The Metrics tab refreshes its tiles every 2 seconds while it is open (one
+**Live and history.** The Resources page refreshes its tiles every 2 seconds while it is open (one
 shared reader per host, whoever watches). History is one sample per host and per running container
 every 60 seconds, kept for 24 hours; container history is kept by container **name**, so it
 survives edits and updates. The charts offer 1 h, 6 h and 24 h, and 72 h and 7 days when the
@@ -256,7 +257,7 @@ shows status and counts only and the live view still works.
 
 ## GPU
 
-BoxShip shows on each host's overview whether its engine can run NVIDIA GPU containers
+BoxShip shows on each host's Resources page whether its engine can run NVIDIA GPU containers
 and which GPUs the host has.
 
 - **Detected:** the engine can run GPU containers when `docker info` lists the `nvidia` runtime or
@@ -805,12 +806,12 @@ its own rate-limit identity.
   - **Remove one** on the same page, with your password (and a code when two-factor sign-in is
     on). Your password keeps working, and changing or resetting it leaves your passkeys alone.
   - **Lost device.** An administrator can remove all passkeys of another user under
-    **Settings → Users and teams** (that user is signed out everywhere), and
+    **Settings → Users & teams** (that user is signed out everywhere), and
     `boxship users remove-passkeys NAME` does the same from the command line (see below).
   - BoxShip stores only public keys. A passkey whose signature counter goes backwards (a sign of
     a copied key) is refused and logged.
 - <a id="locked-out"></a>**Locked out.** An administrator can reset another user's password or
-  two-factor sign-in, or remove their passkeys, under **Settings → Users and teams**. When no administrator can sign in, use the
+  two-factor sign-in, or remove their passkeys, under **Settings → Users & teams**. When no administrator can sign in, use the
   `users` command inside the server container, as the user the app runs as (`PUID:PGID` from `.env`):
 
   ```sh
@@ -829,8 +830,10 @@ its own rate-limit identity.
 ## Known limitations
 
 - GPU readings are live only: the charts cover the time the page has been open, nothing is stored, and there is no reading per container. Only NVIDIA GPUs.
-- No image signature verification; no update schedules, maintenance windows or notifications
-  (automatic updates run when the scheduled check finds a newer image). Stopped containers that are not part of a stack are not checked for updates.
+- BoxShip manages standalone Docker engines: no Kubernetes and no Swarm.
+- No image signature verification; no update schedules or maintenance windows (automatic updates
+  run when the scheduled check finds a newer image), and no message when a newer image is found.
+  [Email](#email) covers the result of automatic updates only. Stopped containers that are not part of a stack are not checked for updates.
 - A rollback restores the previous image, never data: if a new version changed its data, rolling
   back does not undo that.
 - A multi-platform image whose index changed only for another platform can show "Update" once.

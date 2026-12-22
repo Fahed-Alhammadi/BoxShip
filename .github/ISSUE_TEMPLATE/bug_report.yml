@@ -1,0 +1,60 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please leave out passwords, tokens, server addresses and personal data.
+        **For a security problem, do not go on here:** [report it privately](https://github.com/Fahed-Alhammadi/BoxShip/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: Version of BoxShip
+      description: At the bottom of the menu, or in Settings → About BoxShip. If BoxShip does not start, run "docker compose images".
+      placeholder: "X.Y.Z"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get instead? A picture helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Open Containers on ...
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where is it?
+      options:
+        - Containers, logs or console
+        - Images, networks, volumes or ports
+        - Stacks, templates or registries
+        - Updates and rollback
+        - Metrics or GPUs
+        - Remote hosts and agents
+        - Sign-in, users or email
+        - Installing or updating
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: around
+    attributes:
+      label: What is around it?
+      description: Linux version, Docker version ("docker version"), browser, reverse proxy, and whether the host is local or an agent
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: The lines around the problem. "docker compose logs boxship" shows them. Remove addresses and names you do not want to share.
+      render: text

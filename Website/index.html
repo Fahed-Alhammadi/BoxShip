@@ -19,7 +19,7 @@
   <meta property="og:image" content="https://fahed-alhammadi.github.io/BoxShip/img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="The BoxShip logo next to its container list">
+  <meta property="og:image:alt" content="The BoxShip logo and the words: run Docker on all your hosts from one browser tab">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -36,7 +36,7 @@
       <nav class="site-nav" aria-label="Main">
         <a href="#features">Features</a>
         <a href="#install">Install</a>
-        <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/guide.md">Guide</a>
+        <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/README.md">Docs</a>
         <a class="wide" href="https://github.com/Fahed-Alhammadi/BoxShip/releases">Releases</a>
         <a class="nav-cta" href="https://github.com/Fahed-Alhammadi/BoxShip">GitHub</a>
       </nav>
@@ -116,7 +116,7 @@
         <ul class="facts">
           <li><h3>One container, one folder</h3><p>The app and its database live in a single container and the data folder you mount. Back up that folder and you have everything.</p></li>
           <li><h3>Runs as your user</h3><p>It drops root at startup, runs as the PUID and PGID you choose and keeps no capabilities.</p></li>
-          <li><h3>Stays on your network</h3><p>Nothing about you or your containers is sent anywhere. The only outside requests are image checks to registries.</p></li>
+          <li><h3>Stays on your network</h3><p>Nothing about you or your containers is sent anywhere. By itself it only asks registries for newer images and downloads its own new version. You can turn both off.</p></li>
           <li><h3>Light and dark</h3><p>Follows your device&rsquo;s light or dark setting. Pick one yourself in Settings.</p></li>
         </ul>
       </div>
@@ -128,7 +128,8 @@
         <p>Download the compose file and the example settings, set your admin password (12 or more characters) in <code>.env</code>, and start it. The lines you may want to change are marked. The stacks folder is mounted at the same path inside and outside the container, so a stack's relative folders point to the same place for Docker. The read-only <code>/proc</code> line is optional and adds the host's network traffic to the dashboards.</p>
 <pre class="download"><code>mkdir boxship &amp;&amp; cd boxship
 curl -fsSLO https://raw.githubusercontent.com/Fahed-Alhammadi/BoxShip/main/docker-compose.yaml
-curl -fsSL https://raw.githubusercontent.com/Fahed-Alhammadi/BoxShip/main/.env.example -o .env</code></pre>
+curl -fsSL https://raw.githubusercontent.com/Fahed-Alhammadi/BoxShip/main/.env.example -o .env
+chmod 600 .env</code></pre>
         <div class="files">
           <div class="file">
             <div class="file-name">docker-compose.yaml</div>
@@ -163,7 +164,7 @@ BOXSHIP_ADMIN_USERNAME=admin
           </div>
         </div>
         <div class="run"><code>docker compose up -d</code><span>then open http://your-server:8080 and sign in</span></div>
-        <p class="note">To update later, use Maintenance in the menu, or run <code>docker compose pull &amp;&amp; docker compose up -d</code>. Full instructions, remote hosts and reverse proxy setup are in the <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/guide.md">guide</a>.</p>
+        <p class="note">To update later, use Maintenance in the menu, or run <code>docker compose pull &amp;&amp; docker compose up -d</code>. <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/guides/install.md">Installing</a> has every step, HTTPS and the first sign-in. The <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/guide.md">guide</a> covers remote hosts and reverse proxies.</p>
       </div>
     </section>
 
@@ -181,7 +182,7 @@ BOXSHIP_ADMIN_USERNAME=admin
         </div>
         <div class="warning">
           <h3>Access to the Docker socket is root access</h3>
-          <p>Anyone who can sign in to BoxShip can control the host it manages. Use a strong password, keep the port off untrusted networks, and put it behind HTTPS if you reach it from outside your home or office.</p>
+          <p>Anyone who can sign in to BoxShip can control the host it manages. Use a strong password, keep the port off untrusted networks, and put it behind HTTPS if you reach it from outside your home or office. <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/guides/install.md#sign-in-safely">Sign in safely</a></p>
         </div>
       </div>
     </section>
@@ -205,8 +206,9 @@ BOXSHIP_ADMIN_USERNAME=admin
       <span>© 2026 Fahed Alhammadi. Open source under the MIT License.</span>
       <nav aria-label="Footer">
         <a href="privacy.html">Privacy</a>
-        <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/guide.md">Guide</a>
-        <a href="https://github.com/Fahed-Alhammadi/BoxShip/issues">Contact and feedback</a>
+        <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/README.md">Documentation</a>
+        <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/SUPPORT.md">Get help</a>
+        <a href="https://github.com/Fahed-Alhammadi/BoxShip/blob/main/CONTRIBUTING.md">Contributing</a>
         <a href="https://github.com/Fahed-Alhammadi/BoxShip">GitHub</a>
       </nav>
     </div>

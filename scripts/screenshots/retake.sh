@@ -20,3 +20,5 @@ node seed.mjs reset-settings
 node tools/capture.mjs "$OUT" settings
 node tools/capture.mjs "$OUT" job
 echo "screenshots written to $OUT"
+# The pictures of the README (docs/assets) are cut from these.
+node readme.mjs "$OUT"

@@ -1,0 +1,40 @@
+# What was tested
+
+So you know what to rely on, and where to look twice. As of BoxShip 1.21.
+
+## On every change
+
+GitHub Actions runs these for changes to the app. A release is published only when all of them pass:
+
+- the Go tests, with the race detector, among them a server with real agents and hostile ones, against a stand-in for Docker
+- the tests, type check and lint of the web interface
+- the image, built for `linux/amd64` and `linux/arm64`
+- the `linux/amd64` image on a real Docker engine:
+  - the server, with sign-in, containers, images, networks and volumes, and secrets from files
+  - an agent, with pairing, reconnecting, users, two-factor sign-in and removal of the host
+  - stacks, with deploy, build, a private registry, Adopt and an agent host
+  - metrics of the host and its containers
+  - updates and rollback of containers and stacks, updates of BoxShip and its agents, and a broken release that has to go back
+
+The dependencies are checked for known security problems on every change to them, and once a week.
+
+After a release, the published image is pulled again and started as a last check.
+
+## On a real server
+
+- Daily use on a Linux server behind a reverse proxy with HTTPS
+- BoxShip updating itself from one release to the next, with the database copy, and downloading and deleting such a copy
+- GPU readings on a host with an NVIDIA card. That card does not report its power, so BoxShip shows "Not reported"
+- The commands under [Quick start](../README.md#quick-start), on an x86-64 Linux server with a new, empty folder
+
+## Not tested yet
+
+- The `linux/arm64` image is built for every release, but not started on ARM hardware by the tests
+- Emails through a real mail server
+- Passkeys with a real security key, phone or computer
+- GPU readings on an agent host, and on a host with only the older NVIDIA runtime
+- The interface with a screen reader, and in a browser on a real phone
+- The app templates for SubGen, Cloudy and PassAuth on a real engine
+
+If you use one of these, a short [report](https://github.com/Fahed-Alhammadi/BoxShip/issues/new/choose) helps, also when it just
+works.
