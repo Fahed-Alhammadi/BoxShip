@@ -83,6 +83,9 @@ describe("ContainerUpdateBanner", () => {
     ]);
     renderContainer(true, B4_ID_SELF);
     expect(await screen.findByRole("link", { name: "Settings → BoxShip maintenance" })).toHaveAttribute("href", "/settings/updates");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "A newer BoxShip image is available. BoxShip updates itself from Settings → BoxShip maintenance (administrators).",
+    );
     expect(screen.queryByRole("button", { name: "Update" })).not.toBeInTheDocument();
     expect(fetch.mock.calls.every(([, i]) => (i?.method ?? "GET") === "GET")).toBe(true);
   });

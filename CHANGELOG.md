@@ -16,6 +16,14 @@
 - **[Getting help](SUPPORT.md)** with the usual problems and what to try, a
   [code of conduct](CODE_OF_CONDUCT.md), and forms for bug reports and suggestions.
 
+### Fixed
+
+- **The Containers list shows its last column again on laptop screens.** The menu at the end of each
+  row was pushed out of view on windows up to about 1700 px wide. The quick buttons (stop, restart,
+  logs, console) now float over the row when you point at it.
+- The note about a newer BoxShip image said "BoxShip maintenance itself"; it says "BoxShip updates
+  itself" again.
+
 ## 1.21.0 (2026-12-21)
 
 **The admin sign-in can come from Docker secrets that only root can read.**
