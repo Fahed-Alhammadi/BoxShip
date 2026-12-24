@@ -20,7 +20,7 @@ func TestSessionEndsAtMaxAge(t *testing.T) {
 	}
 	for day := 1; day < 10; day++ {
 		*e.now = start.Add(time.Duration(day) * 24 * time.Hour)
-		sess, _, err := e.s.Validate(ctx, tok)
+		sess, _, _, err := e.s.ValidateSlide(ctx, tok)
 		if err != nil {
 			t.Fatalf("day %d: %v", day, err)
 		}
@@ -29,7 +29,7 @@ func TestSessionEndsAtMaxAge(t *testing.T) {
 		}
 	}
 	*e.now = start.Add(10 * 24 * time.Hour)
-	if _, _, err := e.s.Validate(ctx, tok); !errors.Is(err, ErrInvalidSession) {
+	if _, _, _, err := e.s.ValidateSlide(ctx, tok); !errors.Is(err, ErrInvalidSession) {
 		t.Fatalf("at the maximum age: %v", err)
 	}
 }
@@ -46,11 +46,11 @@ func TestSessionMaxAgeLoweredAppliesAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	*e.now = e.now.Add(3 * 24 * time.Hour)
-	if _, _, err := e.s.Validate(ctx, tok); err != nil {
+	if _, _, _, err := e.s.ValidateSlide(ctx, tok); err != nil {
 		t.Fatal(err)
 	}
 	maxAge = 2 * 24 * time.Hour
-	if _, _, err := e.s.Validate(ctx, tok); !errors.Is(err, ErrInvalidSession) {
+	if _, _, _, err := e.s.ValidateSlide(ctx, tok); !errors.Is(err, ErrInvalidSession) {
 		t.Fatalf("after lowering the maximum age: %v", err)
 	}
 }

@@ -48,6 +48,7 @@ type Hub struct {
 	closed        bool
 	wg            sync.WaitGroup
 	localEngineID string // last engine ID of the local host, learned by probes
+	onChange      func() // see OnChange
 }
 
 // agentConn is one live agent session. The fields after mu-guarded are
@@ -85,6 +86,40 @@ func NewHub(st *store.Store, logger *slog.Logger) *Hub {
 // share the server's engine can be checked against it. Call it before the
 // first Attach.
 func (h *Hub) SetLocal(l *Local) { h.local = l }
+
+// OnChange sets fn, called after a host's connection or status may have
+// changed (agent connected or gone, engine check with another result). It
+// runs on the hub's goroutines and must not block; it says nothing about
+// which host, so a flood of changes can be answered with one List.
+func (h *Hub) OnChange(fn func()) {
+	h.mu.Lock()
+	h.onChange = fn
+	h.mu.Unlock()
+}
+
+func (h *Hub) changed() {
+	h.mu.Lock()
+	fn := h.onChange
+	h.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}
+
+// Recheck asks for an engine check of hostID now instead of at its next
+// probe. It does nothing for a host that is not connected.
+func (h *Hub) Recheck(hostID string) {
+	h.mu.Lock()
+	c := h.live[hostID]
+	h.mu.Unlock()
+	if c == nil {
+		return
+	}
+	select {
+	case c.kick <- struct{}{}:
+	default:
+	}
+}
 
 func (h *Hub) now() time.Time {
 	if h.Now != nil {
@@ -191,6 +226,7 @@ func (h *Hub) Attach(hostID string, sess *tunnel.ServerSession, info AgentInfo) 
 		_ = old.sess.Close(tunnel.CloseReplaced, "replaced by a newer connection of this host")
 	}
 	h.logger.Info("agent connected", "host", hostID, "version", info.Version, "remote", info.RemoteAddr)
+	h.changed()
 	go h.watch(hostID, c)
 }
 
@@ -243,6 +279,7 @@ func (h *Hub) watch(hostID string, c *agentConn) {
 			if current {
 				h.logger.Info("agent disconnected", "host", hostID)
 				h.recordSeen(hostID, "")
+				h.changed()
 			}
 			return
 		case <-t.C:
@@ -261,6 +298,10 @@ func (h *Hub) recordSeen(hostID, lastErr string) {
 	}
 }
 
+// maxProbeError caps the engine's error text kept for a host: it goes into
+// every host list, and an agent host's engine is untrusted.
+const maxProbeError = 500
+
 // probe asks the agent host's engine (through the tunnel) whether it
 // answers, learns its engine ID and verifies the agent's self container.
 func (h *Hub) probe(hostID string, c *agentConn) {
@@ -273,7 +314,7 @@ func (h *Hub) probe(hostID string, c *agentConn) {
 	status, msg := Online, ""
 	engine, err := c.api.Ping(ctx)
 	if err != nil {
-		status, msg = Unreachable, "Docker engine unreachable on this host: "+err.Error()
+		status, msg = Unreachable, "Docker engine unreachable on this host: "+docker.PrintableText(err.Error(), maxProbeError)
 		select {
 		case <-c.sess.Done():
 			return // the agent is gone; watch marks it offline
@@ -282,7 +323,7 @@ func (h *Hub) probe(hostID string, c *agentConn) {
 	}
 	if status == Online && engineID == "" {
 		if hi, err := c.api.Info(ctx); err == nil {
-			engineID = hi.ID
+			engineID = docker.PrintableText(hi.ID, docker.MaxInfoTextBytes)
 		}
 	}
 	if status == Online && !selfChecked {
@@ -308,6 +349,7 @@ func (h *Hub) probe(hostID string, c *agentConn) {
 	}
 	now := h.now()
 	h.mu.Lock()
+	statusChanged := c.status != status || c.err != msg
 	c.status, c.err = status, msg
 	if status == Online {
 		c.engine = engine
@@ -336,6 +378,9 @@ func (h *Hub) probe(hostID string, c *agentConn) {
 	}
 	if current && status == Online {
 		h.recordSeen(hostID, "")
+	}
+	if current && statusChanged {
+		h.changed()
 	}
 }
 
@@ -424,6 +469,7 @@ func (h *Hub) Disconnect(hostID string, code tunnel.CloseCode, reason string) {
 	if c != nil {
 		h.logger.Info("agent disconnected by the server", "host", hostID, "code", int(code))
 		_ = c.sess.Close(code, reason)
+		h.changed()
 	}
 }
 

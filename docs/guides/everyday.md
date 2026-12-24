@@ -4,15 +4,17 @@ Where to find things, and how the common jobs go. The [guide](../guide.md) has e
 
 ## Find your way
 
-The host you look at is named in the top bar; click it to change to another one. The menu on the left is about that host.
+The host you look at is named at the top of the menu; click it to change to another one. The menu below it is about that host.
+Pages change by themselves, you do not have to reload them. The top bar says **Live** while that works
+([more](../guide.md#live-pages)).
 
 | In the menu | What is there |
 | --- | --- |
-| **Overview** | The host at a glance: containers, images, published ports, waiting updates, CPU, memory and disk |
-| **Containers** | All containers, grouped by project, with state, health, ports, CPU and memory |
+| **Overview** | The host at a glance: CPU, memory, disk and network, what needs attention, its stacks and what happened last |
+| **Containers** | All containers, grouped by stack, with state, ports, CPU and memory |
 | **Stacks** | Your Compose projects, and the ones somebody started by hand |
 | **Updates** | Which containers and stacks are behind, and what was updated before |
-| **Activity** | What happened on the host |
+| **Activity** | What happened on the host. Health checks and BoxShip's own helpers are left out unless you ask for them |
 | **Images, Ports, Networks, Volumes** | The parts containers are made of |
 | **Resources, GPUs** | Charts of the host, and its NVIDIA cards. GPUs is there only when the host has one |
 | **Templates, Registries** | Ready-made apps, and saved logins for image registries |
@@ -29,7 +31,7 @@ A published port is a link that opens the app. For a remote host, enter its addr
 
 ## Start, stop or remove several at once
 
-Tick the rows, and a bar with the possible actions appears above the list. Remove always asks first and lists the names. One that
+Tick the rows, and a bar with the possible actions takes the place of the search field. Remove always asks first and lists the names. One that
 fails does not stop the rest ([more](../guide.md#selecting-several-items)).
 
 ## Change a container
@@ -41,7 +43,7 @@ with the same name, networks and volumes.
 
 1. Open **Stacks** and create a stack, or pick one from **Templates**.
 2. Write `compose.yaml` and `.env`. Errors and warnings appear at their line while you type.
-3. Choose **Deploy** and watch the output.
+3. Choose **Save and deploy** and watch the output.
 
 A project that already runs shows up as external. **Adopt** brings it into BoxShip under the same name, after you have seen the
 file ([more](../guide.md#stacks)).
@@ -49,7 +51,7 @@ file ([more](../guide.md#stacks)).
 ## Update
 
 1. Open **Updates**. BoxShip checks every 6 hours. **Check now** checks right away and never updates anything.
-2. Choose **Review** on one row, or on all of them. You see what restarts, and in which order.
+2. Choose **Review** on one row, or **Review** at the top for all of them. You see what restarts, and in which order.
 3. Choose **Update**. BoxShip runs exactly that list, and shows how far it is.
 
 If a new version does not start or turns unhealthy, the old container comes back by itself. If it runs but you do not like it,

@@ -108,3 +108,25 @@ export function formatTime(t: number, spanSeconds: number): string {
 export function formatDateTime(t: number): string {
   return new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
+
+/** A digit or letter of a 12 px label, on the wide side, and the least room between two labels. */
+const CHAR_PX = 7.2;
+const LABEL_GAP = 8;
+
+/**
+ * Time labels under a chart that is `width` px wide: each centred on its time
+ * (`at`, 0 to 1) but kept inside, and one that would touch the one before it
+ * is left out.
+ */
+export function placeLabels(labels: readonly { at: number; text: string }[], width: number): { text: string; left: number }[] {
+  const out: { text: string; left: number }[] = [];
+  let end = -Infinity;
+  for (const { at, text } of labels) {
+    const w = text.length * CHAR_PX;
+    const left = Math.max(0, Math.min(width - w, at * width - w / 2));
+    if (left < end + LABEL_GAP) continue;
+    out.push({ text, left });
+    end = left + w;
+  }
+  return out;
+}

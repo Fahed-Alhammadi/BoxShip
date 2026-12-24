@@ -86,3 +86,24 @@ describe("VolumesPage", () => {
     );
   });
 });
+
+describe("VolumesPage create dialog", () => {
+  it("sends one request however often Create is clicked", async () => {
+    const fetchFn = mockFetch((_url, init) => (init.method === "POST" ? new Promise<Response>(() => {}) : jsonResponse(200, [])));
+    renderWithProviders(
+      <Routes>
+        <Route path="/hosts/:hostId/volumes" element={<VolumesPage />} />
+      </Routes>,
+      "/hosts/local/volumes",
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Create volume" }));
+    const dialog = screen.getByRole("dialog", { name: "Create volume" });
+    await user.dblClick(within(dialog).getByRole("button", { name: "Create" }));
+    expect(fetchFn.mock.calls.filter(([, i]) => i?.method === "POST")).toHaveLength(1);
+    expect(within(dialog).getByRole("button", { name: "Creating…" })).toBeDisabled();
+    // The way out still works, although the focused button is off now.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});

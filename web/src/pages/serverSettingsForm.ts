@@ -201,8 +201,34 @@ export function toForm(v: ServerSettings): Form {
   };
 }
 
-export function sameForm(a: Form, b: Form): boolean {
-  return (Object.keys(a) as (keyof Form)[]).every((k) => a[k] === b[k]);
+/** The settings as the API takes them, from a form that passed `check`. */
+export function toSettings(form: Form): ServerSettings {
+  const numbers = Object.fromEntries(numericFields.map((f) => [f.name, Number(form[f.name])])) as Record<NumericSetting, number>;
+  return {
+    ...numbers,
+    metricsEnabled: form.metricsEnabled,
+    updatesCheckEnabled: form.updatesCheckEnabled,
+    updatesHubThroughEngine: form.updatesHubThroughEngine,
+    selfUpdateDownload: form.selfUpdateDownload,
+    logLevel: form.logLevel,
+    templatesUrl: form.templatesUrl.trim(),
+    fetchPrivateNetworks: form.fetchPrivateNetworks,
+  };
+}
+
+const otherLabels: Record<Exclude<keyof Form, NumericSetting>, string> = {
+  logLevel: "Log level",
+  templatesUrl: "Template list address",
+  fetchPrivateNetworks: "Allow template and Git addresses on private networks",
+  metricsEnabled: "Keep metrics history",
+  updatesCheckEnabled: "Check for newer images",
+  updatesHubThroughEngine: "Ask Docker Hub through each host's engine",
+  selfUpdateDownload: "Download new versions in the background",
+};
+
+/** A setting's name as the form shows it. */
+export function fieldLabel(k: keyof Form): string {
+  return numericFields.find((f) => f.name === k)?.label ?? otherLabels[k as keyof typeof otherLabels];
 }
 
 /** Client-side check mirroring the server bounds; returns [field, message] or null. */

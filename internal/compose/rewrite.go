@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/compose-spec/compose-go/v2/override"
+	"github.com/compose-spec/compose-go/v2/types"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -18,16 +19,22 @@ import (
 // containers keep using the same host folders.
 
 // CodeRelative marks a path Adopt could not rewrite (home folder, or a
-// variable before the first "/").
+// variable before the first "/"); CodeUnreadable one that compose reads
+// itself, inside BoxShip's container, where only the stacks folder is
+// mounted.
 const (
-	CodeRelative = "relative-path"
-	CodeMerged   = "merged"
+	CodeRelative   = "relative-path"
+	CodeUnreadable = "unreadable-path"
+	CodeMerged     = "merged"
 )
 
 // RewriteRelative makes the relative host paths of compose absolute under
 // workDir (an absolute, clean path): bind sources of service volumes (short
-// and long syntax), env_file, build contexts (not Git or URLs), and the
-// files of top-level configs and secrets. It edits the YAML node tree, so
+// and long syntax), env_file, label_file, build contexts (not Git, URLs or
+// other services), the files of top-level configs and secrets, and the
+// folder of bind-type volumes. As in compose, only the short volume syntax
+// needs a leading "." for a path (a bare word is a volume's name there).
+// env_file .env stays: it is the stack's own .env. It edits the YAML node tree, so
 // comments and layout stay; nodes shared through anchors are rewritten
 // once, where they are defined. "~" paths and values with a variable
 // before the first "/" are left as they are, with a warning.
@@ -51,20 +58,14 @@ func RewriteRelative(compose, workDir string) (string, []Issue, error) {
 		_, sv := t.get(top, section)
 		for _, sp := range t.pairs(sv) {
 			svc := resolve(sp.value)
-			if _, vols := t.get(svc, "volumes"); vols != nil && vols.Kind == yaml.SequenceNode {
-				for _, item := range vols.Content {
-					rw.volume(resolve(item))
+			rw.container(svc)
+			if _, hooks := t.get(svc, "pre_start"); hooks != nil && hooks.Kind == yaml.SequenceNode {
+				for _, h := range hooks.Content {
+					rw.container(resolve(h))
 				}
-			}
-			if _, ef := t.get(svc, "env_file"); ef != nil {
-				rw.envFile(ef)
 			}
 			if _, b := t.get(svc, "build"); b != nil {
-				if b.Kind == yaml.ScalarNode {
-					rw.context(b)
-				} else if _, c := t.get(b, "context"); c != nil {
-					rw.context(c)
-				}
+				rw.build(b)
 			}
 		}
 	}
@@ -74,6 +75,16 @@ func RewriteRelative(compose, workDir string) (string, []Issue, error) {
 			if _, f := t.get(p.value, "file"); f != nil && f.Kind == yaml.ScalarNode {
 				rw.plain(f)
 			}
+		}
+	}
+	_, vols := t.get(top, "volumes")
+	for _, p := range t.pairs(vols) {
+		_, driver := t.get(p.value, "driver")
+		_, opts := t.get(p.value, "driver_opts")
+		_, o := t.get(opts, "o")
+		_, dev := t.get(opts, "device")
+		if driver != nil && driver.Value == "local" && o != nil && o.Value == "bind" && dev != nil {
+			rw.plain(dev)
 		}
 	}
 	if t.err != nil {
@@ -93,9 +104,50 @@ type rewriter struct {
 	issues []Issue
 }
 
+// container rewrites the paths of a service, job or hook.
+func (r *rewriter) container(c *yaml.Node) {
+	if _, vols := r.t.get(c, "volumes"); vols != nil && vols.Kind == yaml.SequenceNode {
+		for _, item := range vols.Content {
+			r.volume(resolve(item))
+		}
+	}
+	for _, key := range []string{"env_file", "label_file"} {
+		if _, f := r.t.get(c, key); f != nil {
+			r.files(f)
+		}
+	}
+}
+
+// build rewrites the contexts of a service's build.
+func (r *rewriter) build(b *yaml.Node) {
+	if b.Kind == yaml.ScalarNode {
+		r.context(b, "")
+		return
+	}
+	if _, c := r.t.get(b, "context"); c != nil {
+		r.context(c, "")
+	}
+	_, more := r.t.get(b, "additional_contexts")
+	switch {
+	case more == nil:
+	case more.Kind == yaml.SequenceNode:
+		for _, item := range more.Content { // name=context
+			item = resolve(item)
+			if name, _, ok := strings.Cut(item.Value, "="); ok {
+				r.context(item, name+"=")
+			}
+		}
+	default:
+		for _, p := range r.t.pairs(more) {
+			r.context(resolve(p.value), "")
+		}
+	}
+}
+
 // relative reports whether a host path is relative to the project folder,
-// and warns about the forms that cannot be rewritten.
-func (r *rewriter) relative(n *yaml.Node, p string) bool {
+// and warns about the forms that cannot be rewritten. In the short volume
+// syntax a path without a leading "." is a volume's name.
+func (r *rewriter) relative(n *yaml.Node, p string, shortVolume bool) bool {
 	first := p
 	if i := strings.IndexByte(p, '/'); i >= 0 {
 		first = p[:i]
@@ -104,13 +156,13 @@ func (r *rewriter) relative(n *yaml.Node, p string) bool {
 	case p == "" || path.IsAbs(p):
 		return false
 	case strings.HasPrefix(p, "~"):
-		r.warn(n, fmt.Sprintf("%s refers to a home folder: check that it is the right path on this host", p))
+		r.warn(n, fmt.Sprintf("%s refers to a home folder, which BoxShip does not know: write the full path on the host (for example /home/you), or add HOME=/home/you to .env", p))
 		return false
 	case strings.Contains(first, "$"):
 		r.warn(n, fmt.Sprintf("%s starts with a variable: if it is relative, make it absolute", p))
 		return false
 	}
-	return p == "." || p == ".." || strings.HasPrefix(p, "./") || strings.HasPrefix(p, "../")
+	return !shortVolume || p == "." || p == ".." || strings.HasPrefix(p, "./") || strings.HasPrefix(p, "../")
 }
 
 func (r *rewriter) warn(n *yaml.Node, msg string) {
@@ -125,8 +177,16 @@ func (r *rewriter) plain(n *yaml.Node) {
 		return
 	}
 	r.done[n] = true
-	if r.relative(n, n.Value) {
+	if r.relative(n, n.Value, false) {
 		n.Value = r.abs(n.Value)
+	}
+}
+
+// ownRead warns about a path that compose reads itself.
+func (r *rewriter) ownRead(n *yaml.Node, what, p string) {
+	if path.IsAbs(p) {
+		r.issues = append(r.issues, Issue{Line: n.Line, Column: n.Column, Code: CodeUnreadable,
+			Message: fmt.Sprintf("BoxShip reads the %s %s itself, but sees only its stacks folder: copy it into the stack's folder there and write its path from that folder, for example ./%s", what, p, path.Base(p))})
 	}
 }
 
@@ -142,7 +202,7 @@ func (r *rewriter) volume(n *yaml.Node) {
 		if !ok {
 			return // anonymous volume ("/data")
 		}
-		if r.relative(n, src) {
+		if r.relative(n, src, true) {
 			n.Value = r.abs(src) + ":" + rest
 		}
 	case yaml.MappingNode:
@@ -156,30 +216,44 @@ func (r *rewriter) volume(n *yaml.Node) {
 	}
 }
 
-// envFile rewrites env_file: a string, a list of strings, or a list of
-// {path: …} mappings.
-func (r *rewriter) envFile(n *yaml.Node) {
+// files rewrites env_file or label_file: a string, a list of strings, or a
+// list of {path: …} mappings.
+func (r *rewriter) files(n *yaml.Node) {
 	switch n.Kind {
 	case yaml.ScalarNode:
+		if r.done[n] || path.Clean(n.Value) == ".env" {
+			return
+		}
 		r.plain(n)
+		r.ownRead(n, "file", n.Value)
 	case yaml.SequenceNode:
 		for _, item := range n.Content {
 			item = resolve(item)
 			if item.Kind == yaml.ScalarNode {
-				r.plain(item)
-			} else if _, p := r.t.get(item, "path"); p != nil {
-				r.plain(p)
+				r.files(item)
+			} else if _, p := r.t.get(item, "path"); p != nil && p.Kind == yaml.ScalarNode {
+				r.files(p)
 			}
 		}
 	}
 }
 
-// context rewrites a build context unless it is fetched remotely.
-func (r *rewriter) context(n *yaml.Node) {
-	if n.Kind != yaml.ScalarNode || remoteContext(n.Value) {
+// context rewrites a build context (after prefix in the text) unless it is
+// fetched remotely or is another service.
+func (r *rewriter) context(n *yaml.Node, prefix string) {
+	if n.Kind != yaml.ScalarNode || r.done[n] {
 		return
 	}
-	r.plain(n)
+	c := strings.TrimPrefix(n.Value, prefix)
+	if remoteContext(c) || strings.HasPrefix(c, types.ServicePrefix) {
+		return
+	}
+	r.done[n] = true
+	if r.relative(n, c, false) {
+		c = r.abs(c)
+		n.Value = prefix + c
+	}
+	r.ownRead(n, "build folder", c)
 }
 
 // encode writes a node tree back with two-space indentation.

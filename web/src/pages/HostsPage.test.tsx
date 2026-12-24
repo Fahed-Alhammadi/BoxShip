@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Host, HostStatus } from "../api/types";
 import { AuthContext, type AuthContextValue } from "../auth/context";
@@ -52,7 +52,11 @@ const summary = {
 };
 
 function hostsAndSummary(s: unknown = summary): Parameters<typeof mockFetch>[0] {
-  return (url) => (url === "/api/metrics/summary" ? jsonResponse(200, s) : jsonResponse(200, all));
+  return (url) => {
+    if (url === "/api/metrics/summary") return jsonResponse(200, s);
+    if (url.includes("/containers")) return jsonResponse(502, { error: "not here" });
+    return jsonResponse(200, all);
+  };
 }
 
 function renderPage(isAdmin: boolean, handler: Parameters<typeof mockFetch>[0] = hostsAndSummary()) {
@@ -82,7 +86,7 @@ describe("HostsPage", () => {
     expect(within(card("old")).getByText("Refused")).toBeInTheDocument();
     expect(within(card("old")).getByText(/update the agent/)).toBeInTheDocument();
     expect(within(card("lab")).getByText("Unreachable")).toBeInTheDocument();
-    expect(within(card("same")).getByText("Agent on srv1 · 0.3.1")).toBeInTheDocument();
+    expect(within(card("same")).getByText("Agent on srv1, 0.3.1")).toBeInTheDocument();
     expect(within(card("same")).getByText(/newer than the server/)).toBeInTheDocument();
     expect(card("nas")).toHaveAttribute("href", "/hosts/aaaaaaaaaaaa");
   });
@@ -90,15 +94,26 @@ describe("HostsPage", () => {
   it("shows meters, counts and badges per listed host, and totals", async () => {
     renderPage(false);
     expect(await within(await screen.findByTestId("hosts-totals")).findByText(/containers running/)).toBeInTheDocument();
-    expect(screen.getByTestId("hosts-totals")).toHaveTextContent("2 of 6 hosts online · 5 of 7 containers running");
+    expect(screen.getByTestId("hosts-totals")).toHaveTextContent("2 of 6 hosts online, 5 of 7 containers running");
     expect(within(card("server")).getByRole("meter", { name: "CPU" })).toHaveAttribute("aria-valuenow", "42");
-    expect(within(card("server")).getByText("4 running · 2 stopped")).toBeInTheDocument();
+    expect(within(card("server")).getByText("4 running, 2 stopped")).toBeInTheDocument();
     expect(within(card("server")).getByText("GPU ×2")).toBeInTheDocument();
     // Offline host: last values, greyed.
     expect(within(card("nas")).getByText(/Last values from/)).toBeInTheDocument();
     // No summary row: no metrics strip.
     expect(within(card("backup")).queryByRole("meter")).not.toBeInTheDocument();
     expect(screen.getAllByTestId("host-summary")).toHaveLength(2);
+  });
+
+  it("counts the containers from the lists it shows, not from the last sample", async () => {
+    const row = (id: string, state: string) => ({ id, name: id, image: "x", state, status: "", created: "", composeProject: "", ports: null, labels: null });
+    const base = hostsAndSummary();
+    renderPage(false, (url, init) =>
+      url.startsWith("/api/hosts/local/containers") ? jsonResponse(200, [row("a", "running"), row("b", "exited"), row("c", "exited")]) : base(url, init),
+    );
+    // The offline host keeps its last sample: 1 of 1.
+    await vi.waitFor(() => expect(screen.getByTestId("hosts-totals")).toHaveTextContent("2 of 4 containers running"));
+    expect(within(card("server")).getByText("1 running, 2 stopped")).toBeInTheDocument();
   });
 
   it("shows History is off with the settings link to admins only", async () => {
@@ -148,6 +163,10 @@ describe("HostsPage", () => {
 
     const snippet = await screen.findByRole("dialog", { name: "Add fresh" });
     expect(within(snippet).getByLabelText(".env").textContent).toContain(`BOXSHIP_JOIN_TOKEN=${token}`);
+    // The token is shown only once: a click beside the dialog or Escape must not lose it.
+    fireEvent.mouseDown(snippet.parentElement!);
+    await userEvent.keyboard("{Escape}");
+    expect(snippet).toBeInTheDocument();
     expect(within(snippet).getByText("Waiting for the agent…")).toBeInTheDocument();
 
     status = "online";

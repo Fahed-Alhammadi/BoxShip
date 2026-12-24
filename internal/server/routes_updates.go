@@ -1,10 +1,6 @@
 package server
 
-import (
-	"net/http"
-
-	"github.com/go-chi/chi/v5"
-)
+import "github.com/go-chi/chi/v5"
 
 // updateRoutes registers the Milestone 6 routes (image updates and
 // BoxShip updates), all mounted here once. r already requires a
@@ -51,12 +47,4 @@ func (s *server) updateRoutes(r chi.Router) {
 	r.With(requireAdmin).Delete("/system/backups/{name}", s.handleBackupDelete)
 	r.With(requireAdmin).Post("/hosts/{hostID}/agent/update", s.handleAgentUpdate)
 	r.With(requireAdmin).Post("/agents/update", s.handleAgentsUpdate)
-}
-
-// notBuiltMessage answers the Milestone 6 routes that are still stubs.
-const notBuiltMessage = "not built yet"
-
-// writeNotBuilt answers 501 for a stub route (after its access check).
-func writeNotBuilt(w http.ResponseWriter) {
-	writeError(w, http.StatusNotImplemented, notBuiltMessage)
 }

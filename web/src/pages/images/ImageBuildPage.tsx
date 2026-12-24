@@ -4,18 +4,23 @@ import { useParams } from "react-router";
 import { Hammer } from "lucide-react";
 import { buildImage, imagesKey, trackStream, type BuildMode, type BuildOptions } from "../../api/images";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
+import { useHost } from "../../api/hosts";
+import { useActionsBlocked } from "../../api/live";
 import { useRegistries } from "../../api/registries";
 import type { Registry } from "../../api/types";
 import { ListEditor } from "../../components/ListEditor";
 import { ProgressLog, useProgress } from "../../components/ProgressLog";
 import { TabPanel, Tabs } from "../../components/Tabs";
-import { Button, ButtonLink, Card, DetailHeader, ErrorBanner, inputClass, stickyBar } from "../../components/ui";
+import { Button, ButtonLink, Card, DetailHeader, ErrorBanner, FormRow, inputClass, panelClass, stickyBar } from "../../components/ui";
+import { fileInputClass } from "../../components/PullDialog";
 
 const MODES = [
   { id: "dockerfile", label: "Write a Dockerfile" },
   { id: "tar", label: "Upload a context" },
   { id: "git", label: "Git repository" },
 ] as const;
+
+const legend = "mb-1 block text-sm font-medium";
 
 const STARTER_DOCKERFILE = `FROM alpine:3
 # Add your build steps, for example:
@@ -36,16 +41,14 @@ function RegistryPicker({
   selected: number[];
   onChange: (ids: number[]) => void;
 }) {
-  const list = registries;
-  if (list.length === 0) return null;
+  if (registries.length === 0) return null;
   return (
     <fieldset className="space-y-1.5 text-sm">
       <legend className="mb-1.5 font-medium">Registries this build may pull from</legend>
       <div className="divide-y divide-line overflow-hidden rounded-md border border-line">
-        {list.map((r) => (
-          <label key={r.id} className="flex cursor-pointer items-center gap-2 px-3 py-2 hover:bg-surface-2">
+        {registries.map((r) => (
+          <label key={r.id} className="flex min-h-10 cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-surface-2">
             <input
-              className="accent-[var(--accent)]"
               type="checkbox"
               checked={selected.includes(r.id)}
               onChange={(e) => onChange(e.target.checked ? [...selected, r.id] : selected.filter((id) => id !== r.id))}
@@ -85,6 +88,8 @@ export function ImageBuildPage() {
   const [error, setError] = useState<string | null>(null);
   const [progress, push, reset] = useProgress();
   const abort = useRef<AbortController | null>(null);
+  const { host } = useHost(hostId);
+  const blocked = useActionsBlocked(host);
   const list = `/hosts/${encodeURIComponent(hostId)}/images`;
 
   useEffect(() => () => abort.current?.abort(), []);
@@ -142,120 +147,144 @@ export function ImageBuildPage() {
   }
 
   const imageId = progress.done?.imageId;
-
-  const fieldLabel = "block text-sm font-medium";
-  const help = "block text-xs text-muted";
+  // What Build still waits for, in the order of the form.
+  const missing = [
+    mode === "dockerfile" && dockerfileText.trim() === "" && "a Dockerfile",
+    mode === "tar" && context === null && "a build context",
+    mode === "git" && remote.trim() === "" && "a repository URL",
+    cleanTags.length === 0 && "a tag",
+  ].filter(Boolean);
 
   return (
     <section className="max-w-4xl space-y-4">
       <DetailHeader back={{ to: list, label: "Images" }} title="Build an image" />
 
       <form onSubmit={submit} className="space-y-4">
-        <Card title="Source">
-          <div className="space-y-4">
+        <section aria-labelledby="build-source" className={panelClass}>
+          <h3 id="build-source" className="sr-only">
+            Source
+          </h3>
+          <div className="px-4 pt-1">
             <Tabs tabs={MODES} active={mode} onChange={changeMode} label="Build source" idPrefix="build-mode" />
+          </div>
+          <div className="px-4 pb-4">
             <TabPanel active={mode} idPrefix="build-mode">
               <div className="space-y-4">
                 {mode === "dockerfile" && (
-                  <label className="block space-y-1.5">
-                    <span className={fieldLabel}>Dockerfile</span>
-                    <textarea
-                      className={`${inputClass} block h-64 w-full py-2 font-mono text-code`}
-                      value={dockerfileText}
-                      onChange={(e) => setDockerfileText(e.target.value)}
-                      spellCheck={false}
-                    />
-                    <span className={help}>
-                      The build has no other files: COPY and ADD can only fetch URLs. Upload a context for local files.
-                    </span>
-                    <span className={help}>
-                      Base images from a registry with a saved login you may use are pulled with that login (from the FROM
-                      lines).
-                    </span>
-                  </label>
+                  <FormRow
+                    label="Dockerfile"
+                    help="The build has no other files: COPY and ADD can only fetch URLs. Upload a context for local files. Base images from a registry with a saved login you may use are pulled with that login (from the FROM lines)."
+                  >
+                    {(f) => (
+                      <textarea
+                        {...f}
+                        className={`${inputClass} block h-64 w-full py-2 font-mono text-code`}
+                        value={dockerfileText}
+                        onChange={(e) => setDockerfileText(e.target.value)}
+                        spellCheck={false}
+                      />
+                    )}
+                  </FormRow>
                 )}
                 {mode === "tar" && (
-                  <label className="block space-y-1.5">
-                    <span className={fieldLabel}>Build context</span>
-                    <input
-                      type="file"
-                      accept=".tar,.tar.gz,.tgz,.tar.bz2,.tar.xz,application/x-tar,application/gzip"
-                      className="block w-full text-sm text-muted file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line-strong file:bg-surface file:px-3 file:text-sm file:font-medium file:text-fg file:shadow-xs hover:file:bg-surface-2"
-                      onChange={(e) => setContext(e.target.files?.[0] ?? null)}
-                    />
-                    <span className={help}>
-                      A tar archive (plain, gzip, bzip2 or xz) of the folder with your Dockerfile, e.g.{" "}
-                      <code className="font-mono">tar -czf context.tar.gz -C myapp .</code>
-                    </span>
+                  <div>
+                    <FormRow
+                      label="Build context"
+                      help={
+                        <>
+                          A tar archive (plain, gzip, bzip2 or xz) of the folder with your Dockerfile, e.g.{" "}
+                          <code className="font-mono">tar -czf context.tar.gz -C myapp .</code>
+                        </>
+                      }
+                    >
+                      {(f) => (
+                        <input
+                          {...f}
+                          type="file"
+                          accept=".tar,.tar.gz,.tgz,.tar.bz2,.tar.xz,application/x-tar,application/gzip"
+                          className={fileInputClass}
+                          onChange={(e) => setContext(e.target.files?.[0] ?? null)}
+                        />
+                      )}
+                    </FormRow>
                     {context && (
-                      <span className="block text-xs" aria-live="polite">
+                      <p className="mt-1 text-xs" aria-live="polite">
                         Selected: {context.name}
-                      </span>
+                      </p>
                     )}
-                  </label>
+                  </div>
                 )}
                 {mode === "git" && (
-                  <label className="block space-y-1.5">
-                    <span className={fieldLabel}>Repository URL</span>
-                    <input
-                      className={`${inputClass} w-full font-mono`}
-                      placeholder="https://github.com/owner/repo.git#main:subfolder"
-                      value={remote}
-                      onChange={(e) => setRemote(e.target.value)}
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    <span className={help}>
-                      An https URL ending in “.git”, optionally followed by “#branch” and “:folder”. The Docker host
-                      fetches it with git.
-                    </span>
-                  </label>
+                  <FormRow
+                    label="Repository URL"
+                    help="An https URL ending in “.git”, optionally followed by “#branch” and “:folder”. The Docker host fetches it with git."
+                  >
+                    {(f) => (
+                      <input
+                        {...f}
+                        className={`${inputClass} w-full font-mono`}
+                        placeholder="https://github.com/owner/repo.git#main:subfolder"
+                        value={remote}
+                        onChange={(e) => setRemote(e.target.value)}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    )}
+                  </FormRow>
                 )}
                 {mode !== "dockerfile" && (
-                  <label className="block space-y-1.5">
-                    <span className={fieldLabel}>Dockerfile path</span>
-                    <input
-                      className={`${inputClass} w-full font-mono sm:w-80`}
-                      placeholder="Dockerfile"
-                      value={dockerfilePath}
-                      onChange={(e) => setDockerfilePath(e.target.value)}
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </label>
+                  <FormRow label="Dockerfile path">
+                    {(f) => (
+                      <input
+                        {...f}
+                        className={`${inputClass} w-full font-mono sm:w-80`}
+                        placeholder="Dockerfile"
+                        value={dockerfilePath}
+                        onChange={(e) => setDockerfilePath(e.target.value)}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    )}
+                  </FormRow>
                 )}
                 {mode !== "dockerfile" && <RegistryPicker registries={usable} selected={picked} onChange={setPicked} />}
               </div>
             </TabPanel>
           </div>
-        </Card>
+        </section>
 
         <Card title="Image">
           <div className="space-y-5">
-            <fieldset className="space-y-1.5">
-              <legend className={`${fieldLabel} mb-1.5`}>Tags</legend>
+            <fieldset>
+              <legend className={legend}>Tags</legend>
               <ListEditor label="Tags" value={tags} onChange={setTags} placeholder="myapp:1.0" addLabel="Add tag" />
             </fieldset>
-            <fieldset className="space-y-1.5">
-              <legend className={`${fieldLabel} mb-1.5`}>Build arguments</legend>
-              <KeyValueEditor label="Build arguments" value={buildArgs} onChange={setBuildArgs} keyPlaceholder="NAME" addLabel="Add argument" />
-            </fieldset>
-            <fieldset className="space-y-1.5">
-              <legend className={`${fieldLabel} mb-1.5`}>Labels</legend>
-              <KeyValueEditor label="Labels" value={labels} onChange={setLabels} addLabel="Add label" />
-            </fieldset>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <fieldset className="min-w-0">
+                <legend className={legend}>
+                  Build arguments <span className="font-normal text-muted">(optional)</span>
+                </legend>
+                <KeyValueEditor label="Build arguments" value={buildArgs} onChange={setBuildArgs} keyPlaceholder="NAME" addLabel="Add argument" />
+              </fieldset>
+              <fieldset className="min-w-0">
+                <legend className={legend}>
+                  Labels <span className="font-normal text-muted">(optional)</span>
+                </legend>
+                <KeyValueEditor label="Labels" value={labels} onChange={setLabels} addLabel="Add label" />
+              </fieldset>
+            </div>
           </div>
         </Card>
 
         <Card title="Options">
           <div className="space-y-3">
-            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" className="accent-[var(--accent)]" checked={pull} onChange={(e) => setPull(e.target.checked)} />
+            <div className="flex flex-wrap gap-x-6 text-sm lg:gap-y-2">
+              <label className="flex min-h-10 items-center gap-2 lg:min-h-0">
+                <input type="checkbox" checked={pull} onChange={(e) => setPull(e.target.checked)} />
                 Always pull newer base images
               </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" className="accent-[var(--accent)]" checked={noCache} onChange={(e) => setNoCache(e.target.checked)} />
+              <label className="flex min-h-10 items-center gap-2 lg:min-h-0">
+                <input type="checkbox" checked={noCache} onChange={(e) => setNoCache(e.target.checked)} />
                 Do not use the cache
               </label>
             </div>
@@ -267,9 +296,12 @@ export function ImageBuildPage() {
         </Card>
 
         {error && <ErrorBanner>{error}</ErrorBanner>}
-        <div className={`${stickyBar} justify-end`}>
+        <div className={stickyBar}>
+          <span className="mr-auto text-sm text-muted">
+            {running ? "The output is shown below." : missing.length > 0 ? `Still needs ${missing.join(" and ")}.` : ""}
+          </span>
           {running && <Button onClick={() => abort.current?.abort()}>Cancel build</Button>}
-          <Button type="submit" variant="primary" disabled={!ready || running}>
+          <Button type="submit" variant="primary" disabled={!ready || running || blocked !== ""} title={blocked || undefined}>
             <Hammer aria-hidden="true" />
             {running ? "Building…" : "Build"}
           </Button>
@@ -277,14 +309,7 @@ export function ImageBuildPage() {
       </form>
 
       {(running || progress.log || progress.error || progress.done) && (
-        <Card
-          title="Build output"
-          actions={
-            imageId && (
-              <ButtonLink to={`${list}/${encodeURIComponent(imageId)}`}>Open the image</ButtonLink>
-            )
-          }
-        >
+        <Card title="Build output" actions={imageId && <ButtonLink to={`${list}/${encodeURIComponent(imageId)}`}>Open the image</ButtonLink>}>
           <ProgressLog state={progress} doneText="Build finished." />
         </Card>
       )}

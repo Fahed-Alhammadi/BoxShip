@@ -13,7 +13,7 @@ import (
 
 func TestKeyCreatedOnce0600(t *testing.T) {
 	dir := t.TempDir()
-	k1, err := LoadOrCreateKey(dir)
+	k1, err := loadOrCreateKeyFile(filepath.Join(dir, KeyFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestKeyCreatedOnce0600(t *testing.T) {
 	if st.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %o", st.Mode().Perm())
 	}
-	k2, err := LoadOrCreateKey(dir)
+	k2, err := loadOrCreateKeyFile(filepath.Join(dir, KeyFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,18 +42,18 @@ func TestKeyCreatedOnce0600(t *testing.T) {
 
 func TestKeyFileWithWrongModeRefused(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := LoadOrCreateKey(dir); err != nil {
+	if _, err := loadOrCreateKeyFile(filepath.Join(dir, KeyFile)); err != nil {
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, KeyFile)
 	if err := os.Chmod(p, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadOrCreateKey(dir); err == nil || !strings.Contains(err.Error(), "chmod 600") {
+	if _, err := loadOrCreateKeyFile(filepath.Join(dir, KeyFile)); err == nil || !strings.Contains(err.Error(), "chmod 600") {
 		t.Fatalf("err %v", err)
 	}
 	_ = os.WriteFile(p, []byte("garbage"), 0o600)
-	if _, err := LoadOrCreateKey(dir); err == nil {
+	if _, err := loadOrCreateKeyFile(filepath.Join(dir, KeyFile)); err == nil {
 		t.Fatal("garbage key accepted")
 	}
 }
@@ -137,14 +137,14 @@ func TestCredentialsKeepOldKeyUntilEnrolled(t *testing.T) {
 	if !c3.key.Equal(c2.key) {
 		t.Fatal("pending key changed between retries")
 	}
-	if cur, _ := LoadOrCreateKey(dir); !cur.Equal(c1.key) {
+	if cur, _ := loadOrCreateKeyFile(filepath.Join(dir, KeyFile)); !cur.Equal(c1.key) {
 		t.Fatal("enrolled key replaced before the server accepted the new one")
 	}
 	st2, err := commitEnrolment(dir, c2, "host1", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cur, _ := LoadOrCreateKey(dir); !cur.Equal(c2.key) || !bytes.Equal(st2.PublicKey, c2.key.Public().(ed25519.PublicKey)) {
+	if cur, _ := loadOrCreateKeyFile(filepath.Join(dir, KeyFile)); !cur.Equal(c2.key) || !bytes.Equal(st2.PublicKey, c2.key.Public().(ed25519.PublicKey)) {
 		t.Fatal("new key not promoted")
 	}
 }

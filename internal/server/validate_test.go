@@ -82,7 +82,7 @@ func (f *flushRecorder) Flush() {
 func TestNDJSONFlushesEachLine(t *testing.T) {
 	rec := &flushRecorder{ResponseRecorder: httptest.NewRecorder()}
 	n := newNDJSON(rec)
-	if n.Started() {
+	if n.started {
 		t.Fatal("started before the first line")
 	}
 	if err := n.Send(map[string]any{"status": "Downloading", "current": 1}); err != nil {

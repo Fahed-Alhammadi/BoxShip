@@ -22,6 +22,9 @@ type fakeMailer struct {
 	mu   sync.Mutex
 	sent []sentMail
 	err  error
+	// refuse are addresses whose mail fails; ttl is the time the last Send had.
+	refuse map[string]bool
+	ttl    time.Duration
 }
 
 type sentMail struct {
@@ -29,11 +32,17 @@ type sentMail struct {
 	mail.Message
 }
 
-func (f *fakeMailer) Send(_ context.Context, cfg mail.Config, msg mail.Message) error {
+func (f *fakeMailer) Send(ctx context.Context, cfg mail.Config, msg mail.Message) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if at, ok := ctx.Deadline(); ok {
+		f.ttl = time.Until(at)
+	}
 	if f.err != nil {
 		return f.err
+	}
+	if f.refuse[msg.To] {
+		return errors.New("mailbox unavailable")
 	}
 	f.sent = append(f.sent, sentMail{cfg, msg})
 	return nil
@@ -491,5 +500,77 @@ func TestAutoUpdateMails(t *testing.T) {
 	e.srv.mailAutoUpdateResult(h, done, nil)
 	if got := e.mails(); len(got) != 2 || got[0].Subject != "BoxShip: automatic update done on nas" {
 		t.Fatalf("success mails %+v", got)
+	}
+}
+
+// The outage that takes a host offline often stops the mail too: the
+// "offline" mail is tried again, only for those who did not get it.
+func TestHostOfflineMailIsRetried(t *testing.T) {
+	e := newEmailEnv(t, nil)
+	ctx := context.Background()
+	e.setEmail(t, e.admID, "admin@example.com")
+	if _, err := e.st.CreateUserWithProfile(ctx, "root2", "h", true, "", "", "root2@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	e.enable(t, `{"hostOfflineMinutes":1}`)
+	const a = "aaaaaaaaaaaa"
+	pass := func(st hosts.Status) string {
+		t.Helper()
+		e.srv.checkHosts(ctx, []hosts.Host{agentHost(a, "nas", st)}, e.clock())
+		var to []string
+		for _, m := range e.mails() {
+			to = append(to, m.To)
+		}
+		return strings.Join(to, ",")
+	}
+	pass(hosts.Offline)
+	e.advance(2 * time.Minute)
+	e.mailer.err = errors.New("relay down")
+	if got := pass(hosts.Offline); got != "" {
+		t.Fatalf("sent %q", got)
+	}
+	if got := pass(hosts.Offline); got != "" { // at once: too early for a second try
+		t.Fatalf("sent %q", got)
+	}
+	e.mailer.err, e.mailer.refuse = nil, map[string]bool{"root2@example.com": true}
+	e.advance(31 * time.Second)
+	if got := pass(hosts.Offline); got != "admin@example.com" {
+		t.Fatalf("second try: %q", got)
+	}
+	e.mailer.refuse = nil
+	e.advance(61 * time.Second)
+	if got := pass(hosts.Offline); got != "root2@example.com" {
+		t.Fatalf("third try: %q", got)
+	}
+	e.advance(time.Hour)
+	if got := pass(hosts.Offline); got != "" {
+		t.Fatalf("sent again: %q", got)
+	}
+	if got := pass(hosts.Online); strings.Count(got, "@") != 2 {
+		t.Fatalf("back online: %q", got)
+	}
+
+	// Nobody was told: no "back online" either, and the tries end.
+	e.mailer.err = errors.New("relay down")
+	pass(hosts.Offline)
+	for range hostMailTries + 5 {
+		e.advance(time.Hour)
+		pass(hosts.Offline)
+	}
+	e.mailer.err = nil
+	e.advance(time.Hour)
+	if got := pass(hosts.Offline) + pass(hosts.Online); got != "" {
+		t.Fatalf("sent %q", got)
+	}
+}
+
+// Each recipient has the whole time of a mail.
+func TestDeliverTimeoutPerRecipient(t *testing.T) {
+	e := newEmailEnv(t, nil)
+	e.enable(t, "")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second) // the others used it up
+	defer cancel()
+	if !e.srv.deliver(ctx, "test", []string{"a@example.com"}, "s", "b") || e.mailer.ttl < mailSendTimeout/2 {
+		t.Fatalf("time left for the recipient: %s", e.mailer.ttl)
 	}
 }

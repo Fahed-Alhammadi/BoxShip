@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ApiError } from "../../api/client";
@@ -7,32 +7,43 @@ import { addHost, hostNameError, type AddedHost } from "../../api/hostsAdmin";
 import { AgentSnippet } from "../../components/AgentSnippet";
 import { HostStatusBadge, hostStatusDetail } from "../../components/HostStatusBadge";
 import { Button, inputClass } from "../../components/ui";
+import { useDialogFocus } from "../../components/useDialogFocus";
 
 /** How often the dialog asks whether the new agent is connected. */
 export const WAIT_POLL_MS = 3000;
 
-/** A modal frame: Escape and a click outside close it; focus returns to the opener. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/**
+ * A modal frame: Escape and a click outside close it; focus returns to the
+ * opener. With `keepOpen` only a button inside closes it: for content that is
+ * shown once and cannot be brought back (a join token).
+ */
+export function Modal({
+  title,
+  onClose,
+  keepOpen = false,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  keepOpen?: boolean;
+  children: ReactNode;
+}) {
+  const dismiss = () => {
+    if (!keepOpen) onClose();
+  };
+  const { ref, onKeyDown } = useDialogFocus<HTMLDivElement>(dismiss, "input");
   const titleId = useId();
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    return () => previous?.focus?.();
-  }, []);
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onClose();
-    }
-  }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={dismiss}>
       <div
+        ref={ref}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="max-h-[90vh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl"
+        className="max-h-[calc(100vh-2rem)] w-full max-w-2xl space-y-4 overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
       >
         <h2 id={titleId} className="text-base font-semibold">
           {title}
@@ -74,13 +85,11 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState<AddedHost | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   const errorId = useId();
-
-  useEffect(() => input.current?.focus(), []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     const err = hostNameError(name);
     if (err) return setError(err);
     setBusy(true);
@@ -99,7 +108,7 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
 
   if (added) {
     return (
-      <Modal title={`Add ${added.host.name}`} onClose={onClose}>
+      <Modal title={`Add ${added.host.name}`} keepOpen onClose={onClose}>
         <AgentSnippet image={added.image} joinToken={added.joinToken} expiresAt={added.expiresAt} />
         <WaitForAgent hostId={added.host.id} />
         <div className="flex justify-end">
@@ -110,15 +119,14 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title="Add host" onClose={onClose}>
+    <Modal title="Add host" keepOpen={busy} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         <p className="text-sm text-muted">
           A host is managed by a small agent that connects out to this server; the host needs no open ports.
         </p>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-xs font-medium">Name</span>
+          <span className="font-medium">Name</span>
           <input
-            ref={input}
             className={inputClass}
             value={name}
             placeholder="nas"

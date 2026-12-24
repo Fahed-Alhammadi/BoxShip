@@ -1,6 +1,6 @@
 // Settings → Email (admin): the mail server BoxShip sends through, the
 // address used for links in emails, which emails are sent, and a test email.
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import {
@@ -15,8 +15,13 @@ import {
 } from "../../api/email";
 import { emailError } from "../../api/types";
 import { useAuth } from "../../auth/context";
-import { FormSection, SettingsHeader, settingsPage } from "../../components/SettingsList";
-import { Button, ErrorBanner, inputClass, Segmented, stickyBar, Switch, Loading } from "../../components/ui";
+import { FieldsChanged } from "../../components/ChangedMeanwhile";
+import { FormSection, SettingsGroup, SettingsHeader, settingsPage, SettingsState } from "../../components/SettingsList";
+import { Button, ErrorBanner, inputClass, SaveBar, Segmented } from "../../components/ui";
+import { pick, useFormDraft } from "../../components/useFormDraft";
+import { useUnsavedGuard } from "../../components/useUnsavedGuard";
+import { toast } from "../../toast";
+import { NumberField, SwitchField } from "../ServerSettingsFields";
 
 const SECURITY: readonly { id: EmailSecurity; label: string }[] = [
   { id: "starttls", label: "STARTTLS" },
@@ -59,8 +64,35 @@ function toForm(v: EmailSettings): Form {
   };
 }
 
-function sameForm(a: Form, b: Form): boolean {
-  return (Object.keys(a) as (keyof Form)[]).every((k) => a[k] === b[k]);
+const LABELS: Record<keyof Form, string> = {
+  enabled: "Send email",
+  host: "Server address",
+  port: "Port",
+  security: "Security",
+  username: "Username",
+  fromAddress: "From address",
+  fromName: "From name",
+  publicUrl: "Public address of BoxShip",
+  notifyUpdateFailed: "Automatic update failed",
+  notifyUpdateSucceeded: "Automatic update succeeded",
+  notifyHostOffline: "Host offline",
+  hostOfflineMinutes: "Offline for",
+  welcomeEmail: "Welcome email for new users",
+  forgotPassword: "Forgot password link on the sign-in page",
+};
+
+/** The settings as the API takes them, from a form that passed `check`. */
+function toSettings(form: Form): Omit<EmailSettings, "hasPassword"> {
+  return {
+    ...form,
+    host: form.host.trim(),
+    port: Number(form.port),
+    username: form.username.trim(),
+    fromAddress: form.fromAddress.trim(),
+    fromName: form.fromName.trim(),
+    publicUrl: form.publicUrl.trim(),
+    hostOfflineMinutes: Number(form.hostOfflineMinutes),
+  };
 }
 
 function inRange(raw: string, [min, max]: [number, number]): boolean {
@@ -91,7 +123,7 @@ function TextField({
   type = "text",
   placeholder,
   autoComplete = "off",
-  className = "w-full max-w-xl",
+  className = "w-full",
   unit,
   trailing,
   onEnter,
@@ -148,33 +180,6 @@ function TextField({
   );
 }
 
-/** A switch with one line of explanation under it. */
-function SwitchRow({
-  label,
-  checked,
-  onChange,
-  hint,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-  hint?: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <div className="space-y-1">
-      <Switch checked={checked} aria-describedby={hint ? id : undefined} onChange={(e) => onChange(e.target.checked)}>
-        {label}
-      </Switch>
-      {hint && (
-        <p id={id} className="text-xs text-muted">
-          {hint}
-        </p>
-      )}
-    </div>
-  );
-}
-
 /** The mail server password: the stored one is never shown, only kept, replaced or cleared. */
 function PasswordField({
   hasPassword,
@@ -197,7 +202,6 @@ function PasswordField({
         label={hasPassword ? "New password" : "Password"}
         type="password"
         autoComplete="new-password"
-        className="w-full sm:w-72"
         value={value}
         onChange={onChange}
         error={error}
@@ -275,27 +279,28 @@ function TestEmail({ saved, dirty, defaultTo }: { saved: EmailSettings; dirty: b
 
 function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: string }) {
   const queryClient = useQueryClient();
-  const saved = toForm(data);
-  const [form, setForm] = useState<Form>(saved);
+  // Only what this admin changes, over the server's current values.
+  const draft = useFormDraft<Form>(toForm(data));
+  const form = draft.value;
+  // The saved login a typed password was meant for: it must not end up at
+  // another server because someone else changed the address meanwhile.
+  const login = `${data.host}\n${data.username}`;
+  const [passwordFor, setPasswordFor] = useState(login);
   const [password, setPassword] = useState("");
   const [passwordMode, setPasswordMode] = useState<PasswordMode>("keep");
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
-  const [toast, setToast] = useState(false);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(false), 3000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const mutation = useMutation({
-    mutationFn: saveEmailSettings,
-    onSuccess: (res) => {
+    mutationFn: (sent: { form: Form; password: string; update: EmailSettingsUpdate }) => saveEmailSettings(sent.update),
+    onSuccess: (res, sent) => {
       queryClient.setQueryData(emailSettingsKey, res);
-      setForm(toForm(res));
-      setPassword("");
-      setPasswordMode("keep");
-      setToast(true);
+      draft.saved(sent.form, toForm(res));
+      // A password typed while saving stays for the next save.
+      if (password === sent.password) {
+        setPassword("");
+        setPasswordMode("keep");
+      } else setPasswordFor(`${res.host}\n${res.username}`);
+      toast("Settings saved.");
     },
     onError: (err) => {
       if (err instanceof ApiError && err.field) setFieldError({ field: err.field, message: err.message });
@@ -309,108 +314,115 @@ function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: stri
     else if (passwordMode === "replace" && password !== "") nextPassword = password;
   } else if (password !== "") nextPassword = password;
 
-  const dirty = !sameForm(form, saved) || nextPassword !== undefined;
+  const dirty = draft.dirty || nextPassword !== undefined;
+  const passwordStale = nextPassword !== undefined && passwordFor !== login;
+  const guard = useUnsavedGuard(dirty, "the email settings");
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
-    setForm((f) => ({ ...f, [k]: v }));
+    draft.set({ [k]: v } as unknown as Partial<Form>);
     setFieldError(null);
   };
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (!dirty || draft.conflicts.length > 0 || passwordStale || mutation.isPending) return;
     const bad = check(form);
     if (bad) {
       setFieldError({ field: bad[0], message: bad[1] });
       return;
     }
-    const v: EmailSettingsUpdate = {
-      ...form,
-      host: form.host.trim(),
-      port: Number(form.port),
-      username: form.username.trim(),
-      fromAddress: form.fromAddress.trim(),
-      fromName: form.fromName.trim(),
-      publicUrl: form.publicUrl.trim(),
-      hostOfflineMinutes: Number(form.hostOfflineMinutes),
-    };
+    const v: EmailSettingsUpdate = pick(toSettings(form), draft.changed);
     if (nextPassword !== undefined) v.password = nextPassword;
-    mutation.mutate(v);
+    mutation.mutate({ form, password, update: v });
   }
+
+  // While the own save runs, its values may arrive through a refetch first.
+  const conflicts = mutation.isPending ? [] : draft.conflicts.map((k) => LABELS[k]);
+  const loginMoved = !mutation.isPending && passwordStale;
+  if (loginMoved) conflicts.push("The mail server or username the typed password belongs to");
+  const resetPassword = () => {
+    setPassword("");
+    setPasswordMode("keep");
+  };
 
   const errorFor = (k: string) => (fieldError?.field === k ? fieldError.message : undefined);
   const generalError = mutation.error && !(mutation.error instanceof ApiError && mutation.error.field) ? mutation.error.message : null;
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
+    <form onSubmit={submit} className="space-y-8" noValidate>
       {generalError && <ErrorBanner>{generalError}</ErrorBanner>}
-      <FormSection title="Mail server" description="The SMTP server BoxShip sends its emails through.">
-        <SwitchRow
+      {guard.dialog}
+      <SettingsGroup title="Mail server" description="The SMTP server BoxShip sends its emails through.">
+        <SwitchField
           label="Send email"
           checked={form.enabled}
           onChange={(on) => set("enabled", on)}
           hint="While this is off, BoxShip sends no email at all."
         />
-        <TextField
-          label="Server address"
-          placeholder="smtp.example.com"
-          value={form.host}
-          onChange={(v) => set("host", v)}
-          error={errorFor("host")}
-        />
-        <TextField
-          label="Port"
-          type="number"
-          className="w-32"
-          value={form.port}
-          onChange={(v) => set("port", v)}
-          error={errorFor("port")}
-        />
-        <div className="space-y-1">
-          <p className="text-sm font-medium">Security</p>
-          <Segmented label="Security" options={SECURITY} value={form.security} onChange={(v) => set("security", v)} />
-          <p className={`text-xs ${form.security === "none" ? "text-warn" : "text-muted"}`}>{SECURITY_HINT[form.security]}</p>
-          {errorFor("security") && <p className="text-xs text-bad">{errorFor("security")}</p>}
+        <div className="grid items-start gap-x-6 gap-y-4 p-4 sm:grid-cols-2">
+          <TextField
+            label="Server address"
+            placeholder="smtp.example.com"
+            value={form.host}
+            onChange={(v) => set("host", v)}
+            error={errorFor("host")}
+          />
+          <TextField
+            label="Port"
+            type="number"
+            className="w-24"
+            value={form.port}
+            onChange={(v) => set("port", v)}
+            error={errorFor("port")}
+          />
+          <div className="space-y-1 sm:col-span-2">
+            <p className="text-sm font-medium">Security</p>
+            <Segmented label="Security" options={SECURITY} value={form.security} onChange={(v) => set("security", v)} />
+            <p className={`text-xs ${form.security === "none" ? "text-warn" : "text-muted"}`}>{SECURITY_HINT[form.security]}</p>
+            {errorFor("security") && <p className="text-xs text-bad">{errorFor("security")}</p>}
+          </div>
+          <TextField
+            label="Username"
+            value={form.username}
+            onChange={(v) => set("username", v)}
+            error={errorFor("username")}
+            hint="Leave empty when the mail server needs no sign-in."
+          />
+          <PasswordField
+            hasPassword={data.hasPassword}
+            mode={passwordMode}
+            onMode={(m) => {
+              setPasswordMode(m);
+              setPasswordFor(login);
+              setPassword("");
+              setFieldError(null);
+            }}
+            value={password}
+            onChange={(v) => {
+              if (password === "") setPasswordFor(login);
+              setPassword(v);
+              setFieldError(null);
+            }}
+            error={errorFor("password")}
+          />
+          <TextField
+            label="From address"
+            type="email"
+            placeholder="boxship@example.com"
+            value={form.fromAddress}
+            onChange={(v) => set("fromAddress", v)}
+            error={errorFor("fromAddress")}
+            hint="The address emails are sent from. Most mail servers accept only their own addresses here."
+          />
+          <TextField
+            label="From name"
+            placeholder="BoxShip"
+            value={form.fromName}
+            onChange={(v) => set("fromName", v)}
+            error={errorFor("fromName")}
+          />
         </div>
-        <TextField
-          label="Username"
-          className="w-full sm:w-72"
-          value={form.username}
-          onChange={(v) => set("username", v)}
-          error={errorFor("username")}
-          hint="Leave empty when the mail server needs no sign-in."
-        />
-        <PasswordField
-          hasPassword={data.hasPassword}
-          mode={passwordMode}
-          onMode={(m) => {
-            setPasswordMode(m);
-            setPassword("");
-            setFieldError(null);
-          }}
-          value={password}
-          onChange={(v) => {
-            setPassword(v);
-            setFieldError(null);
-          }}
-          error={errorFor("password")}
-        />
-        <TextField
-          label="From address"
-          type="email"
-          placeholder="boxship@example.com"
-          value={form.fromAddress}
-          onChange={(v) => set("fromAddress", v)}
-          error={errorFor("fromAddress")}
-          hint="The address emails are sent from. Most mail servers accept only their own addresses here."
-        />
-        <TextField
-          label="From name"
-          placeholder="BoxShip"
-          value={form.fromName}
-          onChange={(v) => set("fromName", v)}
-          error={errorFor("fromName")}
-        />
-      </FormSection>
+      </SettingsGroup>
 
       <FormSection title="Links" description="Where links in emails lead.">
         <TextField
@@ -424,48 +436,42 @@ function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: stri
         />
       </FormSection>
 
-      <FormSection title="Notifications" description="Which emails BoxShip sends.">
-        <SwitchRow
+      <SettingsGroup
+        title="Notifications"
+        description="Administrators with an email address receive the update and host emails."
+      >
+        <SwitchField
           label="Automatic update failed"
           checked={form.notifyUpdateFailed}
           onChange={(on) => set("notifyUpdateFailed", on)}
         />
-        <SwitchRow
+        <SwitchField
           label="Automatic update succeeded"
           checked={form.notifyUpdateSucceeded}
           onChange={(on) => set("notifyUpdateSucceeded", on)}
         />
-        <div className="space-y-2">
-          <SwitchRow
-            label="Host offline"
-            checked={form.notifyHostOffline}
-            onChange={(on) => set("notifyHostOffline", on)}
+        <SwitchField
+          label="Host offline"
+          checked={form.notifyHostOffline}
+          onChange={(on) => set("notifyHostOffline", on)}
+        />
+        {(form.notifyHostOffline || errorFor("hostOfflineMinutes")) && (
+          <NumberField
+            nested
+            def={{ label: LABELS.hostOfflineMinutes, unit: "minutes", hint: "How long a host must be offline before the email is sent." }}
+            bounds={HOST_OFFLINE_MINUTES}
+            value={form.hostOfflineMinutes}
+            onChange={(v) => set("hostOfflineMinutes", v)}
+            error={errorFor("hostOfflineMinutes")}
           />
-          {(form.notifyHostOffline || errorFor("hostOfflineMinutes")) && (
-            <div className="pl-12">
-              <TextField
-                label="Offline for"
-                type="number"
-                className="w-32"
-                unit="minutes"
-                value={form.hostOfflineMinutes}
-                onChange={(v) => set("hostOfflineMinutes", v)}
-                error={errorFor("hostOfflineMinutes")}
-                hint={`${HOST_OFFLINE_MINUTES[0]}–${HOST_OFFLINE_MINUTES[1]} minutes. How long a host must be offline before the email is sent.`}
-              />
-            </div>
-          )}
-        </div>
-        <p className="rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-muted">
-          Administrators with an email address receive the update and host emails.
-        </p>
-        <SwitchRow
+        )}
+        <SwitchField
           label="Welcome email for new users"
           checked={form.welcomeEmail}
           onChange={(on) => set("welcomeEmail", on)}
           hint="Sent to a new user who has an email address."
         />
-        <SwitchRow
+        <SwitchField
           label="Forgot password link on the sign-in page"
           checked={form.forgotPassword}
           onChange={(on) => set("forgotPassword", on)}
@@ -475,35 +481,40 @@ function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: stri
               : "Users with an email address can ask for a link that sets a new password. It works for one hour."
           }
         />
-      </FormSection>
+      </SettingsGroup>
 
       <TestEmail saved={data} dirty={dirty} defaultTo={adminEmail} />
 
-      <div className={stickyBar}>
-        {toast ? (
-          <span role="status" className="text-sm text-ok">
-            Settings saved.
-          </span>
-        ) : (
-          dirty && <span className="text-sm text-muted">Unsaved changes</span>
+      <SaveBar show={dirty || mutation.isPending} note={conflicts.length > 0 ? "" : undefined}>
+        {conflicts.length > 0 && (
+          <div className="order-first w-full">
+            <FieldsChanged
+              fields={conflicts}
+              onTheirs={() => {
+                draft.takeTheirs();
+                if (loginMoved) resetPassword();
+              }}
+              onMine={() => {
+                draft.keepMine();
+                setPasswordFor(login);
+              }}
+            />
+          </div>
         )}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button
-            disabled={!dirty || mutation.isPending}
-            onClick={() => {
-              setForm(saved);
-              setPassword("");
-              setPasswordMode("keep");
-              setFieldError(null);
-            }}
-          >
-            Discard changes
-          </Button>
-          <Button type="submit" variant="primary" disabled={!dirty || mutation.isPending}>
-            {mutation.isPending ? "Saving…" : "Save"}
-          </Button>
-        </div>
-      </div>
+        <Button
+          disabled={!dirty || mutation.isPending}
+          onClick={() => {
+            draft.reset();
+            resetPassword();
+            setFieldError(null);
+          }}
+        >
+          Discard
+        </Button>
+        <Button type="submit" variant="primary" disabled={!dirty || conflicts.length > 0 || mutation.isPending}>
+          {mutation.isPending ? "Saving…" : "Save"}
+        </Button>
+      </SaveBar>
     </form>
   );
 }
@@ -520,8 +531,7 @@ export function EmailSettingsPage() {
         <p className="text-sm text-muted">Only administrators can change email settings.</p>
       ) : (
         <>
-          {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
-          {q.isPending && !q.error && <Loading />}
+          <SettingsState query={q} rows={8} />
           {q.data && <EmailForm data={q.data} adminEmail={state.user.email ?? ""} />}
         </>
       )}

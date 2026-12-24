@@ -58,7 +58,7 @@ export function UpdateBadge({ hostId, targets }: { hostId: string; targets: Upda
       to={`/hosts/${encodeURIComponent(hostId)}/updates${filter}`}
       title={text}
       aria-label={text}
-      className="ml-1.5 inline-flex align-middle hover:opacity-80"
+      className="inline-flex align-middle hover:opacity-80"
     >
       <StatusChip status={t.status} />
     </Link>

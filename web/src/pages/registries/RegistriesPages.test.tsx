@@ -5,7 +5,8 @@ import { Route, Routes } from "react-router";
 import { registryFor, registryOf } from "../../api/registries";
 import type { Host, Registry } from "../../api/types";
 import { AuthProvider } from "../../auth/AuthProvider";
-import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
+import { ToastArea } from "../../components/ToastArea";
+import { jsonResponse, mockFetch, refetchAll, renderWithProviders } from "../../test-utils";
 import { RegistriesPage } from "./RegistriesPage";
 import { RegistryDetailPage } from "./RegistryDetailPage";
 
@@ -44,7 +45,7 @@ const hosts = [
   },
 ] as Host[];
 
-function b3Reg(
+function testRegistry(
   over: Partial<Registry> & { id: number; name: string },
 ): Registry {
   return {
@@ -59,14 +60,14 @@ function b3Reg(
   };
 }
 
-const hub = b3Reg({
+const hub = testRegistry({
   id: 1,
   name: "Docker Hub",
   kind: "dockerhub",
   address: "docker.io",
   username: "me",
 });
-const gh = b3Reg({
+const gh = testRegistry({
   id: 2,
   name: "GitHub",
   kind: "ghcr",
@@ -74,7 +75,7 @@ const gh = b3Reg({
   username: "octo",
   shared: true,
 });
-const work = b3Reg({
+const work = testRegistry({
   id: 3,
   name: "Work",
   address: "registry.example.com:5000",
@@ -83,7 +84,7 @@ const work = b3Reg({
 
 type Extra = (url: string, init: RequestInit) => Response | undefined;
 
-function b3RenderRegistries(
+function renderRegistries(
   route: string,
   opts: { admin?: boolean; list?: Registry[]; extra?: Extra; hosts?: Host[] } = {},
 ) {
@@ -103,6 +104,7 @@ function b3RenderRegistries(
   });
   renderWithProviders(
     <AuthProvider>
+      <ToastArea />
       <Routes>
         <Route path="/settings/registries" element={<RegistriesPage />} />
         <Route
@@ -121,7 +123,7 @@ function b3RenderRegistries(
 }
 
 /** The non-GET calls made, with parsed bodies. */
-function b3Writes(fetchFn: ReturnType<typeof mockFetch>) {
+function writes(fetchFn: ReturnType<typeof mockFetch>) {
   return fetchFn.mock.calls
     .map(([u, i]) => [String(u), i as RequestInit] as const)
     .filter(([, i]) => i?.method && i.method !== "GET")
@@ -151,15 +153,17 @@ describe("registry matching", () => {
 
 describe("RegistriesPage", () => {
   it("admins see every registry with kind, address, user and Shared, and can add one", async () => {
-    b3RenderRegistries("/settings/registries");
+    renderRegistries("/settings/registries");
     // A table now: one row per registry (after the header row), its name links to the registry.
     const list = await screen.findByRole("table", { name: "Registries" });
     const rows = within(list).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("Docker Hub");
-    expect(rows[0]).toHaveTextContent("docker.io · me");
-    expect(rows[1]).toHaveTextContent("Shared");
-    expect(rows[0]).not.toHaveTextContent("Shared");
+    expect(within(rows[0]).getByRole("cell", { name: "docker.io" })).toBeInTheDocument();
+    expect(within(rows[0]).getByRole("cell", { name: "me" })).toBeInTheDocument();
+    expect(within(rows[2]).getByRole("cell", { name: "Other registry (v2)" })).toBeInTheDocument();
+    expect(within(rows[1]).getByRole("cell", { name: "Shared" })).toBeInTheDocument();
+    expect(within(rows[0]).getByRole("cell", { name: "Not shared" })).toBeInTheDocument();
     for (const row of rows) expect(within(row).getAllByRole("link").length).toBeGreaterThan(0);
     expect(within(rows[2]).getByRole("link", { name: "Edit Work" })).toHaveAttribute("href", "/settings/registries/3");
     expect(screen.getByRole("link", { name: "Add registry" })).toHaveAttribute(
@@ -169,7 +173,7 @@ describe("RegistriesPage", () => {
   });
 
   it("users see the shared registries read-only", async () => {
-    b3RenderRegistries("/settings/registries", { admin: false });
+    renderRegistries("/settings/registries", { admin: false });
     const list = await screen.findByRole("table", { name: "Registries" });
     expect(within(list).getByText("GitHub")).toBeInTheDocument();
     expect(within(list).queryAllByRole("link")).toHaveLength(0);
@@ -180,14 +184,14 @@ describe("RegistriesPage", () => {
   });
 
   it("says when there is nothing yet", async () => {
-    b3RenderRegistries("/settings/registries", { list: [] });
+    renderRegistries("/settings/registries", { list: [] });
     expect(await screen.findByText(/No registries yet/)).toBeInTheDocument();
   });
 });
 
 describe("RegistryDetailPage", () => {
   it("adds a registry: the kind fills the address, the form is sent once", async () => {
-    const fetchFn = b3RenderRegistries("/settings/registries/new", {
+    const fetchFn = renderRegistries("/settings/registries/new", {
       extra: (url, init) =>
         url === "/api/registries" && init.method === "POST"
           ? jsonResponse(201, { ...work, id: 9 })
@@ -217,7 +221,7 @@ describe("RegistryDetailPage", () => {
       "https://registry.example.com:5000/",
     );
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Work");
-    await user.type(screen.getByRole("textbox", { name: "User name" }), "ci");
+    await user.type(screen.getByRole("textbox", { name: "Username" }), "ci");
     await user.type(screen.getByLabelText("Password"), "pw-123");
     await user.click(screen.getByRole("switch", { name: "Shared" }));
     expect(
@@ -225,8 +229,8 @@ describe("RegistryDetailPage", () => {
     ).toBeInTheDocument();
     await user.click(add);
 
-    await waitFor(() => expect(b3Writes(fetchFn)).toHaveLength(1));
-    expect(b3Writes(fetchFn)[0]).toEqual({
+    await waitFor(() => expect(writes(fetchFn)).toHaveLength(1));
+    expect(writes(fetchFn)[0]).toEqual({
       url: "/api/registries",
       method: "POST",
       body: {
@@ -241,7 +245,7 @@ describe("RegistryDetailPage", () => {
   });
 
   it("shows the server's field error", async () => {
-    b3RenderRegistries("/settings/registries/new", {
+    renderRegistries("/settings/registries/new", {
       extra: (url, init) =>
         url === "/api/registries" && init.method === "POST"
           ? jsonResponse(409, {
@@ -253,7 +257,7 @@ describe("RegistryDetailPage", () => {
     });
     const user = userEvent.setup();
     await user.type(
-      await screen.findByRole("textbox", { name: "User name" }),
+      await screen.findByRole("textbox", { name: "Username" }),
       "me",
     );
     await user.type(screen.getByLabelText("Password"), "pw");
@@ -262,7 +266,7 @@ describe("RegistryDetailPage", () => {
   });
 
   it("edits: an empty password keeps it; only changed fields are sent", async () => {
-    const fetchFn = b3RenderRegistries("/settings/registries/3", {
+    const fetchFn = renderRegistries("/settings/registries/3", {
       extra: (url, init) =>
         url === "/api/registries/3" && init.method === "PATCH"
           ? jsonResponse(200, work)
@@ -271,7 +275,7 @@ describe("RegistryDetailPage", () => {
     const user = userEvent.setup();
     const name = await screen.findByRole("textbox", { name: "Name" });
     expect(
-      screen.getByRole("heading", { name: "Registry" }),
+      screen.getByRole("heading", { name: "Work" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(
@@ -281,8 +285,8 @@ describe("RegistryDetailPage", () => {
     await user.type(name, "Work 2");
     await user.click(screen.getByRole("switch", { name: "Shared" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Saved.");
-    expect(b3Writes(fetchFn)).toEqual([
+    await screen.findByText("Registry saved.");
+    expect(writes(fetchFn)).toEqual([
       {
         url: "/api/registries/3",
         method: "PATCH",
@@ -292,14 +296,14 @@ describe("RegistryDetailPage", () => {
   });
 
   it("asks for the password again when the user name or address changes", async () => {
-    const fetchFn = b3RenderRegistries("/settings/registries/3", {
+    const fetchFn = renderRegistries("/settings/registries/3", {
       extra: (url, init) =>
         url === "/api/registries/3" && init.method === "PATCH"
           ? jsonResponse(200, work)
           : undefined,
     });
     const user = userEvent.setup();
-    const username = await screen.findByRole("textbox", { name: "User name" });
+    const username = await screen.findByRole("textbox", { name: "Username" });
     // The same address written differently is not a change.
     const address = screen.getByRole("textbox", { name: "Address" });
     await user.clear(address);
@@ -313,15 +317,15 @@ describe("RegistryDetailPage", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     await user.type(screen.getByLabelText("Password"), "new-pass");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Saved.");
-    expect(b3Writes(fetchFn)[0].body).toEqual({
+    await screen.findByText("Registry saved.");
+    expect(writes(fetchFn)[0].body).toEqual({
       username: "bot",
       password: "new-pass",
     });
   });
 
   it("tests on the local host by default, else only on a host picked", async () => {
-    const fetchFn = b3RenderRegistries("/settings/registries/3", {
+    const fetchFn = renderRegistries("/settings/registries/3", {
       hosts: [{ ...hosts[0], status: "offline" }, hosts[1]] as Host[],
       extra: (url, init) =>
         url === "/api/registries/test" && init.method === "POST"
@@ -336,12 +340,12 @@ describe("RegistryDetailPage", () => {
     await user.selectOptions(host, "aaaaaaaaaaaa");
     await user.click(screen.getByRole("button", { name: "Test" }));
     await screen.findByText(/Signed in/);
-    expect(b3Writes(fetchFn)[0].body).toEqual({ hostId: "aaaaaaaaaaaa", id: 3 });
+    expect(writes(fetchFn)[0].body).toEqual({ hostId: "aaaaaaaaaaaa", id: 3 });
   });
 
   it("tests the saved login on an online host, or the typed one", async () => {
     let answer = { ok: true, message: "Login Succeeded" };
-    const fetchFn = b3RenderRegistries("/settings/registries/3", {
+    const fetchFn = renderRegistries("/settings/registries/3", {
       extra: (url, init) =>
         url === "/api/registries/test" && init.method === "POST"
           ? jsonResponse(200, answer)
@@ -360,7 +364,7 @@ describe("RegistryDetailPage", () => {
     expect(
       await screen.findByText(/Signed in: Login Succeeded/),
     ).toBeInTheDocument();
-    expect(b3Writes(fetchFn)[0]).toEqual({
+    expect(writes(fetchFn)[0]).toEqual({
       url: "/api/registries/test",
       method: "POST",
       body: { hostId: "aaaaaaaaaaaa", id: 3 },
@@ -375,7 +379,7 @@ describe("RegistryDetailPage", () => {
     expect(
       await screen.findByText(/Sign-in failed: unauthorized/),
     ).toBeInTheDocument();
-    expect(b3Writes(fetchFn)[1].body).toEqual({
+    expect(writes(fetchFn)[1].body).toEqual({
       hostId: "aaaaaaaaaaaa",
       kind: "v2",
       address: "registry.example.com:5000",
@@ -385,7 +389,7 @@ describe("RegistryDetailPage", () => {
   });
 
   it("deletes after confirming", async () => {
-    const fetchFn = b3RenderRegistries("/settings/registries/3", {
+    const fetchFn = renderRegistries("/settings/registries/3", {
       extra: (url, init) =>
         url === "/api/registries/3" && init.method === "DELETE"
           ? new Response(null, { status: 204 })
@@ -400,14 +404,14 @@ describe("RegistryDetailPage", () => {
       within(dialog).getByRole("button", { name: "Delete registry" }),
     );
     await waitFor(() =>
-      expect(b3Writes(fetchFn)).toEqual([
+      expect(writes(fetchFn)).toEqual([
         { url: "/api/registries/3", method: "DELETE", body: undefined },
       ]),
     );
   });
 
   it("is for administrators only", async () => {
-    b3RenderRegistries("/settings/registries/2", { admin: false });
+    renderRegistries("/settings/registries/2", { admin: false });
     expect(
       await screen.findByText("Only administrators can manage registries."),
     ).toBeInTheDocument();
@@ -415,7 +419,70 @@ describe("RegistryDetailPage", () => {
   });
 
   it("says when the registry does not exist", async () => {
-    b3RenderRegistries("/settings/registries/42");
+    renderRegistries("/settings/registries/42");
     expect(await screen.findByText(/does not exist/)).toBeInTheDocument();
+  });
+});
+
+describe("RegistryDetailPage while its data refreshes", () => {
+  it("keeps the typed password through a failed refresh", async () => {
+    let down = false;
+    renderRegistries("/settings/registries/3", {
+      extra: (url) =>
+        down && url === "/api/registries"
+          ? jsonResponse(500, { error: "database is locked" })
+          : undefined,
+    });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Password"), "tok3n");
+    down = true;
+    await refetchAll();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not refreshed: database is locked");
+    expect(screen.getByLabelText("Password")).toHaveValue("tok3n");
+    down = false;
+    await refetchAll();
+    await waitFor(() =>
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText("Password")).toHaveValue("tok3n");
+  });
+
+  it("says it is saved, although the saved registry has a new time stamp", async () => {
+    let now = work;
+    renderRegistries("/settings/registries/3", {
+      extra: (url, init) => {
+        if (url === "/api/registries") return jsonResponse(200, [now]);
+        if (init.method !== "PATCH") return undefined;
+        now = { ...work, ...JSON.parse(String(init.body)), updatedAt: "2026-12-02T00:00:00Z" };
+        return jsonResponse(200, now);
+      },
+    });
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: "Name" }), " 2");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Registry saved.")).toBeInTheDocument();
+    await refetchAll();
+    expect(screen.getByText("Registry saved.")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Work 2");
+  });
+
+  it("does not send back what another administrator changed, and asks about the typed password", async () => {
+    let now = work;
+    const fetchFn = renderRegistries("/settings/registries/3", {
+      extra: (url, init) => {
+        if (url === "/api/registries") return jsonResponse(200, [now]);
+        return init.method === "PATCH" ? jsonResponse(200, now) : undefined;
+      },
+    });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Password"), "tok3n");
+    now = { ...work, name: "Office", username: "robot", updatedAt: "2026-12-02T00:00:00Z" };
+    await refetchAll();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Office");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Keep mine" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Registry saved.");
+    expect(writes(fetchFn)[0].body).toEqual({ password: "tok3n" });
   });
 });

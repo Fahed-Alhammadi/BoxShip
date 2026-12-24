@@ -184,13 +184,14 @@ func (s *server) mailer() mail.Sender {
 }
 
 // background runs fn on its own goroutine unless too much mail work is
-// already waiting. Mail never holds up or fails a request.
-func (s *server) background(what string, fn func(ctx context.Context)) {
+// already waiting (then it reports false). Mail never holds up or fails a
+// request.
+func (s *server) background(what string, fn func(ctx context.Context)) bool {
 	st := &s.emailState
 	if st.pending.Add(1) > maxBackgroundMail {
 		st.pending.Add(-1)
 		s.Logger.Warn("email not sent: too much mail is already waiting", "what", what)
-		return
+		return false
 	}
 	st.wg.Add(1)
 	go func() {
@@ -205,31 +206,42 @@ func (s *server) background(what string, fn func(ctx context.Context)) {
 		defer cancel()
 		fn(ctx)
 	}()
+	return true
 }
 
 // deliver sends one mail to each recipient (each sees only their own
-// address) and logs the outcome; it reports whether all were accepted.
-// Nothing is sent while email is off.
+// address, and has its own timeout) and logs the outcome; it reports
+// whether all were accepted. Nothing is sent while email is off.
 func (s *server) deliver(ctx context.Context, what string, to []string, subject, body string) bool {
+	return len(to) > 0 && len(s.deliverEach(ctx, what, to, subject, body)) == 0
+}
+
+// deliverEach is deliver; it returns the recipients whose mail was not
+// accepted.
+func (s *server) deliverEach(ctx context.Context, what string, to []string, subject, body string) (failed []string) {
 	v, sealed := s.emailSettings(ctx)
-	if !v.Enabled || len(to) == 0 {
-		return false
+	if !v.Enabled {
+		return to
 	}
 	cfg, err := s.mailConfig(v, sealed)
 	if err != nil {
 		s.Logger.Warn("email not sent", "what", what, "err", err)
-		return false
+		return to
 	}
-	ok := true
 	for _, addr := range to {
-		if err := s.mailer().Send(ctx, cfg, mail.Message{To: addr, Subject: subject, Body: body}); err != nil {
+		// A relay that is slow for one recipient must not use up the time
+		// of the next.
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mailSendTimeout)
+		err := s.mailer().Send(sctx, cfg, mail.Message{To: addr, Subject: subject, Body: body})
+		cancel()
+		if err != nil {
 			s.Logger.Warn("email not sent", "what", what, "to", addr, "err", err)
-			ok = false
+			failed = append(failed, addr)
 			continue
 		}
 		s.Logger.Info("email sent", "what", what, "to", addr)
 	}
-	return ok
+	return failed
 }
 
 // sendMail delivers in the background.

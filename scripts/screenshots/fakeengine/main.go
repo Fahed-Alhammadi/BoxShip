@@ -22,7 +22,7 @@ var (
 	flagSock       = flag.String("sock", "l.sock", "unix socket to listen on")
 	flagProc       = flag.String("proc", "", "fake proc tree to write (empty: none)")
 	flagMountinfo  = flag.String("mountinfo", "", "fake mountinfo to write (empty: none)")
-	flagStacks     = flag.String("stacks", "", "BOXSHIP_STACKS_DIR (stack containers appear after <dir>/<name>/.up exists)")
+	flagStacks     = flag.String("stacks", "", "BOXSHIP_STACKS_DIR of this host")
 	flagSockDest   = flag.String("sockdest", "", "socket path as BoxShip sees it (its BOXSHIP_DOCKER_HOST path); default -sock")
 	flagVersion    = flag.String("version", "1.0.1", "version label of the running BoxShip image")
 	flagNewVersion = flag.String("newversion", "1.0.2", "version label of the newer BoxShip image the registry offers")

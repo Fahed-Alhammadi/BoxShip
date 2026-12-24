@@ -64,7 +64,7 @@ volumes:
 		"- ~/home:/home", "- ${DIR}/x:/x", "source: /srv/app/long", "source: named",
 		"env_file: /srv/app/app.env", "build: /srv/app/src", "/srv/app/shared:/shared",
 		"- /srv/app/a.env", "path: /srv/app/b.env", "context: https://github.com/x/y.git#main",
-		"file: /srv/app/c.conf", "file: s.txt",
+		"file: /srv/app/c.conf", "file: /srv/app/s.txt",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
@@ -73,11 +73,18 @@ volumes:
 	if strings.Count(out, "/srv/app/shared") != 1 {
 		t.Errorf("anchored list rewritten more than once:\n%s", out)
 	}
-	if len(issues) != 2 || issues[0].Code != CodeRelative || issues[0].Line == 0 {
+	count := map[string]int{}
+	for _, is := range issues {
+		if is.Line == 0 {
+			t.Errorf("issue without a line: %+v", is)
+		}
+		count[is.Code]++
+	}
+	if len(count) != 2 || count[CodeRelative] != 2 || count[CodeUnreadable] != 4 {
 		t.Fatalf("issues %+v", issues)
 	}
 	// The result is still a valid compose file with the same services.
-	if r := Validate(context.Background(), "app", "/srv/app", out, "DIR=/d\n"); len(r.Errors) != 0 {
+	if r := Validate(context.Background(), "app", "/srv/app", out, "DIR=/d\nHOME=/h\n"); len(r.Errors) != 0 {
 		t.Fatalf("rewritten file invalid: %+v\n%s", r.Errors, out)
 	}
 	if _, _, err := RewriteRelative(in, "relative/dir"); err == nil {
@@ -85,6 +92,68 @@ volumes:
 	}
 	if _, _, err := RewriteRelative("a: [", "/x"); err == nil {
 		t.Fatal("broken YAML accepted")
+	}
+}
+
+// Outside the short volume syntax a bare word is a path too, as in compose.
+func TestRewriteBareWords(t *testing.T) {
+	in := `services:
+  app:
+    build:
+      context: app
+      additional_contexts:
+        lib: lib
+        base: docker-image://alpine
+        other: service:db
+        git: https://github.com/x/y.git
+    env_file: [app.env, .env, ./.env]
+    label_file: labels.txt
+    volumes:
+      - data:/named
+      - {type: bind, source: data, target: /data}
+  db:
+    build:
+      context: github.com/x/y
+      additional_contexts: [lib=libs, up=../up]
+    env_file:
+      - path: db.env
+secrets:
+  s: {file: secret.txt}
+volumes:
+  data: {}
+  bound:
+    driver: local
+    driver_opts: {type: none, o: bind, device: bound}
+`
+	out, issues, err := RewriteRelative(in, "/srv/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"context: /srv/app/app", "lib: /srv/app/lib", "base: docker-image://alpine", "other: service:db", "git: https://github.com/x/y.git",
+		"env_file: [/srv/app/app.env, .env, ./.env]", "label_file: /srv/app/labels.txt", "- data:/named", "source: /srv/app/data",
+		"context: github.com/x/y\n", "[lib=/srv/app/libs, up=/srv/up]", "path: /srv/app/db.env", "file: /srv/app/secret.txt", "device: /srv/app/bound",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	// What compose reads inside BoxShip's container is named in a warning.
+	var unreadable []string
+	for _, is := range issues {
+		if is.Code != CodeUnreadable {
+			t.Errorf("issue %+v", is)
+		}
+		unreadable = append(unreadable, is.Message)
+	}
+	all := strings.Join(unreadable, "\n")
+	for _, p := range []string{"/srv/app/app ", "/srv/app/lib ", "/srv/app/app.env ", "/srv/app/labels.txt ", "/srv/app/libs ", "/srv/up ", "/srv/app/db.env "} {
+		if !strings.Contains(all, p) {
+			t.Errorf("no warning about %s:\n%s", p, all)
+		}
+	}
+	if len(unreadable) != 7 {
+		t.Errorf("%d warnings:\n%s", len(unreadable), all)
 	}
 }
 

@@ -1,7 +1,8 @@
 import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
-import { DetailHeader, panelClass } from "./ui";
+import { DetailHeader, ErrorBanner, NotRefreshed, panelClass, SkeletonLines } from "./ui";
+import { headingAbove, useFocusOnLeave } from "./useFocusOnLeave";
 
 /** A group of rows without a header label, like the iOS Settings app. */
 export function RowGroup({ children }: { children: ReactNode }) {
@@ -15,7 +16,7 @@ export function Tile({ color, children }: { color: string; children: ReactNode }
   return (
     <span
       aria-hidden="true"
-      className="flex size-7 shrink-0 items-center justify-center rounded-md text-white shadow-xs [&_svg]:size-4"
+      className="flex size-7 shrink-0 items-center justify-center rounded-md text-white [&_svg]:size-4"
       style={{ background: color }}
     >
       {children}
@@ -73,22 +74,6 @@ export function ActionRow({
   );
 }
 
-/** Row that opens a page outside the app: accent symbol, title, grey detail, ↗. */
-export function ExternalRow({ href, icon, title, detail }: { href: string; icon: ReactNode; title: string; detail?: string }) {
-  return (
-    <li>
-      <a href={href} target="_blank" rel="noopener noreferrer" className={rowClass}>
-        <span aria-hidden="true" className="flex w-6 shrink-0 justify-center text-accent [&_svg]:size-[18px]">
-          {icon}
-        </span>
-        <RowText title={title} detail={detail} />
-        <ArrowUpRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted" />
-        <span className="sr-only">(opens in a new tab)</span>
-      </a>
-    </li>
-  );
-}
-
 /**
  * A labelled group of rows (the About page's Support, Project and Legal):
  * a heading above one panel.
@@ -97,7 +82,7 @@ export function RowSection({ title, children }: { title: string; children: React
   const id = useId();
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className="mb-2 px-1 text-sm font-semibold text-muted">
+      <h2 id={id} className="mb-2 text-base font-semibold">
         {title}
       </h2>
       <RowGroup>{children}</RowGroup>
@@ -151,13 +136,14 @@ export function LinkRow({
  */
 export function SettingsHeader({
   title,
-  parent = { to: "/settings", label: "Settings" },
+  // Beside the settings menu (SettingsFrame, from 1280 px on) the arrow would lead where the menu already is.
+  parent = { to: "/settings", label: "Settings", hide: "xl:hidden" },
   description,
   badges,
   actions,
 }: {
   title: ReactNode;
-  parent?: { to: string; label: string } | null;
+  parent?: { to: string; label: string; hide?: string } | null;
   description?: ReactNode;
   badges?: ReactNode;
   actions?: ReactNode;
@@ -175,14 +161,12 @@ export function SettingsHeader({
 }
 
 /**
- * The column of a page under Settings or Administration. Two widths only, so
- * the back link and the title stand in the same place from page to page:
- * `narrow` for the Settings list, the account pages and About, `wide` for
- * lists and forms.
+ * The column of a page under Settings: one width for all of them (`wide` and
+ * `narrow` are the same now), beside the menu that SettingsFrame draws.
  */
 export const settingsPage = {
-  narrow: "mx-auto w-full max-w-xl space-y-5",
-  wide: "mx-auto w-full max-w-4xl space-y-5",
+  narrow: "w-full space-y-6",
+  wide: "w-full space-y-6",
 } as const;
 
 /** Title, one line of description and optional buttons above a settings panel. */
@@ -191,18 +175,16 @@ function GroupHeader({
   title,
   description,
   actions,
-  danger = false,
 }: {
   id: string;
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
-  danger?: boolean;
 }) {
   return (
-    <div className="mb-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
-      <div className="min-w-0">
-        <h2 id={id} className={`text-base font-semibold ${danger ? "text-bad" : ""}`}>
+    <div className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 id={id} className="text-base font-semibold">
           {title}
         </h2>
         {description && <p className="text-sm text-muted">{description}</p>}
@@ -216,38 +198,93 @@ function GroupHeader({
  * A titled part of a settings page: the title and a one-line description
  * above one panel that holds its fields (or anything else). It is a fieldset
  * named by its title. `flush` drops the padding, for a table that runs edge
- * to edge; `actions` sit at the right of the title.
+ * to edge; `actions` sit at the right of the title; `foot` is a PanelFoot.
  */
 export function FormSection({
   title,
   description,
   actions,
   flush = false,
-  tone = "default",
+  foot,
   children,
 }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
   flush?: boolean;
-  tone?: "default" | "danger";
+  foot?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
-  const danger = tone === "danger";
   return (
     <fieldset aria-labelledby={id} className="min-w-0">
-      <GroupHeader id={id} title={title} description={description} actions={actions} danger={danger} />
-      <div
-        className={`min-w-0 ${danger ? "rounded-md border border-bad/30 bg-surface shadow-xs" : panelClass} ${flush ? "overflow-hidden" : "space-y-4 p-4"}`}
-      >
-        {children}
+      <GroupHeader id={id} title={title} description={description} actions={actions} />
+      {/* Clipped, not hidden: a hidden box would hold the table's sticky header. */}
+      <div className={`min-w-0 overflow-clip ${panelClass}`}>
+        <div className={flush ? "" : "space-y-4 p-4"}>{children}</div>
+        {foot}
       </div>
     </fieldset>
   );
 }
 
-/** Anchor id of a settings group, for the "On this page" list. */
+/**
+ * The foot of a panel that is saved on its own: a note on the left, the
+ * buttons on the right, the primary one last. With `show` it appears only
+ * after a change, so a page that is only read stays calm.
+ */
+export function PanelFoot({ show = true, note = "Unsaved changes", children }: { show?: boolean; note?: ReactNode; children: ReactNode }) {
+  const focus = useFocusOnLeave(show, headingAbove);
+  if (!show) return null;
+  return (
+    <div {...focus} className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2 px-4 py-2.5">
+      {note && <span className="mr-auto text-xs text-muted">{note}</span>}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * One thing to do, as a panel of its own: what it is and what it does on the
+ * left, its button on the right ("Delete user"). A fieldset named by its title.
+ */
+export function ActionPanel({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <fieldset aria-labelledby={id} className={`min-w-0 ${panelClass}`}>
+      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          <h2 id={id} className="text-base font-semibold">
+            {title}
+          </h2>
+          {description && <div className="max-w-prose text-sm text-muted">{description}</div>}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>
+      </div>
+    </fieldset>
+  );
+}
+
+/** The part of a query that SettingsState reads. */
+interface QueryState {
+  error: Error | null;
+  isPending: boolean;
+  data?: unknown;
+  dataUpdatedAt: number;
+}
+
+/**
+ * How the data of a settings page is doing: grey lines while it is on its way
+ * the first time, the error when it never came, and one line above what is on
+ * screen when only a refresh failed.
+ */
+export function SettingsState({ query, rows = 5 }: { query: QueryState; rows?: number }) {
+  if (query.data !== undefined) return <NotRefreshed error={query.error} at={query.dataUpdatedAt} />;
+  if (query.error) return <ErrorBanner>{query.error.message}</ErrorBanner>;
+  return query.isPending ? <SkeletonLines rows={rows} className={panelClass} /> : null;
+}
+
+/** Anchor id of a settings group, for the list under "Server" in SettingsFrame. */
 export function groupAnchor(title: string): string {
   return `group-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 }
@@ -269,7 +306,7 @@ export function SettingsGroup({
 }) {
   const id = useId();
   return (
-    <fieldset aria-labelledby={id} id={groupAnchor(title)} className="min-w-0 scroll-mt-22">
+    <fieldset aria-labelledby={id} id={groupAnchor(title)} className="min-w-0 scroll-mt-16">
       <GroupHeader id={id} title={title} description={description} actions={actions} />
       <div className={`divide-y divide-line ${panelClass}`}>{children}</div>
     </fieldset>
@@ -281,7 +318,8 @@ export function SettingsGroup({
  * right (under the text on a phone). `htmlFor` ties the name to the control;
  * `hintId` is the id the control names in `aria-describedby`. `wide` puts the
  * control on its own line (for an address field); `nested` indents a setting
- * that belongs to the switch above it.
+ * that belongs to the switch above it; `inline` keeps a small control (a switch)
+ * beside its name on a phone too.
  */
 export function SettingRow({
   label,
@@ -291,6 +329,7 @@ export function SettingRow({
   error,
   wide = false,
   nested = false,
+  inline = false,
   control,
   children,
 }: {
@@ -301,12 +340,21 @@ export function SettingRow({
   error?: string;
   wide?: boolean;
   nested?: boolean;
+  inline?: boolean;
   control: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <div className={`px-4 py-3 ${nested ? "bg-surface-2 sm:pl-8" : ""}`}>
-      <div className={wide ? "space-y-2" : "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6"}>
+      <div
+        className={
+          wide
+            ? "space-y-2"
+            : inline
+              ? "flex items-center justify-between gap-6"
+              : "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+        }
+      >
         <div className="min-w-0">
           {htmlFor ? (
             <label htmlFor={htmlFor} className="block cursor-pointer text-sm font-medium">

@@ -39,6 +39,10 @@ describe("ContainersPage multi-select", () => {
 
     const bar = screen.getByRole("region", { name: "Selected items" });
     expect(bar).toHaveTextContent("2 containers selected");
+    // It lies over the toolbar, which keeps its place: ticking a row must not move the list.
+    const toolbar = screen.getByTestId("toolbar");
+    expect(toolbar).toContainElement(bar);
+    expect(toolbar).toContainElement(screen.getByRole("searchbox", { name: "Search containers" }));
     // Both run, so there is nothing to start.
     expect(within(bar).getByRole("button", { name: "Start" })).toBeDisabled();
     await user.click(within(bar).getByRole("button", { name: "Stop" }));
@@ -58,7 +62,8 @@ describe("ContainersPage multi-select", () => {
     const user = userEvent.setup();
 
     await screen.findByRole("link", { name: "web" });
-    // Stopped containers are hidden, so "all" means the two running ones.
+    // "All" means the rows shown: the two running ones.
+    await user.click(screen.getByRole("checkbox", { name: "Only running" }));
     await user.click(screen.getByRole("checkbox", { name: "Select all containers" }));
     const bar = screen.getByRole("region", { name: "Selected items" });
     expect(bar).toHaveTextContent("2 containers selected");

@@ -1,20 +1,25 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 import { useHosts } from "../../api/hosts";
 import { deleteTeam, renameTeam, setTeamHosts, setTeamMembers, teamNameError, teamsKey, useTeams, type Team } from "../../api/teams";
 import { displayName } from "../../api/types";
 import { usersKey, useUsers, type AdminUser } from "../../api/users";
+import { FieldsChanged } from "../../components/ChangedMeanwhile";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HostPicker } from "../../components/HostPicker";
-import { SettingsHeader, settingsPage } from "../../components/SettingsList";
-import { Button, ErrorBanner, Loading, Notice } from "../../components/ui";
+import { NotFound } from "../../components/LoadFailed";
+import { ActionPanel, FormSection, PanelFoot, SettingsHeader, settingsPage, SettingsState } from "../../components/SettingsList";
+import { Button, ErrorBanner, SkeletonLines } from "../../components/ui";
+import { useFormDraft } from "../../components/useFormDraft";
+import { useFormsGuard, useReportDirty, type ReportDirty } from "../../components/useUnsavedGuard";
 import {
   AdminOnlyNote,
   errorMessage,
   Field,
   isStaleList,
-  Section,
+  pickList,
+  say,
   STALE_LIST_MESSAGE,
   useAdminId,
   useListDraft,
@@ -22,33 +27,53 @@ import {
 
 const PARENT = { to: "/settings/users?tab=teams", label: "Users & teams" };
 
-/** Rename form, re-seeded whenever the team's name changes (keyed by it). */
-function RenameTeamForm({ team, busy, onRename }: { team: Team; busy: boolean; onRename: (name: string) => void }) {
-  const [name, setName] = useState(team.name);
+/** Rename form. It follows the team's name until the admin types. */
+function RenameTeamForm({
+  team,
+  busy,
+  onRename,
+  report,
+}: {
+  team: Team;
+  busy: boolean;
+  onRename: (name: string) => Promise<boolean>;
+  report: ReportDirty;
+}) {
+  const draft = useFormDraft({ name: team.name });
+  const { name } = draft.value;
+  useReportDirty(report, "name", name.trim() !== team.name);
+  const conflict = !busy && draft.conflicts.length > 0;
   const [error, setError] = useState<string | null>(null);
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy || conflict) return;
     const trimmed = name.trim();
     const bad = teamNameError(trimmed);
     if (bad) return setError(bad);
-    if (trimmed !== team.name) onRename(trimmed);
+    if (trimmed === team.name) return;
+    void onRename(trimmed).then((ok) => ok && draft.saved({ name }, { name: trimmed }));
   }
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate className="sm:max-w-md">
       <Field
         label="Team name"
         value={name}
         onChange={(v) => {
-          setName(v);
+          draft.set({ name: v });
           setError(null);
         }}
         error={error}
         trailing={
-          <Button type="submit" disabled={busy || name.trim() === team.name}>
+          <Button type="submit" disabled={busy || conflict || name.trim() === team.name}>
             Rename
           </Button>
         }
       />
+      {conflict && (
+        <div className="pt-3">
+          <FieldsChanged fields={[`The name is now ${team.name}`]} onTheirs={draft.takeTheirs} onMine={draft.keepMine} />
+        </div>
+      )}
     </form>
   );
 }
@@ -66,27 +91,39 @@ function MembersPicker({
   disabled?: boolean;
   label: string;
 }) {
-  if (users.length === 0) return <p className="text-sm text-muted">No users.</p>;
+  if (users.length === 0) return <p className="px-4 py-3 text-sm text-muted">No users.</p>;
   return (
-    <fieldset aria-label={label} className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+    <fieldset aria-label={label} className={pickList.box}>
       {users.map((u) => (
-        <label key={u.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
+        <label key={u.id} className={pickList.row}>
           <input
             type="checkbox"
-            className="h-4 w-4"
-            style={{ accentColor: "var(--accent)" }}
+            className="size-4"
             checked={selected.includes(u.id)}
             disabled={disabled}
             onChange={(e) =>
               onChange(e.target.checked ? [...selected, u.id] : selected.filter((id) => id !== u.id))
             }
           />
-          <span className="font-medium break-all">{u.username}</span>
-          {displayName(u) !== u.username && <span className="text-sm break-all text-muted">{displayName(u)}</span>}
-          {u.isAdmin && <span className="ml-auto text-xs text-muted">Administrator: every host already</span>}
+          <span className="flex min-w-0 flex-wrap gap-x-3">
+            <span className="font-medium [overflow-wrap:anywhere]">{u.username}</span>
+            {displayName(u) !== u.username && <span className="[overflow-wrap:anywhere] text-muted">{displayName(u)}</span>}
+          </span>
+          {u.isAdmin && <span className="ml-auto text-right text-xs text-muted">Administrator: every host already</span>}
         </label>
       ))}
     </fieldset>
+  );
+}
+
+/** The list in a panel: grey lines until it came, the error when it never did. */
+function ListState({ query, children }: { query: { error: Error | null; isPending: boolean; data?: unknown }; children: ReactNode }) {
+  if (query.data !== undefined) return children;
+  if (query.isPending) return <SkeletonLines rows={3} />;
+  return (
+    <div className="p-4">
+      <ErrorBanner>{query.error?.message}</ErrorBanner>
+    </div>
   );
 }
 
@@ -99,81 +136,97 @@ function TeamDetail({ team }: { team: Team }) {
   // admin's change) shows through and a stale copy is never saved.
   const members = useListDraft(team.memberIds);
   const hostDraft = useListDraft(team.hostIds);
+  const guard = useFormsGuard("this team");
+  useReportDirty(guard.report, "members", members.changed);
+  useReportDirty(guard.report, "hosts", hostDraft.changed);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: teamsKey });
-    void queryClient.invalidateQueries({ queryKey: usersKey });
-  };
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: teamsKey }),
+      queryClient.invalidateQueries({ queryKey: usersKey }),
+    ]);
 
-  /** Runs fn; on success shows done and calls ok. Reloads either way (a stale save keeps the draft). */
-  async function run(fn: () => Promise<unknown>, done: string, ok?: () => void) {
+  /** Runs fn; on success calls ok and says done. Resolves with whether it worked. Reloads either way (a stale save keeps the draft). */
+  async function run(fn: () => Promise<unknown>, done: string, ok?: () => void): Promise<boolean> {
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       await fn();
+      // The new lists first, so that nothing on screen jumps back for a moment.
+      await refresh();
       ok?.();
-      setNotice(done);
+      say(done);
+      return true;
     } catch (err) {
-      setError(isStaleList(err) ? STALE_LIST_MESSAGE : errorMessage(err));
+      say(isStaleList(err) ? STALE_LIST_MESSAGE : errorMessage(err), false);
+      void refresh();
+      return false;
     } finally {
       setBusy(false);
-      refresh();
     }
   }
 
   return (
     <>
-      {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
-      {notice && (
-        <Notice>
-          {notice}
-        </Notice>
-      )}
+      {guard.dialog}
+      <FormSection title="Name">
+        <RenameTeamForm team={team} busy={busy} report={guard.report} onRename={(name) => run(() => renameTeam(team, name), "Team renamed.")} />
+      </FormSection>
 
-      <Section title="Name">
-        <RenameTeamForm key={team.name} team={team} busy={busy} onRename={(name) => void run(() => renameTeam(team, name), "Team renamed.")} />
-      </Section>
+      <FormSection
+        flush
+        title="Members"
+        description="Users in this team."
+        foot={
+          <PanelFoot show={members.changed}>
+            <Button disabled={busy} onClick={members.reset}>
+              Discard
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => void run(() => setTeamMembers(team, members.value, team.membersVersion), "Members saved.", members.reset)}
+            >
+              Save members
+            </Button>
+          </PanelFoot>
+        }
+      >
+        <ListState query={users}>
+          <MembersPicker users={users.data ?? []} selected={members.value} onChange={members.set} disabled={busy} label={`Members of ${team.name}`} />
+        </ListState>
+      </FormSection>
 
-      <Section title="Members" description="Users in this team.">
-        {users.error && <ErrorBanner>{users.error.message}</ErrorBanner>}
-        <MembersPicker users={users.data ?? []} selected={members.value} onChange={members.set} disabled={busy} label={`Members of ${team.name}`} />
-        <div className="flex justify-end">
-          <Button
-            variant="primary"
-            disabled={busy || !members.changed}
-            onClick={() => void run(() => setTeamMembers(team, members.value, team.membersVersion), "Members saved.", members.reset)}
-          >
-            Save members
-          </Button>
-        </div>
-      </Section>
+      <FormSection
+        flush
+        title="Hosts"
+        description="Every member may use these hosts, with full control inside them."
+        foot={
+          <PanelFoot show={hostDraft.changed}>
+            <Button disabled={busy} onClick={hostDraft.reset}>
+              Discard
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => void run(() => setTeamHosts(team, hostDraft.value, team.hostsVersion), "Hosts saved.", hostDraft.reset)}
+            >
+              Save hosts
+            </Button>
+          </PanelFoot>
+        }
+      >
+        <ListState query={hosts}>
+          <HostPicker hosts={hosts.data ?? []} selected={hostDraft.value} onChange={hostDraft.set} disabled={busy} label={`Hosts of ${team.name}`} />
+        </ListState>
+      </FormSection>
 
-      <Section title="Hosts" description="Every member may use these hosts, with full control inside them.">
-        {hosts.error && <ErrorBanner>{hosts.error.message}</ErrorBanner>}
-        <HostPicker hosts={hosts.data ?? []} selected={hostDraft.value} onChange={hostDraft.set} disabled={busy} label={`Hosts of ${team.name}`} />
-        <div className="flex justify-end">
-          <Button
-            variant="primary"
-            disabled={busy || !hostDraft.changed}
-            onClick={() => void run(() => setTeamHosts(team, hostDraft.value, team.hostsVersion), "Hosts saved.", hostDraft.reset)}
-          >
-            Save hosts
-          </Button>
-        </div>
-      </Section>
-
-      <Section title="Delete team" tone="danger" description="Members keep their accounts but lose the hosts granted through this team.">
-        <div className="flex justify-end">
-          <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
-            Delete team
-          </Button>
-        </div>
-      </Section>
+      <ActionPanel title="Delete team" description="Members keep their accounts but lose the hosts granted through this team.">
+        <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
+          Delete team
+        </Button>
+      </ActionPanel>
 
       {confirmDelete && (
         <ConfirmDialog
@@ -186,12 +239,13 @@ function TeamDetail({ team }: { team: Team }) {
             setBusy(true);
             deleteTeam(team)
               .then(() => {
-                refresh();
+                void refresh();
+                guard.release();
                 void navigate("/settings/users?tab=teams");
               })
               .catch((err: unknown) => {
                 setBusy(false);
-                setError(errorMessage(err, "Could not delete the team."));
+                say(errorMessage(err, "Could not delete the team."), false);
               });
           }}
         >
@@ -208,6 +262,8 @@ export function TeamDetailPage() {
   const { teamId } = useParams();
   const teams = useTeams(selfId !== null);
   const team = teams.data?.find((t) => String(t.id) === teamId);
+  if (selfId !== null && !team && (teams.data || teams.error))
+    return <NotFound q={teams.data ? undefined : teams} kind="team" as="h1" back={PARENT} all="All teams" />;
 
   return (
     <section className={settingsPage.wide}>
@@ -223,9 +279,7 @@ export function TeamDetailPage() {
         <AdminOnlyNote />
       ) : (
         <>
-          {teams.error && <ErrorBanner>{teams.error.message}</ErrorBanner>}
-          {teams.isPending && !teams.error && <Loading />}
-          {teams.data && !team && <p className="text-sm text-muted">This team does not exist (any more).</p>}
+          <SettingsState query={teams} rows={8} />
           {team && <TeamDetail key={team.id} team={team} />}
         </>
       )}

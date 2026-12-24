@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { Minus, Plus } from "lucide-react";
 import { shortGpuUuid, useGpuInfo, type GpuInfoNormalized } from "../api/gpu";
 import {
   DEFAULT_GPU_CAPABILITIES,
@@ -8,7 +9,7 @@ import {
   type GpuMode,
   type GpuSpec,
 } from "../api/spec";
-import { inputClass } from "./ui";
+import { Button, inputClass } from "./ui";
 
 export interface GpuSectionProps {
   hostId: string;
@@ -109,7 +110,7 @@ export function GpuSection({ hostId, value, onChange, error }: GpuSectionProps) 
           {options.map((o) => (
             <label
               key={o.mode || "none"}
-              className="flex cursor-pointer items-start gap-2 rounded-lg border border-line p-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent"
+              className="flex cursor-pointer items-start gap-2 rounded-md border border-control p-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent"
             >
               <input
                 type="radio"
@@ -215,15 +216,13 @@ function ComposePreview({ text }: { text: string }) {
         <p className="text-xs text-muted">Goes under the service. BoxShip sets this for you on a container; copy it for a stack.</p>
         <pre className="overflow-x-auto rounded-md bg-bg p-3 font-mono text-code">{text}</pre>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="cursor-pointer rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm hover:bg-surface-2"
+          <Button
             onClick={() => {
               void navigator.clipboard?.writeText(text).then(() => setCopied(true));
             }}
           >
             Copy
-          </button>
+          </Button>
           <span role="status" className="text-xs text-muted">
             {copied ? "Copied" : ""}
           </span>
@@ -308,15 +307,14 @@ function CountField({
         Number of GPUs
       </label>
       <div className="flex items-center gap-1">
-        <button
-          type="button"
+        <Button
           aria-label="One GPU less"
-          className="h-8 w-8 cursor-pointer rounded-md border border-line-strong bg-surface shadow-xs hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="w-10 px-0 lg:w-8"
           disabled={value <= 1}
           onClick={() => set(Math.max(1, value - 1))}
         >
-          −
-        </button>
+          <Minus aria-hidden="true" />
+        </Button>
         <input
           id={id}
           className={`${inputClass} w-16 text-center tabular-nums`}
@@ -330,15 +328,14 @@ function CountField({
           }}
           {...invalid}
         />
-        <button
-          type="button"
+        <Button
           aria-label="One GPU more"
-          className="h-8 w-8 cursor-pointer rounded-md border border-line-strong bg-surface shadow-xs hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="w-10 px-0 lg:w-8"
           disabled={value >= MAX_GPU_COUNT}
           onClick={() => set(Math.min(MAX_GPU_COUNT, value + 1))}
         >
-          +
-        </button>
+          <Plus aria-hidden="true" />
+        </Button>
       </div>
       {error}
     </div>
@@ -375,7 +372,7 @@ function DevicesField({
         </label>
         <textarea
           id={id}
-          className={`${inputClass} h-24 w-full font-mono`}
+          className={`${inputClass} h-24 w-full py-2 font-mono`}
           value={text}
           placeholder={"0\nGPU-6c1f8e2a-3b4d-4e5f-9a0b-1c2d3e4f5a6b"}
           aria-describedby={invalid["aria-describedby"] ?? `${id}-hint`}
@@ -417,7 +414,7 @@ function DevicesField({
       <ul className="space-y-1">
         {devices.map((d) => (
           <li key={d.uuid}>
-            <label className="flex items-start gap-2 rounded-md border border-line px-3 py-2 text-sm has-[:checked]:border-accent">
+            <label className="flex items-start gap-2 min-h-10 cursor-pointer rounded-md border border-control px-3 py-2 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
               <input
                 type="checkbox"
                 className="mt-0.5"

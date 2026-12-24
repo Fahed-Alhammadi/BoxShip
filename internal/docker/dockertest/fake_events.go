@@ -16,6 +16,9 @@ type EventState struct {
 	EventsCh chan docker.Event
 	// EventsErr, when set, ends every stream right away with this error.
 	EventsErr error
+	// EventsEnd ends the stream that receives a value, with that error (an
+	// engine that restarts, an agent that drops). Nil: streams stay open.
+	EventsEnd chan error
 
 	eventFilters []docker.EventFilter
 	eventCtxs    []context.Context
@@ -46,6 +49,7 @@ func (f *FakeAPI) Events(ctx context.Context, filter docker.EventFilter) (<-chan
 	defer f.mu.Unlock()
 	f.record("events")
 	filter.Types = slices.Clone(filter.Types)
+	filter.Actions = slices.Clone(filter.Actions)
 	filter.Containers = slices.Clone(filter.Containers)
 	f.eventFilters = append(f.eventFilters, filter)
 	f.eventCtxs = append(f.eventCtxs, ctx)
@@ -59,12 +63,18 @@ func (f *FakeAPI) Events(ctx context.Context, filter docker.EventFilter) (<-chan
 		errc <- f.EventsErr
 		return out, errc
 	}
-	in := f.EventsCh
+	in, end := f.EventsCh, f.EventsEnd
 	go func() {
+		if filter.Opened != nil {
+			filter.Opened()
+		}
 		for {
 			select {
 			case <-ctx.Done():
 				errc <- ctx.Err()
+				return
+			case err := <-end:
+				errc <- err
 				return
 			case ev, ok := <-in:
 				if !ok {

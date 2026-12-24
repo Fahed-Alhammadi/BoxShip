@@ -24,10 +24,12 @@ import type {
   UpdateJob,
   UpdateJobStarted,
 } from "../../api/types";
+import { useActionsBlocked } from "../../api/live";
 import { useAuth } from "../../auth/context";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { FormSection, SettingsHeader, settingsPage } from "../../components/SettingsList";
-import { Badge, Button, ErrorBanner, Facts, table, Loading, Notice, Switch, WrappingRef } from "../../components/ui";
+import { ActionPanel, FormSection, PanelFoot, SettingsHeader, settingsPage, SettingsState } from "../../components/SettingsList";
+import { TableFrame } from "../../components/TableFrame";
+import { Badge, Button, ErrorBanner, Facts, table, Notice, Switch, WrappingRef } from "../../components/ui";
 import {
   RestartOverlay,
   SELF_UPDATE_JOB_KEY,
@@ -73,19 +75,19 @@ function RestartResult({
     return (
       <p
         role="status"
-        className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted"
+        className="rounded-md border border-line bg-surface px-3 py-2 text-sm text-muted"
       >
         Finishing the update…
       </p>
     );
   if (job.status === "done")
     return (
-<Notice onDismiss={onDismiss}>Updated to BoxShip {version}.</Notice>
+      <Notice onDismiss={onDismiss}>Updated to BoxShip {version}.</Notice>
     );
   return (
     <div
       role="alert"
-      className="space-y-1 rounded-md border border-warn bg-warn-bg px-3 py-2 text-sm text-warn"
+      className="space-y-1 rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn"
     >
       <p className="font-medium">
         {job.status === "rolled-back"
@@ -112,7 +114,7 @@ function DownloadFailed({
   return (
     <div
       role="status"
-      className="space-y-1 rounded-md border border-warn bg-warn-bg px-3 py-2.5 text-sm text-warn"
+      className="space-y-1 rounded-md border border-warn/40 bg-warn-bg px-3 py-2.5 text-sm text-warn"
     >
       <p className="font-medium">Download failed</p>
       {download.error && <p className="[overflow-wrap:anywhere]">{download.error}</p>}
@@ -133,7 +135,7 @@ function JobLine({
 }) {
   const l = jobLook(job.status);
   return (
-    <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
       Last update {formatDate(job.startedAt)}
       <Badge tone={l.tone}>{l.label}</Badge>
       <button
@@ -159,10 +161,10 @@ function AgentsTable({
   onOpen: (id: string) => void;
 }) {
   if (agents.length === 0)
-    return <p className="p-4 text-sm text-muted">No agent hosts.</p>;
+    return <p className="px-4 py-3 text-sm text-muted">No agent hosts.</p>;
   return (
-    <div className="overflow-x-auto">
-      <table className={`${table.table} min-w-[32rem]`}>
+    <TableFrame stackBelow={600}>
+      <table className={table.table}>
         <caption className="sr-only">
           Agent hosts and their BoxShip version
         </caption>
@@ -188,20 +190,20 @@ function AgentsTable({
             const running = job && !isFinalJob(job.status);
             const upToDate = !a.canUpdate && !a.reason;
             return (
-              <tr key={a.hostId} className={`${table.row} align-top`}>
-                <td className={table.td}>
+              <tr key={a.hostId} className={table.row}>
+                <td className={table.td} data-line="1" data-grow="">
                   <Link
                     to={`/hosts/${encodeURIComponent(a.hostId)}`}
-                    className="font-medium hover:text-accent hover:underline"
+                    className={table.name}
                   >
                     {a.name}
                   </Link>
                 </td>
-                <td className={`${table.td} tabular-nums`}>
+                <td className={`${table.td} figures`} data-line={a.version ? "2" : undefined}>
                   {a.version || "—"}
                 </td>
-                <td className={table.td}>
-                  <div className="flex flex-wrap items-center gap-1">
+                <td className={table.td} data-line="2" data-grow="">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <HostStatusBadge status={a.status as HostStatus} />
                     {upToDate && <Badge tone="ok">Up to date</Badge>}
                     {job && (
@@ -218,11 +220,13 @@ function AgentsTable({
                     )}
                   </div>
                   {/* A reason that only repeats the badge ("offline") is left out. */}
-                  {a.reason && a.reason.toLowerCase() !== a.status && (
-                    <p className="mt-1 text-xs text-muted">{sentenceCase(a.reason)}</p>
+                  {a.status === "pending" ? (
+                    <p className="text-xs text-muted">Waiting for the agent to connect</p>
+                  ) : (
+                    a.reason && a.reason.toLowerCase() !== a.status && <p className="text-xs text-muted">{sentenceCase(a.reason)}</p>
                   )}
                 </td>
-                <td className={`${table.td} text-right`}>
+                <td className={`${table.td} text-right`} data-line="1">
                   {a.canUpdate && (
                     <Button
                       disabled={!canAct || !!running}
@@ -238,7 +242,7 @@ function AgentsTable({
           })}
         </tbody>
       </table>
-    </div>
+    </TableFrame>
   );
 }
 
@@ -302,7 +306,8 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
 
   const avail = sys.available;
   const serverJobRunning = !!sys.lastJob && !isFinalJob(sys.lastJob.status);
-  const canAct = !act.isPending && !serverJobRunning;
+  const blocked = useActionsBlocked(undefined);
+  const canAct = !act.isPending && !serverJobRunning && blocked === "";
   const updatable = sys.agents.filter((a) => a.canUpdate);
   // Agents follow the server: offered only once the server runs the target version.
   const showAllAgents = !avail && updatable.length > 0;
@@ -337,67 +342,26 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
         description="The version this installation runs."
         actions={
           sys.supported && (
-            <Button onClick={() => check.mutate()} disabled={check.isPending}>
+            <Button onClick={() => check.mutate()} disabled={check.isPending || blocked !== ""} title={blocked || undefined}>
               {check.isPending ? "Checking…" : "Check now"}
             </Button>
           )
         }
+        foot={
+          sys.lastJob && (
+            <PanelFoot note={null}>
+              <div className="mr-auto">
+                <JobLine job={sys.lastJob} onOpen={setJobId} />
+              </div>
+            </PanelFoot>
+          )
+        }
       >
-        <div className="space-y-3">
-          <Facts
-            rows={[
-              [
-                "Version",
-                <span className="font-medium">
-                  {sys.current.version || "unknown"}
-                </span>,
-              ],
-              [
-                "Image",
-                sys.current.imageRef && (
-                  <span className="font-mono text-code [overflow-wrap:anywhere]">
-                    <WrappingRef text={sys.current.imageRef} />
-                  </span>
-                ),
-              ],
-              [
-                "Image ID",
-                sys.current.imageId && (
-                  <span className="font-mono text-code">
-                    {shortDigest(sys.current.imageId)}
-                  </span>
-                ),
-              ],
-              [
-                "Digest",
-                sys.current.digest && (
-                  <span className="font-mono text-code">
-                    {shortDigest(sys.current.digest)}
-                  </span>
-                ),
-              ],
-            ]}
-          />
-
-          {!sys.supported ? (
-            <div className="space-y-2 rounded-md border border-line bg-surface-2 px-3 py-2.5 text-sm">
-              <p>
-                <span className="font-medium">
-                  Updating from here is not available.
-                </span>{" "}
-                {sys.reason && <span className="text-muted">{sys.reason}</span>}
-              </p>
-              <p className="text-muted">
-                Update by hand in the folder of docker-compose.yaml:
-              </p>
-              <pre className="overflow-x-auto rounded-lg border border-line bg-surface p-2 font-mono text-code">
-                {MANUAL_COMMAND}
-              </pre>
-            </div>
-          ) : avail ? (
-            <>
-              <div className="space-y-2 rounded-md border border-accent/30 bg-accent/5 px-3 py-2.5 text-sm">
-                <p className="font-medium">
+        {avail && sys.supported && (
+          <>
+            <div className="-mx-4 -mt-4 flex flex-col gap-3 border-b border-line bg-accent-soft p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-base font-semibold">
                   BoxShip{" "}
                   {avail.version !== "unknown"
                     ? avail.version
@@ -423,36 +387,85 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
                     </>
                   )}
                 </p>
-                <Button
-                  variant="primary"
-                  disabled={!canAct}
-                  onClick={() => {
-                    setBackupFirst(true);
-                    setPending({ kind: "server" });
-                  }}
-                >
-                  Update server
-                </Button>
               </div>
-              {sys.download?.state === "failed" && !avail.downloaded && (
-                <DownloadFailed download={sys.download} />
-              )}
-            </>
-          ) : (
-            <p className="flex items-center gap-2 text-sm">
-              <Badge tone="ok">Up to date</Badge>
-              {checked === "checked" && (
-                <span className="text-muted">Checked just now.</span>
-              )}
-              {checked === "checking" && (
-                <span className="text-muted">
-                  Still checking. The result will appear here.
+              <Button
+                variant="primary"
+                className="shrink-0"
+                disabled={!canAct}
+                title={blocked || undefined}
+                onClick={() => {
+                  setBackupFirst(true);
+                  setPending({ kind: "server" });
+                }}
+              >
+                Update server
+              </Button>
+            </div>
+            {sys.download?.state === "failed" && !avail.downloaded && (
+              <DownloadFailed download={sys.download} />
+            )}
+          </>
+        )}
+        <Facts
+          known
+          rows={[
+            [
+              "Version",
+              <span className="flex flex-wrap items-center gap-x-3">
+                <span className="font-medium">{sys.current.version || "unknown"}</span>
+                {sys.supported && !avail && (
+                  <>
+                    <Badge tone="ok">Up to date</Badge>
+                    {checked === "checked" && <span className="text-xs text-muted">Checked just now.</span>}
+                    {checked === "checking" && (
+                      <span className="text-xs text-muted">Still checking. The result will appear here.</span>
+                    )}
+                  </>
+                )}
+              </span>,
+            ],
+            [
+              "Image",
+              sys.current.imageRef && (
+                <span className="font-mono text-code [overflow-wrap:anywhere]">
+                  <WrappingRef text={sys.current.imageRef} />
                 </span>
-              )}
+              ),
+            ],
+            [
+              "Image ID",
+              sys.current.imageId && (
+                <span className="font-mono text-code">
+                  {shortDigest(sys.current.imageId)}
+                </span>
+              ),
+            ],
+            [
+              "Digest",
+              sys.current.digest && (
+                <span className="font-mono text-code">
+                  {shortDigest(sys.current.digest)}
+                </span>
+              ),
+            ],
+          ]}
+        />
+        {!sys.supported && (
+          <div className="space-y-2 border-t border-line pt-4 text-sm">
+            <p>
+              <span className="font-medium">
+                Updating from here is not available.
+              </span>{" "}
+              {sys.reason && <span className="text-muted">{sys.reason}</span>}
             </p>
-          )}
-          {sys.lastJob && <JobLine job={sys.lastJob} onOpen={setJobId} />}
-        </div>
+            <p className="text-muted">
+              Update by hand in the folder of docker-compose.yaml:
+            </p>
+            <pre className="overflow-x-auto rounded-md border border-line bg-bg px-3 py-2 font-mono text-code">
+              {MANUAL_COMMAND}
+            </pre>
+          </div>
+        )}
       </FormSection>
 
       <FormSection
@@ -555,6 +568,7 @@ function UpdatesBody({ sys }: { sys: SystemUpdate }) {
 
 /** Admins: check every online host for image updates now (not only on schedule). */
 function CheckAllHosts() {
+  const blocked = useActionsBlocked(undefined);
   const queryClient = useQueryClient();
   const m = useMutation({
     mutationFn: checkAllUpdates,
@@ -563,27 +577,32 @@ function CheckAllHosts() {
   });
   const err = m.error;
   return (
-    <FormSection
+    <ActionPanel
       title="Image updates on all hosts"
-      description="Hosts are checked on the schedule in Settings → Server. Check every online host now; results appear on each host's Updates page."
+      description={
+        <>
+          <p>
+            Hosts are checked on the schedule in Settings → Server. Check every online host now; results appear on each
+            host's Updates page.
+          </p>
+          {err instanceof RateLimitedError && <p role="status">Checked recently: try again in {err.retryAfter} s.</p>}
+          {err && !(err instanceof RateLimitedError) && (
+            <p role="alert" className="text-bad">
+              {err.message}
+            </p>
+          )}
+        </>
+      }
     >
-      <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={() => m.mutate()} disabled={m.isPending}>
-          {m.isPending ? "Starting…" : "Check all hosts now"}
-        </Button>
-        {m.isSuccess && <span className="text-sm text-muted">Started.</span>}
-        {err instanceof RateLimitedError && (
-          <span className="text-sm text-muted">
-            Checked recently: try again in {err.retryAfter} s.
-          </span>
-        )}
-      </div>
-      {err && !(err instanceof RateLimitedError) && (
-        <div className="mt-2">
-          <ErrorBanner>{err.message}</ErrorBanner>
-        </div>
+      {m.isSuccess && (
+        <span role="status" className="text-sm text-muted">
+          Started.
+        </span>
       )}
-    </FormSection>
+      <Button onClick={() => m.mutate()} disabled={m.isPending || blocked !== ""} title={blocked || undefined}>
+        {m.isPending ? "Starting…" : "Check all hosts now"}
+      </Button>
+    </ActionPanel>
   );
 }
 
@@ -596,7 +615,7 @@ export function BoxShipUpdatesPage() {
   return (
     <section className={settingsPage.wide}>
       <SettingsHeader
-        title="BoxShip maintenance"
+        title="Maintenance"
         description="New versions for this installation and its agents, and database backups. Nothing is updated without a click."
       />
       {!isAdmin ? (
@@ -605,8 +624,7 @@ export function BoxShipUpdatesPage() {
         </p>
       ) : (
         <>
-          {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
-          {q.isPending && <Loading />}
+          <SettingsState query={q} rows={6} />
           {q.data && <UpdatesBody sys={q.data} />}
           <DatabaseBackups />
           <CheckAllHosts />

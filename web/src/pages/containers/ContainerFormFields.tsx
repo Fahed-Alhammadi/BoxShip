@@ -1,8 +1,8 @@
 import { useId, type ReactNode } from "react";
 import { useNetworks } from "../../api/networks";
 import { CAPABILITIES } from "../../api/spec";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { inputClass } from "../../components/ui";
+import { ChevronRight, X } from "lucide-react";
+import { FormRow, inputClass } from "../../components/ui";
 
 export function Section({
   title,
@@ -19,28 +19,24 @@ export function Section({
 }) {
   const id = useId();
   return (
-    <section className="rounded-lg border border-line bg-surface">
+    <section>
       <h3>
         <button
           type="button"
           aria-expanded={open}
           aria-controls={id}
           onClick={onToggle}
-          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-4 py-3 text-left hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none"
+          className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 px-4 py-2 text-left hover:bg-surface-2 focus-visible:-outline-offset-2 lg:min-h-11"
         >
-          <span className="flex items-center gap-2 text-sm font-semibold">
-            {open ? (
-              <ChevronDown aria-hidden="true" className="size-4 text-muted" />
-            ) : (
-              <ChevronRight aria-hidden="true" className="size-4 text-muted" />
-            )}
+          <span className="flex items-center gap-2 text-base font-semibold whitespace-nowrap">
+            <ChevronRight aria-hidden="true" className={`size-4 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
             {title}
           </span>
           {!open && summary && <span className="min-w-0 truncate text-xs text-muted">{summary}</span>}
         </button>
       </h3>
       {open && (
-        <div id={id} className="space-y-4 border-t border-line px-4 pt-4 pb-5">
+        <div id={id} className="space-y-4 px-4 pt-1 pb-5 sm:pl-10">
           {children}
         </div>
       )}
@@ -52,7 +48,7 @@ export function Section({
 
 export function ErrorText({ id, error }: { id?: string; error?: string }) {
   return error ? (
-    <p id={id} className="text-xs text-bad">
+    <p id={id} className="text-xs font-medium text-bad">
       {error}
     </p>
   ) : null;
@@ -79,29 +75,19 @@ export function TextField({
   inputMode?: "numeric" | "decimal" | "text";
   className?: string;
 }) {
-  const id = useId();
   return (
-    <div className={`space-y-1 ${className}`}>
-      <label htmlFor={id} className="block text-sm font-medium">
-        {label}
-      </label>
-      <input
-        id={id}
-        className={`${inputClass} w-full ${mono ? "font-mono" : ""}`}
-        value={value}
-        placeholder={placeholder}
-        inputMode={inputMode}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-err` : hint ? `${id}-hint` : undefined}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {hint && !error && (
-        <p id={`${id}-hint`} className="text-xs text-muted">
-          {hint}
-        </p>
+    <FormRow label={label} help={hint} error={error} className={className}>
+      {(f) => (
+        <input
+          {...f}
+          className={`${inputClass} w-full ${mono ? "font-mono" : ""}`}
+          value={value}
+          placeholder={placeholder}
+          inputMode={inputMode}
+          onChange={(e) => onChange(e.target.value)}
+        />
       )}
-      <ErrorText id={`${id}-err`} error={error} />
-    </div>
+    </FormRow>
   );
 }
 
@@ -123,36 +109,32 @@ export function SelectField({
   onChange,
   options,
   error,
+  className,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: [string, string][];
   error?: string;
+  className?: string;
 }) {
-  const id = useId();
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-sm font-medium">
-        {label}
-      </label>
-      <select
-        id={id}
-        className={`${inputClass} w-full`}
-        value={value}
-        aria-invalid={error ? true : undefined}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
-      <ErrorText error={error} />
-    </div>
+    <FormRow label={label} error={error} className={className}>
+      {(f) => (
+        <select {...f} className={`${inputClass} w-full`} value={value} onChange={(e) => onChange(e.target.value)}>
+          {options.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      )}
+    </FormRow>
   );
 }
+
+/** Beside a FormRow in a row of fields: the label's height above a button, so that it stands next to the control. */
+export const besideField = "mt-6";
 
 /** Capability chips plus an "add" select (accessible multi-select that works on phones). */
 export function CapPicker({
@@ -182,18 +164,18 @@ export function CapPicker({
           {value.map((c, i) => (
             <li
               key={c}
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-code ${
-                errorFor(`${field}[${i}]`) ? "border-bad text-bad" : "border-line"
+              className={`inline-flex h-10 items-center gap-1 rounded-full pr-1 pl-3 text-xs font-medium lg:h-7 ${
+                errorFor(`${field}[${i}]`) ? "bg-bad-bg text-bad" : "bg-idle-bg"
               }`}
             >
               {c}
               <button
                 type="button"
                 aria-label={`Remove ${c} from ${label}`}
-                className="cursor-pointer text-muted hover:text-fg"
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface hover:text-fg lg:size-5"
                 onClick={() => onChange(value.filter((_, j) => j !== i))}
               >
-                ×
+                <X aria-hidden="true" className="size-3.5" />
               </button>
             </li>
           ))}
@@ -232,57 +214,36 @@ export function NetworkField({
   error?: string;
 }) {
   const nets = useNetworks(hostId);
-  const id = useId();
   const listId = useId();
   const isContainer = value.startsWith("container:");
   if (!nets.data) {
     // Networks list not available (yet): free text with the built-in modes suggested.
     return (
-      <div className="space-y-1">
-        <label htmlFor={id} className="block text-sm font-medium">
-          Network
-        </label>
-        <input
-          id={id}
-          list={listId}
-          className={`${inputClass} w-full font-mono`}
-          value={value}
-          aria-invalid={error ? true : undefined}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <datalist id={listId}>
-          {["bridge", "host", "none"].map((n) => (
-            <option key={n} value={n} />
-          ))}
-        </datalist>
-        <p className="text-xs text-muted">bridge, host, none, a network name, or container:&lt;name&gt;.</p>
-        <ErrorText error={error} />
-      </div>
+      <FormRow label="Network" help="bridge, host, none, a network name, or container:<name>." error={error}>
+        {(f) => (
+          <>
+            <input {...f} list={listId} className={`${inputClass} w-full font-mono`} value={value} onChange={(e) => onChange(e.target.value)} />
+            <datalist id={listId}>
+              {["bridge", "host", "none"].map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          </>
+        )}
+      </FormRow>
     );
   }
   const names = Array.from(new Set(["bridge", "host", "none", ...nets.data.map((n) => n.name)]));
   if (value && !isContainer && !names.includes(value)) names.push(value);
   return (
-    <div className="space-y-2">
-      <div className="space-y-1">
-        <label htmlFor={id} className="block text-sm font-medium">
-          Network
-        </label>
-        <select
-          id={id}
-          className={`${inputClass} w-full`}
-          value={isContainer ? "container:" : value}
-          aria-invalid={error ? true : undefined}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-          <option value="container:">Another container's network…</option>
-        </select>
-      </div>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <SelectField
+        label="Network"
+        value={isContainer ? "container:" : value}
+        onChange={onChange}
+        options={[...names.map((n) => [n, n] as [string, string]), ["container:", "Another container's network…"]]}
+        error={error}
+      />
       {isContainer && (
         <TextField
           label="Container"
@@ -292,7 +253,6 @@ export function NetworkField({
           placeholder="name or ID"
         />
       )}
-      <ErrorText error={error} />
     </div>
   );
 }

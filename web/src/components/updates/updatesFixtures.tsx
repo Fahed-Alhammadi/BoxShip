@@ -1,6 +1,6 @@
 // Test fixtures of the update UI (types exactly as api/types.ts).
 import type { ReactNode } from "react";
-import type { HostUpdates, SystemUpdate, UpdateJob, UpdateTarget, UpdatesSummary } from "../../api/types";
+import type { HostUpdates, StackRollback, SystemUpdate, UpdateJob, UpdateTarget, UpdatesSummary } from "../../api/types";
 import { AuthContext, type AuthContextValue } from "../../auth/context";
 
 export const B4_ID_WEB = "a".repeat(64);
@@ -41,6 +41,19 @@ export function b4HostUpdates(targets: UpdateTarget[], over: Partial<HostUpdates
     targets,
   };
 }
+
+export const b4StackRollback = (services: string[], over: Partial<StackRollback> = {}): StackRollback => ({
+  stack: "blog",
+  at: "2026-12-03T09:00:00Z",
+  expires: "2026-12-10T09:00:00Z",
+  services: services.map((service) => ({
+    service,
+    imageRef: "docker.io/library/postgres:17",
+    fromImageId: "sha256:" + "b".repeat(64),
+    toImageId: "sha256:" + "0".repeat(64),
+  })),
+  ...over,
+});
 
 export function b4Summary(over: Partial<UpdatesSummary> = {}): UpdatesSummary {
   return {

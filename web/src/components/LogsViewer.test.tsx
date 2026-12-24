@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { LogsViewer, MAX_LOG_LINES, logsWebSocketUrl } from "./LogsViewer";
+import { LogsViewer, logsWebSocketUrl } from "./LogsViewer";
+import { linesAfter, MAX_LOG_LINES } from "./logBuffer";
 
 class FakeSocket {
   static instances: FakeSocket[] = [];
@@ -78,5 +79,161 @@ describe("LogsViewer buffer", () => {
     const out = await blob!.text();
     expect(out.trimEnd().split("\n")).toHaveLength(3000);
     expect(out).toContain("ok 1500");
+  });
+});
+
+describe("LogsViewer following", () => {
+  const send = (ws: FakeSocket, lines: string[]) =>
+    act(() => {
+      ws.onmessage?.(new MessageEvent("message", { data: lines.join("\n") + "\n" }));
+      vi.advanceTimersByTime(150);
+    });
+
+  it("reconnects by itself, marks the gap and adds only the lines it does not have", () => {
+    vi.useFakeTimers();
+    try {
+      render(<LogsViewer hostId="local" container={{ id: "a1", name: "web" }} />);
+      act(() => FakeSocket.instances[0].onopen?.());
+      send(FakeSocket.instances[0], ["one", "two", "three"]);
+      act(() => FakeSocket.instances[0].onclose?.());
+      expect(screen.getByText("three")).toBeInTheDocument(); // the lines stay
+      act(() => vi.advanceTimersByTime(1000));
+      expect(FakeSocket.instances).toHaveLength(2);
+      act(() => FakeSocket.instances[1].onopen?.());
+      send(FakeSocket.instances[1], ["two", "three", "four"]);
+      act(() => vi.advanceTimersByTime(400));
+      const shown = [...screen.getByRole("log").querySelectorAll("[data-line]")].map((l) => l.textContent);
+      expect(shown).toEqual(["one", "two", "three", "— Reconnected —", "four"]);
+      expect(screen.getByRole("status")).toHaveTextContent("Live");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks a stopped container less and less often, and not at all when the access ended", () => {
+    vi.useFakeTimers();
+    try {
+      render(<LogsViewer hostId="local" container={{ id: "a1", name: "web" }} />);
+      const close = (code: number) => act(() => (FakeSocket.instances.at(-1) as unknown as { onclose: (e: object) => void }).onclose({ code }));
+      const answer = () => {
+        act(() => FakeSocket.instances.at(-1)!.onopen?.());
+        act(() => FakeSocket.instances.at(-1)!.onmessage?.(new MessageEvent("message", { data: "bye\n" })));
+        close(1000);
+      };
+      answer();
+      act(() => vi.advanceTimersByTime(1000));
+      answer();
+      act(() => vi.advanceTimersByTime(1000));
+      expect(FakeSocket.instances).toHaveLength(2);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(FakeSocket.instances).toHaveLength(3);
+      expect(screen.getAllByText("bye")).toHaveLength(1);
+      close(1008);
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(FakeSocket.instances).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  const shown = () => [...screen.getByRole("log").querySelectorAll("[data-line]")].map((l) => l.textContent);
+  const raw = (data: string) => act(() => FakeSocket.instances.at(-1)!.onmessage?.(new MessageEvent("message", { data })));
+  const open = () => act(() => FakeSocket.instances.at(-1)!.onopen?.());
+  const end = () => act(() => (FakeSocket.instances.at(-1) as unknown as { onclose: (e: object) => void }).onclose({ code: 1000 }));
+
+  it("shows output that is one unfinished line once, however often it connects again", () => {
+    vi.useFakeTimers();
+    try {
+      render(<LogsViewer hostId="local" container={{ id: "a1", name: "web" }} />);
+      for (const wait of [1000, 2000, 4000]) {
+        open();
+        raw("hello");
+        end();
+        expect(shown()).toEqual(["hello"]);
+        act(() => vi.advanceTimersByTime(wait));
+      }
+      expect(FakeSocket.instances).toHaveLength(4);
+      // Still open after the catch-up: the rest of the line completes it.
+      open();
+      raw("hello");
+      act(() => vi.advanceTimersByTime(400));
+      expect(shown()).toEqual(["hello"]);
+      raw(" world\nnext\n");
+      act(() => vi.advanceTimersByTime(150));
+      expect(shown()).toEqual(["hello world", "next"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps an unfinished line when the log starts anew", () => {
+    vi.useFakeTimers();
+    try {
+      render(<LogsViewer hostId="local" container={{ id: "a1", name: "web" }} />);
+      open();
+      raw("hello");
+      end();
+      act(() => vi.advanceTimersByTime(1000));
+      open();
+      act(() => vi.advanceTimersByTime(400)); // nothing is sent again
+      raw("hello again\n");
+      act(() => vi.advanceTimersByTime(150));
+      expect(shown()).toEqual(["hello", "hello again"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("adds nothing from the old connection after Tail changed during the catch-up", () => {
+    vi.useFakeTimers();
+    try {
+      render(<LogsViewer hostId="local" container={{ id: "a1", name: "web" }} />);
+      open();
+      send(FakeSocket.instances[0], ["one"]);
+      act(() => FakeSocket.instances[0].onclose?.());
+      act(() => vi.advanceTimersByTime(1000));
+      open();
+      const old = FakeSocket.instances[1];
+      raw("one\ntwo\n");
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "100" } });
+      expect(FakeSocket.instances).toHaveLength(3);
+      open();
+      raw("one\ntwo\n");
+      act(() => old.onmessage?.(new MessageEvent("message", { data: "two\n" })));
+      act(() => vi.advanceTimersByTime(2000));
+      expect(shown()).toEqual(["one", "two"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the text being read in place when old lines are dropped", () => {
+    vi.useFakeTimers();
+    try {
+      render(<LogsViewer hostId="local" container={{ id: "a1", name: "web" }} />);
+      const ws = FakeSocket.instances[0];
+      act(() => ws.onopen?.());
+      send(ws, Array.from({ length: MAX_LOG_LINES }, (_, i) => `line ${i}`));
+      const pane = screen.getByRole("log");
+      Object.defineProperty(pane, "scrollHeight", { value: MAX_LOG_LINES * 20 });
+      Object.defineProperty(pane, "clientHeight", { value: 600 });
+      pane.scrollTop = 5000 * 20;
+      fireEvent.scroll(pane);
+      send(ws, Array.from({ length: 30 }, (_, i) => `new ${i}`));
+      expect(pane.scrollTop).toBe((5000 - 30) * 20);
+      expect(screen.getByText("line 5000")).toHaveStyle({ top: `${(5000 - 30) * 20}px` });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("linesAfter", () => {
+  it("finds what follows the known lines", () => {
+    expect(linesAfter(["a", "b", "c"], ["b", "c", "d"])).toEqual(["d"]);
+    expect(linesAfter(["b", "c"], ["a", "b", "c"])).toEqual([]);
+    expect(linesAfter(["x", "x"], ["x", "x"])).toEqual([]);
+    expect(linesAfter(["a"], ["m", "n"])).toBeNull();
+    expect(linesAfter([], ["m"])).toEqual(["m"]);
   });
 });

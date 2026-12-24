@@ -63,7 +63,7 @@ export function serverUrlError(raw: string): string | null {
     return "Enter the address the agent uses to reach this server, like https://boxship.example.com.";
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return "The address must start with https:// (or http://).";
-  if (u.username || u.password) return "Leave the user name and password out of the address.";
+  if (u.username || u.password) return "Leave the username and password out of the address.";
   if ((u.pathname !== "/" && u.pathname !== "") || u.search || u.hash || /[?#]/.test(s))
     return "Use only the scheme, host and port, without a path.";
   return null;
@@ -88,7 +88,7 @@ function CopyBlock({ title, text }: { title: string; text: string }) {
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <h3 id={id} className="font-mono text-code font-semibold text-fg">
+        <h3 id={id} className="font-mono text-code font-medium text-fg">
           {title}
         </h3>
         <div className="flex items-center gap-2">
@@ -103,7 +103,7 @@ function CopyBlock({ title, text }: { title: string; text: string }) {
       </div>
       <pre
         aria-labelledby={id}
-        className="max-h-72 overflow-auto rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-code leading-relaxed text-fg"
+        className="max-h-72 overflow-auto rounded-md border border-line bg-bg px-3 py-2 font-mono text-code leading-relaxed text-fg"
       >
         {text}
       </pre>
@@ -135,10 +135,10 @@ export function AgentSnippet({ image, joinToken, expiresAt, defaultServerUrl }: 
   return (
     <div className="space-y-3 text-sm">
       <label htmlFor={urlId} className="flex flex-col gap-1">
-        <span className="text-xs font-medium">Server address the agent connects to</span>
+        <span className="font-medium">Server address the agent connects to</span>
         <input
           id={urlId}
-          className={`${inputClass} font-mono`}
+          className={`${inputClass} font-mono text-code`}
           value={serverUrl}
           spellCheck={false}
           aria-invalid={error ? true : undefined}

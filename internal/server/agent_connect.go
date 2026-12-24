@@ -172,6 +172,7 @@ func (s *server) authenticateAgent(ctx context.Context, h tunnel.Hello, remote s
 			if rerr := s.Store.RecordAgentSeen(ctx, known.ID, now, msg); rerr != nil {
 				s.Logger.Warn("record agent refusal", "host", known.ID, "err", rerr)
 			}
+			s.engines.poke() // the host shows as refused now
 		}
 		return tunnel.Welcome{}, &tunnel.RefusedError{Code: tunnel.CloseIncompatible, Message: msg}
 	}

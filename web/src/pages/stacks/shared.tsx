@@ -1,33 +1,76 @@
 import { useEffect, useMemo, useState } from "react";
 import { stackApi } from "../../api/stacks";
-import type { ComposeIssue, StackStatus, ValidateResult } from "../../api/types";
+import type { ComposeIssue, Container, StackStatus, ValidateResult } from "../../api/types";
 import { ComposeEditor, type EditorDiagnostic } from "../../components/ComposeEditor";
-import { TabPanel, Tabs } from "../../components/Tabs";
-import { Lock } from "lucide-react";
-import { Badge, type Tone } from "../../components/ui";
+import { Tabs } from "../../components/Tabs";
+import { CircleAlert, Lock, TriangleAlert } from "lucide-react";
+import { Link } from "react-router";
+import { Badge, Pill, table, type Tone } from "../../components/ui";
+import { sentenceCase } from "../../format";
+import { stateTone } from "../containers/containerState";
 
-const statusTone: Record<StackStatus, Tone> = { running: "ok", partial: "warn", stopped: "idle", "not-deployed": "idle" };
+const statusTone: Record<StackStatus, Tone> = { running: "ok", partial: "warn", stopped: "idle", "not-deployed": "idle", unknown: "idle" };
 const statusText: Record<StackStatus, string> = {
   running: "Running",
   partial: "Partly running",
   stopped: "Stopped",
   "not-deployed": "Not deployed",
+  unknown: "Unknown",
 };
 
 export function StackStatusBadge({ status }: { status: StackStatus }) {
   return <Badge tone={statusTone[status] ?? "idle"}>{statusText[status] ?? status}</Badge>;
 }
 
-/** Lock badge on BoxShip's own compose project. */
+export type PlainOp = "start" | "stop" | "restart";
+
+/**
+ * Which operations have a button, by what the stack is doing now; the others
+ * are in the menu. No Start while everything runs. A stopped stack keeps Stop
+ * in the menu: a container that restarts again and again counts as not running.
+ */
+export function opButtons(status: StackStatus | undefined): { inline: PlainOp[]; more: PlainOp[] } {
+  switch (status) {
+    case "running":
+      return { inline: ["stop", "restart"], more: [] };
+    case "partial":
+      return { inline: ["start", "stop", "restart"], more: [] };
+    case "stopped":
+      return { inline: ["start"], more: ["stop", "restart"] };
+    default:
+      return { inline: [], more: ["start", "stop", "restart"] };
+  }
+}
+
+/** Where a stack's compose file came from. */
+export const SOURCES: Record<string, string> = { editor: "Written here", template: "Template", git: "Git", adopted: "Adopted" };
+
+/** Lock badge on BoxShip's own stack. */
 export function ProtectedBadge() {
   return (
-    <span
-      title="BoxShip's own project: it cannot be stopped, removed or adopted here"
-      className="inline-flex items-center gap-1 rounded-md bg-idle-bg px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap text-idle"
-    >
-      <Lock aria-hidden="true" className="size-3" />
-      BoxShip
+    <span title="BoxShip's own stack: it cannot be stopped, removed or adopted here" className="inline-flex">
+      <Pill>
+        <Lock aria-hidden="true" />
+        BoxShip
+      </Pill>
     </span>
+  );
+}
+
+/** What runs in a stack, on its page: each container with its state and image. */
+export function ContainerLine({ hostId, container: c }: { hostId: string; container: Container }) {
+  return (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <Link to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(c.id)}`} className={table.name}>
+          {c.name}
+        </Link>
+        <Badge tone={stateTone(c.state)}>{sentenceCase(c.state)}</Badge>
+      </div>
+      <p className="truncate font-mono text-xs text-muted" title={c.image}>
+        {c.image}
+      </p>
+    </div>
   );
 }
 
@@ -90,17 +133,21 @@ const FILE_TABS = [
 
 function IssueList({ title, issues, tone }: { title: string; issues: ComposeIssue[]; tone: "bad" | "warn" }) {
   if (issues.length === 0) return null;
+  const Icon = tone === "bad" ? CircleAlert : TriangleAlert;
   return (
-    <div className={`rounded-md border px-3 py-2 text-sm ${tone === "bad" ? "border-bad/40 bg-bad-bg text-bad" : "border-warn/40 bg-warn-bg text-warn"}`}>
-      <p className="font-medium">{title}</p>
-      <ul className="mt-1 space-y-0.5">
-        {issues.map((i, n) => (
-          <li key={n}>
-            {i.line > 0 && <span className="font-mono text-code">{i.code === "env" ? ".env " : ""}line {i.line}: </span>}
-            {i.message}
-          </li>
-        ))}
-      </ul>
+    <div className="flex items-start gap-2.5 border-t border-line px-4 py-3 text-sm">
+      <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone === "bad" ? "text-bad" : "text-warn"}`} />
+      <div className="min-w-0">
+        <p className={`font-medium ${tone === "bad" ? "text-bad" : "text-warn"}`}>{title}</p>
+        <ul className="mt-1 space-y-1">
+          {issues.map((i, n) => (
+            <li key={n} className="[overflow-wrap:anywhere]">
+              {i.line > 0 && <span className="font-mono text-code text-muted">{i.code === "env" ? ".env " : ""}line {i.line}: </span>}
+              {i.message}
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
@@ -138,32 +185,35 @@ export function StackFiles({ compose, env, onCompose, onEnv, validation, saveIss
     };
   }, [validation.result, saveIssues]);
 
+  const status = validation.checking
+    ? "Checking…"
+    : validation.error
+      ? `Could not check the file: ${validation.error}`
+      : validation.result && errors.length === 0
+        ? `Valid. Services: ${(validation.result.services ?? []).join(", ") || "none"}.`
+        : "";
+
   return (
-    <div className="space-y-3">
-      <Tabs tabs={FILE_TABS} active={tab} onChange={setTab} label="Stack files" idPrefix="stack-file" />
-      <TabPanel active={tab} idPrefix="stack-file">
+    <div>
+      <div className="px-4">
+        <Tabs tabs={FILE_TABS} active={tab} onChange={setTab} label="Stack files" idPrefix="stack-file" />
+      </div>
+      {/* Not a TabPanel: the editor runs from edge to edge, right under the tabs. */}
+      <div role="tabpanel" id="stack-file-panel" aria-labelledby={`stack-file-${tab}`}>
         {tab === "compose" ? (
           <ComposeEditor value={compose} onChange={onCompose} language="yaml" label="compose.yaml" diagnostics={composeMarks} />
         ) : (
-          <div className="space-y-2">
-            <p className="text-xs text-muted">
+          <>
+            <p className="border-b border-line px-4 py-2 text-xs text-muted">
               Variables for <span className="font-mono">${"{NAME}"}</span> in compose.yaml. Stored encrypted; put
               passwords here rather than in compose.yaml.
             </p>
-            <ComposeEditor value={env} onChange={onEnv} language="env" label=".env" diagnostics={envMarks} minRows={8} />
-          </div>
+            <ComposeEditor value={env} onChange={onEnv} language="env" label=".env" diagnostics={envMarks} />
+          </>
         )}
-      </TabPanel>
-      <p aria-live="polite" className="text-xs text-muted">
-        {validation.checking
-          ? "Checking…"
-          : validation.error
-            ? `Could not check the file: ${validation.error}`
-            : validation.result
-              ? errors.length === 0
-                ? `Valid. Services: ${(validation.result.services ?? []).join(", ") || "none"}.`
-                : ""
-              : ""}
+      </div>
+      <p aria-live="polite" className="flex min-h-9 items-center border-t border-line px-4 py-2 text-xs text-muted empty:hidden">
+        {status}
       </p>
       <IssueList title={errors.length === 1 ? "1 error" : `${errors.length} errors`} issues={errors} tone="bad" />
       <IssueList title={warnings.length === 1 ? "1 warning" : `${warnings.length} warnings`} issues={warnings} tone="warn" />

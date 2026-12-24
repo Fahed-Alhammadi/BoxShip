@@ -121,3 +121,14 @@ func TestRenameNeedsCSRF(t *testing.T) {
 	rec := do(e.h, "POST", "/api/hosts/local/containers/web/rename", `{"name":"x"}`, nil, e.cookie)
 	wantError(t, rec, 403, "invalid csrf token")
 }
+
+// Only a restart is allowed on BoxShip's own container (auth-access-6).
+func TestRenameOwnContainerRefused(t *testing.T) {
+	e := newAccessEnv(t, nil)
+	for _, ref := range []string{remoteSelfID, "boxship-agent"} {
+		wantError(t, e.admin.do(e.h, "POST", "/api/hosts/"+remoteID+"/containers/"+ref+"/rename", `{"name":"other"}`), 409, selfContainerMessage)
+	}
+	if rec := e.admin.do(e.h, "POST", "/api/hosts/local/containers/web/rename", `{"name":"other"}`); rec.Code != 204 {
+		t.Fatalf("another container: %d %s", rec.Code, rec.Body)
+	}
+}

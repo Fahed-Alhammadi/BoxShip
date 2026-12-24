@@ -74,3 +74,14 @@ func TestCancelledRequestDoesNotPoisonPingCache(t *testing.T) {
 		t.Fatalf("got %+v", h)
 	}
 }
+
+func TestLocalRefreshAsksAgain(t *testing.T) {
+	f := &dockertest.FakeAPI{}
+	l := NewLocal(f, "local", "")
+	l.List(context.Background())
+	f.PingErr = errors.New("gone")
+	l.Refresh()
+	if h := l.List(context.Background())[0]; h.Status != Unreachable {
+		t.Fatalf("got %+v", h)
+	}
+}

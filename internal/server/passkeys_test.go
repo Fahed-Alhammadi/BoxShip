@@ -727,7 +727,7 @@ func TestAdminRemovesPasskeys(t *testing.T) {
 		t.Fatalf("stale name: %d %s", rec.Code, rec.Body)
 	}
 	pkWantError(t, e.req(&e.admin, "DELETE", "/api/users/999/passkeys", ""), 404, "unknown user")
-	if n, _ := e.st.CountPasskeys(context.Background(), e.bobID); n != 2 {
+	if n := passkeyCount(t, e.st, e.bobID); n != 2 {
 		t.Fatalf("%d passkeys after the refusals", n)
 	}
 
@@ -1005,4 +1005,13 @@ func TestPasskeyCeremonyTable(t *testing.T) {
 	if p.len() != 1 {
 		t.Fatalf("%d entries after the sweep, want 1", p.len())
 	}
+}
+
+func passkeyCount(t *testing.T, st *store.Store, userID int64) int {
+	t.Helper()
+	keys, err := st.ListPasskeys(context.Background(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(keys)
 }

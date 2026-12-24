@@ -13,8 +13,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { Logo, MARK_SRC_SET } from "../components/Logo";
-import { LinkRow, RowSection, settingsPage } from "../components/SettingsList";
-import { BackLink } from "../components/ui";
+import { LinkRow, RowSection, SettingsHeader } from "../components/SettingsList";
 import { APP_NAME, COPYRIGHT, DEVELOPER, LINKS, releaseNotesUrl } from "../config";
 
 interface Health {
@@ -30,9 +29,9 @@ export function AboutPage() {
   const version = data?.version;
 
   return (
-    <section className={settingsPage.narrow}>
-      <BackLink to="/settings">Settings</BackLink>
-      <h1 className="sr-only">About {APP_NAME}</h1>
+    // Narrower than the other pages, and centred: the layout every app's About page has.
+    <section className="mx-auto w-full max-w-[40rem] space-y-6">
+      <SettingsHeader title={`About ${APP_NAME}`} />
 
       {/* Brand panel: the one bold element. Its height follows the content. */}
       <div
@@ -101,7 +100,7 @@ function VersionCapsule({ version }: { version: string | undefined }) {
         onClick={copy}
         disabled={!version}
         title="Copy the version number"
-        className="mt-0.5 inline-flex min-h-10 items-center lg:min-h-8 gap-1.5 rounded-full bg-[#1ed9ff]/15 px-3 text-xs font-medium text-[#9fe9ff] tabular-nums ring-1 ring-[#1ed9ff]/25 transition-colors hover:bg-[#1ed9ff]/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9fe9ff]"
+        className="mt-0.5 inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[#1ed9ff]/15 px-3 text-xs font-medium text-[#9fe9ff] tabular-nums ring-1 ring-[#1ed9ff]/25 transition-colors hover:bg-[#1ed9ff]/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9fe9ff]"
       >
         {copied && <Check aria-hidden="true" className="size-3.5" />}
         {copied ? "Copied" : `Version ${version ?? "…"}`}

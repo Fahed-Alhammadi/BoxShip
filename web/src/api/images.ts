@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./client";
 import { hostPath } from "./hosts";
+import { useLivePoll } from "./live";
 import { streamNDJSON } from "./stream";
 import type { ProgressLine, PruneReport } from "./types";
 
@@ -79,10 +80,13 @@ function imagePath(hostId: string, id: string): string {
   return `${imagesPath(hostId)}/${encodeURIComponent(id)}`;
 }
 
+const useListPoll = (hostId: string) => useLivePoll(30_000, 5 * 60_000, hostId);
+
 export function useImages(hostId: string) {
   return useQuery({
     queryKey: imagesKey(hostId),
     queryFn: () => api.get<ImageSummary[]>(imagesPath(hostId)),
+    refetchInterval: useListPoll(hostId),
   });
 }
 
@@ -90,6 +94,7 @@ export function useImageInspect(hostId: string, id: string) {
   return useQuery({
     queryKey: [...imagesKey(hostId), id, "inspect"],
     queryFn: () => api.get<ImageInspect>(imagePath(hostId, id)),
+    refetchInterval: useListPoll(hostId),
   });
 }
 

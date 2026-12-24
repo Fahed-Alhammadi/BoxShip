@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { send } from "../api/client";
 import { useVolumeFiles, volumeFileContentPath, type BrowseEntry } from "../api/volumes";
 import { formatBytes } from "../format";
-import { CornerLeftUp, Download, Eye, File, FileQuestion, FileSymlink, Folder, FolderOpen } from "lucide-react";
-import { Button, ErrorBanner, IconButton, table, iconButtonClass, Loading, TableMessage, When } from "./ui";
+import { CornerLeftUp, Download, Eye, File, FileQuestion, FileSymlink, Folder, FolderOpen, RefreshCw } from "lucide-react";
+import { TableFrame } from "./TableFrame";
+import { Button, ErrorBanner, IconButton, NotRefreshed, panelClass, table, iconButtonClass, Loading, TableMessage, When } from "./ui";
 
 /** Files up to this size can be previewed as text. */
 export const PREVIEW_MAX_BYTES = 256 * 1024;
@@ -17,6 +18,10 @@ interface Props {
   path: string;
   onNavigate: (path: string) => void;
 }
+
+/** One step of the folder path. */
+const crumb =
+  "min-h-10 cursor-pointer rounded-sm px-0.5 text-left text-muted [overflow-wrap:anywhere] hover:text-accent aria-[current=page]:font-medium aria-[current=page]:text-fg lg:min-h-0";
 
 function join(dir: string, name: string) {
   return dir ? `${dir}/${name}` : name;
@@ -51,14 +56,28 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
   // A preview belongs to the folder it was opened in.
   const preview = opened && opened.path === join(path, opened.path.split("/").pop() ?? "") ? opened : null;
 
+  // Only the file asked for last may show: a slower earlier answer is dropped.
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  function closePreview() {
+    request.current?.abort();
+    setPreview(null);
+  }
+
   async function openPreview(e: BrowseEntry) {
     const p = join(path, e.name);
+    request.current?.abort();
+    const ctrl = new AbortController();
+    request.current = ctrl;
     setPreview({ path: p, state: "loading" });
     try {
-      const res = await send("GET", volumeFileContentPath(hostId, volume, p));
+      const res = await send("GET", volumeFileContentPath(hostId, volume, p), { signal: ctrl.signal });
       const text = decodeText(await res.arrayBuffer());
+      if (ctrl.signal.aborted) return;
       setPreview(text === null ? { path: p, state: "binary" } : { path: p, state: "text", text });
     } catch (err) {
+      if (ctrl.signal.aborted) return;
       setPreview({ path: p, state: "error", message: err instanceof Error ? err.message : String(err) });
     }
   }
@@ -67,151 +86,167 @@ export function FileBrowser({ hostId, volume, path, onNavigate }: Props) {
   const downloadHref = (p: string) => `/api${volumeFileContentPath(hostId, volume, p)}`;
 
   return (
-    <div className="space-y-3">
-      <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface-2 px-3 py-1.5 font-mono text-code">
-        <button
-          type="button"
-          className="cursor-pointer font-medium hover:text-accent aria-[current=page]:text-fg"
-          aria-current={parts.length === 0 ? "page" : undefined}
-          onClick={() => onNavigate("")}
-        >
-          {volume}
-        </button>
-        {parts.map((seg, i) => {
-          const to = parts.slice(0, i + 1).join("/");
-          const last = i === parts.length - 1;
-          return (
-            <span key={to} className="flex items-center gap-1">
-              <span aria-hidden="true" className="text-muted">
-                /
-              </span>
-              <button
-                type="button"
-                className="cursor-pointer break-all hover:text-accent"
-                aria-current={last ? "page" : undefined}
-                onClick={() => onNavigate(to)}
-              >
-                {seg}
-              </button>
-            </span>
-          );
-        })}
-      </nav>
-
-      {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
-      {q.isLoading && <p className="text-sm text-muted">Reading the volume…</p>}
+    <div className="space-y-4">
+      {q.error && (q.data ? <NotRefreshed error={q.error} at={q.dataUpdatedAt} /> : <ErrorBanner>{q.error.message}</ErrorBanner>)}
       {q.data?.truncated && (
         <p role="status" className="text-sm text-warn">
           This folder has more entries than can be shown; only the first {q.data.entries.length} are listed.
         </p>
       )}
 
-      {q.data && (
-        <div className={table.wrap}>
-          <table className={`${table.table} min-w-[36rem]`}>
-            <thead className={table.head}>
-              <tr>
-                <th className={table.th}>Name</th>
-                <th className={table.th}>Size</th>
-                <th className={table.th}>Mode</th>
-                <th className={table.th}>Modified</th>
-                <th className={`${table.th} text-right`}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {path && (
-                <tr className={table.row}>
-                  <td className={table.td} colSpan={5}>
-                    <button
-                      type="button"
-                      className="inline-flex cursor-pointer items-center gap-2 text-muted hover:text-accent"
-                      onClick={() => onNavigate(parts.slice(0, -1).join("/"))}
-                    >
-                      <CornerLeftUp aria-hidden="true" className="size-4" />
-                      .. (up one folder)
-                    </button>
-                  </td>
+      <section aria-label="Files" className={panelClass}>
+        <nav aria-label="Folder" className="flex min-h-11 flex-wrap items-center gap-x-1 border-b border-line px-4 py-1 font-mono text-code">
+          <button
+            type="button"
+            className={crumb}
+            aria-current={parts.length === 0 ? "page" : undefined}
+            onClick={() => onNavigate("")}
+          >
+            {volume}
+          </button>
+          {parts.map((seg, i) => {
+            const to = parts.slice(0, i + 1).join("/");
+            const last = i === parts.length - 1;
+            return (
+              <span key={to} className="flex items-center gap-1">
+                <span aria-hidden="true" className="text-muted">
+                  /
+                </span>
+                <button type="button" className={crumb} aria-current={last ? "page" : undefined} onClick={() => onNavigate(to)}>
+                  {seg}
+                </button>
+              </span>
+            );
+          })}
+          {/* Each read starts a helper container on the host, so the folder is read again only when asked. */}
+          <IconButton label="Refresh" className="-mr-2 ml-auto" disabled={q.isFetching} onClick={() => void q.refetch()}>
+            <RefreshCw aria-hidden="true" className={q.isFetching ? "animate-spin motion-reduce:animate-none" : undefined} />
+          </IconButton>
+        </nav>
+
+        {(q.data || !q.error) && (
+          <TableFrame stackBelow={720}>
+            <table className={table.table}>
+              <thead className={table.head}>
+                <tr>
+                  <th className={table.th}>Name</th>
+                  <th className={`${table.th} text-right`}>Size</th>
+                  <th className={table.th}>Mode</th>
+                  <th className={table.th}>Modified</th>
+                  <th className={table.th}>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              )}
-              {q.data.entries.map((e) => {
-                const p = join(path, e.name);
-                return (
-                  <tr key={e.name} className={table.row}>
-                    <td className={`${table.td} break-all`}>
-                      <span className="flex items-center gap-2">
-                        <TypeIcon e={e} />
-                        {e.unreadableName ? (
-                          <span
-                            className="text-muted italic"
-                            title={UNREADABLE_NAME_HINT}
-                            aria-label={`${e.name} (cannot be opened: ${UNREADABLE_NAME_HINT})`}
-                          >
-                            {e.name}
-                            {e.type === "dir" ? "/" : ""}
-                          </span>
-                        ) : e.type === "dir" ? (
-                          <button type="button" className="cursor-pointer font-medium hover:text-accent" onClick={() => onNavigate(p)}>
-                            {e.name}/
-                          </button>
-                        ) : (
-                          <span>{e.name}</span>
-                        )}
-                        {e.type === "symlink" && (
-                          <span className="font-mono text-code text-muted">→ {e.target || "?"}</span>
-                        )}
-                      </span>
-                    </td>
-                    <td className={`${table.td} whitespace-nowrap tabular-nums`}>{e.type === "file" ? formatBytes(e.size) : "—"}</td>
-                    <td className={`${table.td} font-mono text-code`}>{e.mode || "—"}</td>
-                    <td className={`${table.td} whitespace-nowrap text-muted`}>
-                      <When iso={e.modTime} />
-                    </td>
-                    <td className={`${table.td} py-1.5`}>
-                      {e.type === "file" && !e.unreadableName && (
-                        <div className="flex items-center justify-end gap-0.5">
-                          {e.size <= PREVIEW_MAX_BYTES && (
-                            <IconButton label={`Preview ${e.name}`} onClick={() => void openPreview(e)}>
-                              <Eye aria-hidden="true" />
-                            </IconButton>
-                          )}
-                          <a
-                            href={downloadHref(p)}
-                            download={e.name}
-                            aria-label={`Download ${e.name}`}
-                            title="Download"
-                            className={iconButtonClass()}
-                          >
-                            <Download aria-hidden="true" className="size-4" />
-                          </a>
-                        </div>
-                      )}
+              </thead>
+              <tbody>
+                {path && (
+                  <tr className={table.row}>
+                    <td className={table.td} colSpan={5}>
+                      <button
+                        type="button"
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 text-muted hover:text-accent lg:min-h-0"
+                        onClick={() => onNavigate(parts.slice(0, -1).join("/"))}
+                      >
+                        <CornerLeftUp aria-hidden="true" className="size-4" />
+                        .. (up one folder)
+                      </button>
                     </td>
                   </tr>
-                );
-              })}
-              {q.data.entries.length === 0 && (
-                <TableMessage cols={5} icon={<FolderOpen />}>
-This folder is empty.
-</TableMessage>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+                )}
+                {!q.data && <TableMessage cols={5} loading />}
+                {q.data?.entries.map((e) => {
+                  const p = join(path, e.name);
+                  return (
+                    <tr key={e.name} className={table.row}>
+                      <td className={`${table.td} w-full [overflow-wrap:anywhere]`} data-line="1" data-grow="">
+                        <span className="flex items-center gap-2.5">
+                          <TypeIcon e={e} />
+                          {e.unreadableName ? (
+                            <span
+                              className="text-muted italic"
+                              title={UNREADABLE_NAME_HINT}
+                              aria-label={`${e.name} (cannot be opened: ${UNREADABLE_NAME_HINT})`}
+                            >
+                              {e.name}
+                              {e.type === "dir" ? "/" : ""}
+                            </span>
+                          ) : e.type === "dir" ? (
+                            <button
+                              type="button"
+                              className={`-my-2 min-h-10 cursor-pointer text-left lg:my-0 lg:min-h-0 ${table.name}`}
+                              onClick={() => onNavigate(p)}
+                            >
+                              {e.name}/
+                            </button>
+                          ) : (
+                            <span>{e.name}</span>
+                          )}
+                          {e.type === "symlink" && <span className="font-mono text-code text-muted">→ {e.target || "?"}</span>}
+                        </span>
+                      </td>
+                      <td className={`${table.td} figures text-right whitespace-nowrap in-data-stacked:min-w-14 in-data-stacked:text-left`} data-line="2">
+                        {e.type === "file" ? formatBytes(e.size) : "—"}
+                      </td>
+                      <td className={`${table.td} font-mono text-xs whitespace-nowrap text-muted`}>{e.mode || "—"}</td>
+                      <td className={`${table.td} whitespace-nowrap text-muted`} data-line="2" data-grow="">
+                        <When iso={e.modTime} />
+                      </td>
+                      <td className="h-10 py-1 pr-2 pl-1" data-line="1">
+                        {e.type === "file" && !e.unreadableName && (
+                          <div className="flex items-center justify-end">
+                            {e.size <= PREVIEW_MAX_BYTES && (
+                              <IconButton label={`Preview ${e.name}`} onClick={() => void openPreview(e)}>
+                                <Eye aria-hidden="true" />
+                              </IconButton>
+                            )}
+                            <a
+                              href={downloadHref(p)}
+                              download={e.name}
+                              aria-label={`Download ${e.name}`}
+                              title="Download"
+                              className={iconButtonClass()}
+                            >
+                              <Download aria-hidden="true" className="size-4" />
+                            </a>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {q.data?.entries.length === 0 && (
+                  <TableMessage cols={5} icon={<FolderOpen />}>
+                    This folder is empty.
+                  </TableMessage>
+                )}
+              </tbody>
+            </table>
+          </TableFrame>
+        )}
+      </section>
 
       {preview && (
-        <section aria-label={`Preview of ${preview.path}`} className="space-y-3 rounded-lg border border-line bg-surface p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate font-mono text-code font-medium">{preview.path}</h3>
-            <Button onClick={() => setPreview(null)}>Close</Button>
+        <section aria-label={`Preview of ${preview.path}`} className={panelClass}>
+          <div className="flex min-h-11 items-center justify-between gap-2 border-b border-line px-4 py-1.5">
+            <h3 className="min-w-0 truncate font-mono text-code font-medium" title={preview.path}>
+              {preview.path}
+            </h3>
+            <Button onClick={closePreview}>Close</Button>
           </div>
-          {preview.state === "loading" && <Loading />}
-          {preview.state === "error" && <ErrorBanner>{preview.message}</ErrorBanner>}
+          {preview.state === "loading" && <Loading className="p-4" />}
+          {preview.state === "error" && (
+            <div className="p-4">
+              <ErrorBanner>{preview.message}</ErrorBanner>
+            </div>
+          )}
           {preview.state === "binary" && (
-            <p className="text-sm text-muted">This is not a text file. Download it to open it.</p>
+            <p className="p-4 text-sm text-muted">This is not a text file. Download it to open it.</p>
           )}
           {preview.state === "text" && (
-            <pre className="max-h-[60vh] overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-code whitespace-pre-wrap">
+            <pre
+              tabIndex={0}
+              className="max-h-[60vh] overflow-auto rounded-b-lg bg-bg p-4 font-mono text-code whitespace-pre-wrap focus-visible:-outline-offset-2"
+            >
               {preview.text}
             </pre>
           )}

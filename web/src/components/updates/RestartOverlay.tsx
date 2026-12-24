@@ -116,7 +116,7 @@ export function RestartOverlay({ jobId, timeoutSeconds }: { jobId: string; timeo
   const minutes = Math.max(1, Math.round(timeoutSeconds / 60));
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-bg/95 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[60] m-0 flex items-center justify-center bg-bg/95 p-4 backdrop-blur-sm">
       <div
         ref={panelRef}
         tabIndex={-1}

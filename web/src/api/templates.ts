@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./client";
 import { hostPath } from "./hosts";
+import { useLivePoll } from "./live";
 import { emptySpec, normalizeSpec, type ContainerSpec } from "./spec";
 import type { Stack, Template, TemplateEnvField, TemplatesResponse } from "./types";
 
@@ -14,6 +15,7 @@ export function useTemplates() {
     queryKey: templatesKey,
     queryFn: () => api.get<TemplatesResponse>("/templates"),
     staleTime: 60_000,
+    refetchInterval: useLivePoll(60_000, false),
   });
 }
 

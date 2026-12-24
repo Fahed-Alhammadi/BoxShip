@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { AuthContext, type AuthContextValue } from "../auth/context";
@@ -54,7 +54,7 @@ describe("CommandPalette", () => {
     renderPalette();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Search containers and pages/ }));
-    const input = screen.getByRole("searchbox", { name: "Search containers and pages" });
+    const input = screen.getByRole("combobox", { name: "Search containers and pages" });
     // Without text it offers the host's pages; admin-only ones stay hidden for users.
     expect(screen.getByRole("option", { name: /Containers/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Host settings/ })).not.toBeInTheDocument();
@@ -68,7 +68,7 @@ describe("CommandPalette", () => {
     renderPalette();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Search containers and pages/ }));
-    const input = screen.getByRole("searchbox", { name: "Search containers and pages" });
+    const input = screen.getByRole("combobox", { name: "Search containers and pages" });
     await user.type(input, "attic");
     expect(await screen.findByRole("option", { name: /attic.*Host/ })).toBeInTheDocument();
     await user.clear(input);
@@ -85,5 +85,40 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Search" })).not.toBeInTheDocument();
+  });
+
+  it("leaves other shortcuts with K to the editor, and does not open over a dialog", async () => {
+    renderPalette();
+    fireEvent.keyDown(document.body, { key: "K", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true, altKey: true });
+    const handled = (e: Event) => e.preventDefault();
+    document.body.addEventListener("keydown", handled);
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    document.body.removeEventListener("keydown", handled);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const other = document.createElement("div");
+    other.setAttribute("aria-modal", "true");
+    document.body.append(other);
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    other.remove();
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
+  });
+
+  it("tells a screen reader which result the arrow keys are on", async () => {
+    renderPalette();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Search containers and pages" }));
+    const input = screen.getByRole("combobox");
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
+    const options = screen.getAllByRole("option");
+    expect(input).toHaveAttribute("aria-activedescendant", options[0].id);
+    await user.keyboard("{ArrowDown}");
+    expect(input).toHaveAttribute("aria-activedescendant", options[1].id);
+    expect(options[1]).toHaveAttribute("aria-selected", "true");
+    expect(options[1].querySelector("button")).toBeNull();
   });
 });

@@ -49,7 +49,7 @@ func b4UsersDB(t *testing.T) (dir string, st *store.Store, bobID int64, token st
 
 // b4SessionAlive reports whether the session token still validates.
 func b4SessionAlive(st *store.Store, token string) bool {
-	_, _, err := (&auth.Sessions{Store: st}).Validate(context.Background(), token)
+	_, _, _, err := (&auth.Sessions{Store: st}).ValidateSlide(context.Background(), token)
 	return err == nil
 }
 
@@ -179,7 +179,7 @@ func TestUsersRemovePasskeys(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Removed 2 passkey(s) of bob") {
 		t.Fatalf("%d %s %s", code, out, errb)
 	}
-	if n, _ := st.CountPasskeys(ctx, bobID); n != 0 {
+	if n := passkeyCount(t, st, bobID); n != 0 {
 		t.Fatalf("%d passkeys left", n)
 	}
 	if b4SessionAlive(st, token) {
@@ -222,4 +222,13 @@ func TestUsersRefusesWrongOwner(t *testing.T) {
 	if code != 1 || !strings.Contains(errb, want) {
 		t.Fatalf("%d %s", code, errb)
 	}
+}
+
+func passkeyCount(t *testing.T, st *store.Store, userID int64) int {
+	t.Helper()
+	keys, err := st.ListPasskeys(context.Background(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(keys)
 }

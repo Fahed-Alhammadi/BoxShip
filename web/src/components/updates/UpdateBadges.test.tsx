@@ -2,10 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
-import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
-import { b4Summary, b4Target, B4AuthAs } from "./b4Fixtures";
+import { renderWithProviders } from "../../test-utils";
+import { b4Summary, b4Target, B4AuthAs } from "./updatesFixtures";
 import { HostUpdatesBadge } from "./HostUpdatesBadge";
-import { HostUpdatesCard } from "./HostUpdatesCard";
 import { OutdatedFilter } from "./OutdatedFilter";
 import { RollbackImageChip } from "./RollbackImageChip";
 import { UpdateBadge } from "./UpdateBadge";
@@ -116,35 +115,6 @@ describe("UpdatesHeaderCount", () => {
   });
 });
 
-describe("HostUpdatesCard", () => {
-  it("shows the host's counts and checks, linking to the tab", async () => {
-    mockFetch((url) => (url === "/api/updates/summary" ? jsonResponse(200, b4Summary()) : jsonResponse(404, {})));
-    renderWithProviders(<HostUpdatesCard hostId="bbbbbbbbbbbb" />);
-    expect(await screen.findByRole("link", { name: /Updates/ })).toHaveAttribute("href", "/hosts/bbbbbbbbbbbb/updates");
-    expect(screen.getByText("3")).toBeInTheDocument();
-    expect(screen.getByText("containers have a newer image")).toBeInTheDocument();
-    expect(screen.getByText("1 stack with updates")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "2 checks failed" })).toHaveAttribute(
-      "href",
-      "/hosts/bbbbbbbbbbbb/updates?show=errors",
-    );
-    expect(screen.getByText(/^Last check/)).toBeInTheDocument();
-  });
-
-  it("says when background checks are off", async () => {
-    mockFetch(() => jsonResponse(200, b4Summary({ enabled: false })));
-    renderWithProviders(<HostUpdatesCard hostId="local" />);
-    expect(await screen.findByText(/Background checks are off/)).toBeInTheDocument();
-  });
-
-  it("renders nothing when the summary fails", async () => {
-    const fetch = mockFetch(() => jsonResponse(500, { error: "boom" }));
-    const { container } = renderWithProviders(<HostUpdatesCard hostId="local" />);
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
-  });
-});
-
 describe("update UI sources", () => {
   // Light and dark mode come from the theme tokens (index.css); a fixed
   // colour would break one of them (the modal backdrop is black/50 in both).
@@ -152,7 +122,7 @@ describe("update UI sources", () => {
     [
       "./*.tsx",
       "!./*.test.tsx",
-      "!./b4Fixtures.tsx",
+      "!./updatesFixtures.tsx",
       "../../pages/updates/*.tsx",
       "!../../pages/updates/*.test.tsx",
       "../../pages/settings/BoxShipUpdatesPage.tsx",

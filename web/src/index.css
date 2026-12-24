@@ -3,67 +3,75 @@
 @import "@fontsource-variable/jetbrains-mono/wght";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* A laptop's low window beside a mouse: the menu draws closer together. */
+@custom-variant low (@media (min-width: 64rem) and (max-height: 53rem));
 
 /*
- * An operations console. The page (--page) sits behind cards (--surface)
- * drawn with a 1px line; --surface-2 is a raised or hovered surface and
- * --bg the well inside a card (logs, console, code). The sidebar and top
- * bar use --chrome. Colour is kept for state: green runs, amber waits,
- * red needs a look. One blue: --primary fills the button that acts,
- * --accent (a lighter blue in dark) marks links, focus and where you are.
- * Dark is the default theme; :root holds the light one.
+ * The bridge. A navy shell (--shell) in both themes holds the menu and the
+ * overview's instruments; beside it a neutral work area: the page (--page),
+ * panels (--surface) drawn with a 1px line, --surface-2 for hover and
+ * section lines, --bg for the well inside a panel (logs, console, code).
+ * Colour is kept for state: green runs, amber waits, red needs a look. One
+ * blue: --primary fills the button that acts, --accent marks links, focus
+ * and where you are. In the shell, --shell-accent (cyan) does that.
+ * --control draws the edge of everything you can operate (3:1 at least);
+ * --line only separates. The theme follows the device until the user picks
+ * one; :root holds the light theme.
  */
 :root {
-  --page: #f4f7fb;
-  --chrome: #ffffff;
-  --bg: #f4f7fb;
+  --page: #f3f4f5;
+  --bg: #f7f8f9;
   --surface: #ffffff;
-  --surface-2: #eef3f9;
-  --fg: #17283d;
-  --muted: #5b6c83;
-  --line: #dce3ed;
-  --line-strong: #c7d1de;
+  --surface-2: #f1f2f4;
+  --fg: #17212f;
+  --muted: #58616e;
+  --line: #e2e4e8;
+  --line-strong: #c9cdd4;
+  /* The edge of a field, a button, a tick box or a switch: 3:1 on every surface. */
+  --control: #7d8794;
   /* Links, the selected page and focus. Buttons that act use --primary. */
   --accent: #205ec6;
   /* The arrow of a drop-down list, in the muted colour. */
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6c83' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --accent-fg: #ffffff;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2358616e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
   --primary-fg: #ffffff;
   /* The solid red of a destructive dialog's confirm button, both themes. */
   --danger: #dc2626;
   --danger-hover: #b91c1c;
-  --ok: #047857;
+  --ok: #04724f;
   --ok-bg: #d1fae5;
-  --warn: #b45309;
+  --warn: #a34a06;
   --warn-bg: #fef3c7;
   --bad: #b91c1c;
   --bad-bg: #fee2e2;
-  --idle: #5b6c83;
-  --idle-bg: #eef3f9;
+  --idle: #58616e;
+  --idle-bg: #eceef1;
   /* Chart series: the blue first, violet for the second line. */
   --chart-1: #2563eb;
   --chart-2: #7c3aed;
   --gpu: #4d7c0f;
 
-  /* Brand panels (sign-in art, initials tiles) stay navy in both themes. */
-  --nav-bg: #0b1220;
-  --nav-bg-2: #111c2c;
-  --nav-fg: #e5eaf3;
-  --nav-muted: #96a6bc;
-  --nav-line: rgb(255 255 255 / 0.1);
-  --nav-hover: rgb(255 255 255 / 0.06);
-  --nav-active: rgb(37 99 235 / 0.2);
-  --nav-rail: #3b82f6;
+  /* The shell: navy in both themes, one step darker in the dark one. */
+  --shell: #09224a;
+  --shell-2: #0e2d59;
+  --shell-fg: #eaf0fa;
+  --shell-muted: #a8b8d3;
+  --shell-line: #1d3c6a;
+  --shell-control: #6f86ab;
+  --shell-accent: #1ed9ff;
+  --shell-ok: #3ddc97;
+  --shell-warn: #ffc04d;
+  --shell-bad: #ff9d9d;
+  --shell-idle: #8497b8;
   --backdrop: rgb(11 18 32 / 0.5);
   --accent-soft: #e6eefc;
+  /* A row that just changed is tinted for a moment. */
+  --live: #d3e5ff;
   --box: #2563eb;
-  --box-warn: #f59e0b;
-  --box-warn-fg: #3b2500;
+  --box-warn: #c97a00;
   --box-bad: #dc2626;
-  --box-idle: #8291a8;
-  --box-self: #60a5fa;
+  --box-idle: #7d8794;
   --pop-shadow: 0 8px 24px rgb(23 40 61 / 0.12);
   /* Resource families: the symbol of a container, stack, image, network or port, volume, update. Tables stay neutral. */
   --res-container: #2563eb;
@@ -92,26 +100,25 @@
   --res-user-bg: #e0f0fb;
   --res-settings: #4f46e5;
   --res-settings-bg: #ebeafd;
-  --res-neutral: #5b6c83;
-  --res-neutral-bg: #eef3f9;
+  --res-neutral: #58616e;
+  --res-neutral-bg: #eceef1;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --page: #0b1220;
-  --chrome: #0f1828;
-  --bg: #0b1220;
-  --surface: #111c2c;
-  --surface-2: #172538;
-  --fg: #e5eaf3;
-  --muted: #96a6bc;
-  --line: #263449;
-  --line-strong: #34465f;
+  --page: #0e1013;
+  --bg: #0e1013;
+  --surface: #16191e;
+  --surface-2: #1e2228;
+  --fg: #e6e8ec;
+  --muted: #a0a7b2;
+  --line: #282d35;
+  --line-strong: #3a414c;
+  --control: #707987;
   --accent: #65aaff;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2396a6bc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --accent-fg: #0b1220;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a0a7b2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --primary: #2563eb;
-  --primary-hover: #3b74f0;
+  --primary-hover: #1d4ed8;
   --primary-fg: #ffffff;
   --ok: #34d399;
   --ok-bg: #0f2a26;
@@ -119,18 +126,23 @@
   --warn-bg: #2e2612;
   --bad: #fca5a5;
   --bad-bg: #3a1c20;
-  --idle: #96a6bc;
-  --idle-bg: #1a283c;
+  --idle: #a0a7b2;
+  --idle-bg: #252a32;
   --chart-1: #3b82f6;
   --chart-2: #a78bfa;
   --gpu: #76b900;
 
+  --shell: #071a39;
+  --shell-2: #0c2549;
+  --shell-line: #183356;
+
   --backdrop: rgb(0 0 0 / 0.6);
-  --accent-soft: #15294a;
+  --accent-soft: #16294a;
+  --live: #1a3862;
   --box: #3b82f6;
   --box-warn: #f59e0b;
   --box-bad: #ef4444;
-  --box-idle: #5b6b83;
+  --box-idle: #707987;
   --pop-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
   --res-container: #60a5fa;
   --res-container-bg: rgb(96 165 250 / 0.14);
@@ -158,14 +170,15 @@
   --res-user-bg: rgb(56 189 248 / 0.14);
   --res-settings: #818cf8;
   --res-settings-bg: rgb(129 140 248 / 0.15);
-  --res-neutral: #96a6bc;
-  --res-neutral-bg: #1a283c;
+  --res-neutral: #a0a7b2;
+  --res-neutral-bg: #252a32;
   color-scheme: dark;
 }
 
 /*
- * Type scale on a 14 px base: labels 12-13, text 14, card titles 15-16,
- * page titles 28, the large figures 30.
+ * Type scale: table headers, labels and help 12, code 13, text 14, section
+ * titles 15, page titles 24 (everywhere, also on a phone), the figures of a
+ * strip 28. Nothing else.
  */
 @theme {
   /* Wide desktop: room for full image names and row actions beside each other (1720 px). */
@@ -185,23 +198,19 @@
   --text-xl--line-height: 1.625rem;
   --text-2xl: 1.5rem;
   --text-2xl--line-height: 2rem;
-  --text-3xl: 1.75rem;
-  --text-3xl--line-height: 2.25rem;
-  /* Large figures on the summary cards. */
-  --text-4xl: 1.875rem;
-  --text-4xl--line-height: 2.25rem;
-  /* Page titles on a wide screen. */
-  --text-5xl: 2.25rem;
-  --text-5xl--line-height: 2.75rem;
-  /* Controls 8 px, cards 12 px. */
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 0.875rem;
+  --text-3xl: 1.5rem;
+  --text-3xl--line-height: 2rem;
+  /* Figures of a strip. */
+  --text-4xl: 1.75rem;
+  --text-4xl--line-height: 2.125rem;
+  /* Controls 6 px, panels 8 px. */
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
 }
 
 @theme inline {
   --color-page: var(--page);
-  --color-chrome: var(--chrome);
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -209,8 +218,20 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-control: var(--control);
+  --color-live: var(--live);
+  --color-shell: var(--shell);
+  --color-shell-2: var(--shell-2);
+  --color-shell-fg: var(--shell-fg);
+  --color-shell-muted: var(--shell-muted);
+  --color-shell-line: var(--shell-line);
+  --color-shell-control: var(--shell-control);
+  --color-shell-accent: var(--shell-accent);
+  --color-shell-ok: var(--shell-ok);
+  --color-shell-warn: var(--shell-warn);
+  --color-shell-bad: var(--shell-bad);
+  --color-shell-idle: var(--shell-idle);
   --color-accent: var(--accent);
-  --color-accent-fg: var(--accent-fg);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-fg: var(--primary-fg);
@@ -227,22 +248,12 @@
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-gpu: var(--gpu);
-  --color-nav-bg: var(--nav-bg);
-  --color-nav-bg-2: var(--nav-bg-2);
-  --color-nav-fg: var(--nav-fg);
-  --color-nav-muted: var(--nav-muted);
-  --color-nav-line: var(--nav-line);
-  --color-nav-hover: var(--nav-hover);
-  --color-nav-active: var(--nav-active);
-  --color-nav-rail: var(--nav-rail);
   --color-backdrop: var(--backdrop);
   --color-accent-soft: var(--accent-soft);
   --color-box: var(--box);
   --color-box-warn: var(--box-warn);
-  --color-box-warn-fg: var(--box-warn-fg);
   --color-box-bad: var(--box-bad);
   --color-box-idle: var(--box-idle);
-  --color-box-self: var(--box-self);
   --shadow-pop: var(--pop-shadow);
   --color-res-container: var(--res-container);
   --color-res-container-bg: var(--res-container-bg);
@@ -278,6 +289,13 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* A short page and a long one start at the same place. */
+  scrollbar-gutter: stable;
+}
+
+/* While a form's save bar shows, a field that is typed in is scrolled clear of it. */
+html:has([data-savebar]) {
+  scroll-padding-block: 4rem 6rem;
 }
 
 body {
@@ -296,9 +314,20 @@ table {
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * This rule beats every outline utility (it is in no layer). A navy panel sets
+ * `[--focus:var(--shell-accent)]` on its root, and a white menu inside it
+ * sets `[--focus:var(--accent)]` again.
+ */
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 2px solid var(--focus, var(--accent));
+}
+
+/* A part at the edge of a box that cuts it off draws the ring inside: focus-visible:-outline-offset-2. */
+@layer base {
+  :focus-visible {
+    outline-offset: 2px;
+  }
 }
 
 /* Every drop-down list has the same arrow, in both themes. */
@@ -330,7 +359,7 @@ input[type="checkbox"]:not(.sr-only) {
   width: 1rem;
   height: 1rem;
   margin: 0;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control);
   border-radius: 0.25rem;
   background-color: var(--surface);
   vertical-align: middle;
@@ -373,6 +402,25 @@ input[type="checkbox"]:not(.sr-only):disabled {
   opacity: 0.5;
 }
 
+/* A row that just appeared or changed (useChangedRows) fades from the live tint. */
+@keyframes live-tint {
+  from {
+    background-color: var(--live);
+  }
+}
+
+[data-live] {
+  animation: live-tint 1.5s ease-out;
+}
+
+/* No fade: the tint stays until the mark is taken off. */
+@media (prefers-reduced-motion: reduce) {
+  [data-live] {
+    animation: none;
+    background-color: var(--live);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -399,6 +447,144 @@ input[type="checkbox"]:not(.sr-only):disabled {
   background:
     repeating-linear-gradient(90deg, transparent 0 6px, rgb(255 255 255 / 0.22) 6px 7px),
     var(--yard-fill, var(--box));
+}
+
+/*
+ * Buttons and fields: 40 px for a finger, 32 px beside a mouse. In the
+ * components layer, so a page's own h-* or px-* utility wins.
+ */
+@layer components {
+  .btn {
+    height: 2.5rem;
+    padding-inline: 0.875rem;
+  }
+  .control {
+    height: 2.5rem;
+    padding-inline: 0.75rem;
+  }
+  @media (min-width: 64rem) {
+    .btn {
+      height: 2rem;
+      padding-inline: 0.75rem;
+    }
+    .control {
+      height: 2rem;
+      padding-inline: 0.625rem;
+    }
+  }
+}
+
+/*
+ * TableFrame (components/TableFrame.tsx) marks its box:
+ * data-fit      the table is not wider than the box: nothing scrolls inside,
+ *               so the header can stay under the top bar (and the toolbar).
+ * data-stacked  too narrow for columns: every row becomes two lines. Cells
+ *               with data-line="1" or "2" go there, the others are left out.
+ */
+[data-fit]:not([data-stacked]) thead th {
+  position: sticky;
+  top: calc(3rem + var(--toolbar-h, 0px));
+  z-index: 10;
+  background: var(--surface);
+  box-shadow: inset 0 -1px var(--line);
+}
+
+/* Nothing above the table in its panel: the header has the panel's corners. */
+[data-fit]:first-child thead th:first-child {
+  border-top-left-radius: var(--radius-lg);
+}
+
+[data-fit]:first-child thead th:last-child {
+  border-top-right-radius: var(--radius-lg);
+}
+
+[data-fit] tbody:last-child > tr:last-child > td:first-child {
+  border-bottom-left-radius: var(--radius-lg);
+}
+
+[data-fit] tbody:last-child > tr:last-child > td:last-child {
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+[data-stacked] {
+  & table,
+  & tbody {
+    display: block;
+  }
+
+  & thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  & tbody > tr:has(> [data-line]) {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.75rem;
+    padding: 0.375rem 0.5rem 0.5rem 1rem;
+
+    /* Ends the first line. */
+    &::before {
+      content: "";
+      order: 2;
+      flex-basis: 100%;
+      height: 0;
+    }
+
+    & > :is(td, th) {
+      display: none;
+      height: auto;
+      padding: 0;
+      border: 0;
+    }
+
+    & > [data-line="1"] {
+      display: block;
+      order: 1;
+      min-height: 2.5rem;
+      align-content: center;
+    }
+
+    & > [data-line="2"] {
+      display: block;
+      order: 3;
+      font-size: 0.75rem;
+      line-height: 1.25rem;
+    }
+
+    /* The tick box stands left of both lines. */
+    & > td[data-select] {
+      position: absolute;
+      inset: 0 auto 0 0;
+      display: flex;
+      align-items: center;
+      width: 2.75rem;
+      padding-left: 1rem;
+    }
+
+    &:has(> [data-select]) {
+      padding-left: 2.75rem;
+    }
+
+    & > [data-grow] {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
+
+  /* Section lines, "nothing here" and loading rows. */
+  & tbody > tr:not(:has(> [data-line])) {
+    display: block;
+
+    & > * {
+      display: block;
+    }
+  }
 }
 
 /* A box that scrolls sideways also holds its absolutely placed children

@@ -52,29 +52,29 @@ export function KeyValueEditor({
     <div role="group" aria-label={label} className="space-y-2">
       {value.map((row, i) => (
         <div key={i} className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-sm:rounded-md max-sm:border max-sm:border-line max-sm:p-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,2fr)_auto]">
             <input
               aria-label={`${label} key ${i + 1}`}
               placeholder={keyPlaceholder}
-              className={`${inputClass} min-w-0 flex-1 font-mono`}
+              className={`${inputClass} w-full min-w-0 font-mono`}
               value={row.key}
               aria-invalid={errors?.[i] ? true : undefined}
               onChange={(e) => update(i, { key: e.target.value })}
             />
-            <span aria-hidden="true" className="text-muted">
+            <span aria-hidden="true" className="text-muted max-sm:hidden">
               {separator}
             </span>
             <input
               aria-label={`${label} value ${i + 1}`}
               placeholder={valuePlaceholder}
-              className={`${inputClass} min-w-0 flex-[2] font-mono`}
+              className={`${inputClass} w-full min-w-0 font-mono max-sm:col-start-1`}
               value={row.value}
               onChange={(e) => update(i, { value: e.target.value })}
             />
             <IconButton
               label={`Remove ${label} row ${i + 1}`}
               tone="danger"
-              className="size-8 shrink-0"
+              className="max-sm:col-start-2 max-sm:row-start-1"
               onClick={() => onChange(value.filter((_, j) => j !== i))}
             >
               <X aria-hidden="true" />

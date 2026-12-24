@@ -447,19 +447,19 @@ func TestB2ForgetLeavesForeignPin(t *testing.T) {
 	if rs, _ := e.st.Rollbacks(e.ctx, hosts.LocalID); len(rs) != 0 {
 		t.Fatal("record kept")
 	}
-	release, ok := e.u.lockHost(hosts.LocalID)
+	release, ok := e.u.lockHost(hosts.LocalID, maintenanceLock)
 	if !ok {
 		t.Fatal("lock")
 	}
 	if _, err := e.jobs.Start(e.ctx, JobContainer, hosts.LocalID, "web", e.userID); !errors.Is(err, ErrHostBusy) {
 		t.Fatalf("a job started during maintenance: %v", err)
 	}
-	if _, ok := e.u.lockHost(hosts.LocalID); ok {
+	if _, ok := e.u.lockHost(hosts.LocalID, maintenanceLock); ok {
 		t.Fatal("locked twice")
 	}
 	release()
 	j := e.start(JobContainer, "web")
-	if _, ok := e.u.lockHost(hosts.LocalID); ok {
+	if _, ok := e.u.lockHost(hosts.LocalID, maintenanceLock); ok {
 		t.Fatal("maintenance during a job")
 	}
 	j.Finish(JobDone, nil)

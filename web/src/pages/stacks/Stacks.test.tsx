@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes, useLocation } from "react-router";
+import { Link, Route, Routes, useLocation } from "react-router";
 import type { EditorDiagnostic } from "../../components/ComposeEditor";
-import { jsonResponse, mockFetch, renderWithProviders, type Handler } from "../../test-utils";
+import { ToastArea } from "../../components/ToastArea";
+import { STACK_RUNNING, noteStackRunning, resetLive } from "../../api/live";
+import { clearToasts } from "../../toast";
+import { jsonResponse, mockFetch, refetchAll, renderWithProviders, type Handler } from "../../test-utils";
 import { AdoptPage } from "./AdoptPage";
 import { ExternalStackPage } from "./ExternalStackPage";
 import { StackEditorPage } from "./StackEditorPage";
@@ -28,6 +31,8 @@ vi.mock("../../components/ComposeEditor", () => ({
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  clearToasts();
+  resetLive();
 });
 
 const runner = { enabled: true, dir: "/opt/boxship/stacks", composeVersion: "2.40.0" };
@@ -73,8 +78,10 @@ function Where() {
   );
 }
 
+const hosts = [{ id: "local", name: "Local", kind: "local", status: "online", error: "", engine: {} }];
+
 function renderRoutes(route: string, handler: Handler) {
-  const fetch = mockFetch(handler);
+  const fetch = mockFetch((url, init) => (url === "/api/hosts" ? jsonResponse(200, hosts) : handler(url, init)));
   renderWithProviders(
     <>
       <Routes>
@@ -85,6 +92,8 @@ function renderRoutes(route: string, handler: Handler) {
         <Route path="/hosts/:hostId/stacks/external/:project/adopt" element={<AdoptPage />} />
       </Routes>
       <Where />
+      <Link to="/elsewhere">Elsewhere</Link>
+      <ToastArea />
     </>,
     route,
   );
@@ -208,7 +217,7 @@ describe("StackEditorPage", () => {
     });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("tab", { name: ".env" }));
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument(); // nothing to save yet
     const env = screen.getByRole("textbox", { name: ".env" });
     expect(env).toHaveValue("A=1\n");
     await user.type(env, "B=2");
@@ -237,7 +246,7 @@ describe("StackEditorPage", () => {
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent("Done.");
     expect(JSON.parse(String(calls(fetch, "POST", "/api/hosts/local/stacks/web/deploy")[0][1]!.body))).toEqual({ pull: true });
     await user.click(screen.getByRole("button", { name: "Stop" }));
-    expect(await screen.findByText("exit status 1")).toBeInTheDocument();
+    expect(await screen.findByText("Exit status 1")).toBeInTheDocument();
   });
 
   it("removes a stack after the dialog and lists the kept folders", async () => {
@@ -302,8 +311,8 @@ const detail = {
 describe("ExternalStackPage", () => {
   it("disables every action on BoxShip's own project", async () => {
     renderRoutes("/hosts/local/stacks/external/pilot", () => jsonResponse(200, { ...detail, project: "pilot", protected: true }));
-    expect(await screen.findByText(/This is BoxShip's own compose project/)).toBeInTheDocument();
-    for (const name of ["Start", "Stop", "Remove", "Adopt"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+    expect(await screen.findByText(/This is BoxShip's own stack/)).toBeInTheDocument();
+    for (const name of ["Stop", "Remove", "Adopt"]) expect(screen.getByRole("button", { name })).toBeDisabled();
   });
 
   it("stops, and removes after the name is typed", async () => {
@@ -316,7 +325,7 @@ describe("ExternalStackPage", () => {
     expect(await screen.findByText("/srv/legacy/compose.yaml")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Adopt" })).toHaveAttribute("href", "/hosts/local/stacks/external/legacy/adopt");
     await user.click(screen.getByRole("button", { name: "Stop" }));
-    expect(await screen.findByText("container legacy-web-1: boom")).toBeInTheDocument();
+    expect(await screen.findByText("Container legacy-web-1: boom")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     const dialog = screen.getByRole("dialog", { name: "Remove legacy?" });
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
@@ -357,5 +366,346 @@ describe("AdoptPage", () => {
     const post = calls(fetch, "POST", "/api/hosts/local/stacks")[0];
     expect(JSON.parse(String(post[1]!.body))).toEqual({ name: "legacy", compose: preview.compose, env: preview.env, adopt: true });
     expect(calls(fetch, "POST", "/api/hosts/local/stacks/legacy/deploy")).toHaveLength(1);
+  });
+});
+
+describe("StackEditorPage with other people and bad connections", () => {
+  /** A server with one stack; `state` can be changed by the test. */
+  function editor(state: { stack: typeof stack; down?: boolean; put?: () => Response | Promise<Response>; stop?: () => Response }) {
+    return renderRoutes("/hosts/local/stacks/web", (url, init) => {
+      if (url.endsWith("/stacks/validate")) return jsonResponse(200, okValidation);
+      if (url.endsWith("/stop") && state.stop) return state.stop();
+      if (url === "/api/hosts/local/stacks/web" && init.method === "PUT") return state.put!();
+      if (url === "/api/hosts/local/stacks/web")
+        return state.down ? jsonResponse(502, { error: "bad gateway" }) : jsonResponse(200, state.stack);
+      return jsonResponse(200, { runner, stacks: [summary], external: [] });
+    });
+  }
+  const compose = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "compose.yaml" });
+  const edit = (value: string) => fireEvent.change(compose(), { target: { value } });
+  const saveButton = () => screen.getByRole("button", { name: "Save" });
+
+  it("keeps the editor and the unsaved text when a refresh fails", async () => {
+    const state = { stack, down: false };
+    editor(state);
+    await screen.findByRole("textbox", { name: "compose.yaml" });
+    edit("services: {mine: {}}");
+    state.down = true;
+    await refetchAll();
+    expect(screen.getByText(/could not be refreshed: bad gateway/)).toBeInTheDocument();
+    expect(compose()).toHaveValue("services: {mine: {}}");
+    state.down = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText(/could not be refreshed/)).not.toBeInTheDocument());
+    expect(compose()).toHaveValue("services: {mine: {}}");
+  });
+
+  it("shows an error page with a retry only when nothing has loaded", async () => {
+    const state = { stack, down: true };
+    editor(state);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the stackBad gateway.");
+    state.down = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("textbox", { name: "compose.yaml" })).toHaveValue(stack.compose);
+  });
+
+  it("says that the stack was removed elsewhere, and keeps the text to copy", async () => {
+    let gone = false;
+    renderRoutes("/hosts/local/stacks/web", (url) => {
+      if (url.endsWith("/stacks/validate")) return jsonResponse(200, okValidation);
+      if (url === "/api/hosts/local/stacks/web") return gone ? jsonResponse(404, { error: "stack not found" }) : jsonResponse(200, stack);
+      return jsonResponse(200, { runner, stacks: [], external: [] });
+    });
+    await screen.findByRole("textbox", { name: "compose.yaml" });
+    edit("services: {mine: {}}");
+    gone = true;
+    await refetchAll();
+    expect(await screen.findByText(/This stack was removed. Your text is still here/)).toBeInTheDocument();
+    expect(screen.queryByText(/could not be refreshed/)).not.toBeInTheDocument();
+    expect(compose()).toHaveValue("services: {mine: {}}");
+    for (const name of ["Deploy", "Pull and redeploy", "Save", "Save and deploy", "Remove"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+  });
+
+  it("follows someone else's save while nothing is edited", async () => {
+    const state = { stack };
+    editor(state);
+    await screen.findByRole("textbox", { name: "compose.yaml" });
+    edit("x");
+    edit(stack.compose); // typed and undone
+    state.stack = { ...stack, compose: "services: {theirs: {}}", updatedAt: "2026-12-02T10:00:00Z" };
+    await refetchAll();
+    expect(compose()).toHaveValue("services: {theirs: {}}");
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("shows a banner with the differences when someone else saves meanwhile", async () => {
+    const puts: string[] = [];
+    const state = { stack, put: () => jsonResponse(200, { ...stack, compose: "mine", updatedAt: "2026-12-03T10:00:00Z" }) };
+    const fetch = editor(state);
+    await screen.findByRole("textbox", { name: "compose.yaml" });
+    edit("mine");
+    state.stack = { ...stack, compose: "theirs", updatedBy: "sara", updatedAt: "2026-12-02T10:00:00Z" };
+    await refetchAll();
+    expect(compose()).toHaveValue("mine");
+    const banner = screen.getByText("sara saved this stack while you were editing").closest<HTMLElement>("[role=alert]")!;
+    expect(saveButton()).toBeDisabled();
+    await userEvent.click(within(banner).getByRole("button", { name: "Show the differences" }));
+    expect(within(banner).getByLabelText("Differences in compose.yaml")).toHaveTextContent("- theirs+ mine");
+
+    // Theirs, and back again.
+    await userEvent.click(within(banner).getByRole("button", { name: "Use their version" }));
+    expect(compose()).toHaveValue("theirs");
+    await userEvent.click(screen.getByRole("button", { name: "Bring my text back" }));
+    expect(compose()).toHaveValue("mine");
+
+    // Mine: saved on top of their version.
+    state.stack = { ...stack, compose: "theirs 2", updatedBy: "sara", updatedAt: "2026-12-02T11:00:00Z" };
+    await refetchAll();
+    await userEvent.click(screen.getByRole("button", { name: "Keep mine" }));
+    await userEvent.click(saveButton());
+    await screen.findByText(/Saved\. Deploy/);
+    puts.push(...calls(fetch, "PUT", "/api/hosts/local/stacks/web").map(([, i]) => String(i!.body)));
+    expect(puts.map((b) => JSON.parse(b))).toEqual([{ compose: "mine", env: stack.env, updatedAt: "2026-12-02T11:00:00Z" }]);
+  });
+
+  it("fetches their version after a refused save, without a page reload", async () => {
+    const state: Parameters<typeof editor>[0] = { stack };
+    state.put = () => {
+      state.stack = { ...stack, compose: "theirs", updatedBy: "sara", updatedAt: "2026-12-02T10:00:00Z" };
+      return jsonResponse(409, { error: "someone else saved this stack since you opened it: reload it" });
+    };
+    editor(state);
+    await screen.findByRole("textbox", { name: "compose.yaml" });
+    edit("mine");
+    await userEvent.click(saveButton());
+    expect(await screen.findByText("sara saved this stack while you were editing")).toBeInTheDocument();
+    expect(compose()).toHaveValue("mine");
+  });
+
+  it("keeps what is typed while a save runs", async () => {
+    let answer: (r: Response) => void = () => {};
+    const state = { stack, put: () => new Promise<Response>((resolve) => (answer = resolve)) };
+    editor(state);
+    await screen.findByRole("textbox", { name: "compose.yaml" });
+    edit("first");
+    await userEvent.click(saveButton());
+    edit("first and more");
+    state.stack = { ...stack, compose: "first", updatedAt: "2026-12-02T10:00:00Z" };
+    await act(async () => answer(jsonResponse(200, state.stack)));
+    await screen.findByText(/Saved\. Deploy/);
+    expect(compose()).toHaveValue("first and more");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it("says so when the connection ends in the middle of an operation", async () => {
+    editor({ stack, stop: () => ndjson([{ type: "output", text: "Stopping web" }]) });
+    await userEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/connection ended.*may still be running/);
+    expect(screen.getByText(/Stopping web/)).toBeInTheDocument();
+  });
+
+  it("asks before unsaved text is left behind", async () => {
+    editor({ stack });
+    await screen.findByRole("textbox", { name: "compose.yaml" });
+    edit("mine");
+    await userEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/hosts/local/stacks/web");
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/elsewhere");
+  });
+});
+
+describe("AdoptPage on a bad connection", () => {
+  it("says so when the deploy loses its connection", async () => {
+    renderRoutes("/hosts/local/stacks/external/legacy/adopt", (url, init) => {
+      if (url.endsWith("/adopt-preview"))
+        return jsonResponse(200, { compose: "services: {}", env: "", source: "host", warnings: [], unreadable: [] });
+      if (url.endsWith("/stacks/validate")) return jsonResponse(200, okValidation);
+      if (url === "/api/hosts/local/stacks" && init.method === "POST") return jsonResponse(201, { ...stack, name: "legacy" });
+      return ndjson([{ type: "output", text: "Pulling" }]);
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Adopt and deploy" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/connection ended/);
+    expect(screen.getByRole("link", { name: "Open the stack" })).toBeInTheDocument();
+  });
+});
+
+describe("an action that ends after the user went to another page", () => {
+  /** Holds the answer to one request back until the user has left. */
+  function held(answer: () => Response) {
+    let release = () => {};
+    const response = new Promise<Response>((resolve) => (release = () => resolve(answer())));
+    return { response, release: () => act(async () => release()) };
+  }
+  async function leave(ask = false) {
+    await userEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    if (ask) await userEvent.click(screen.getByRole("button", { name: "Leave" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/elsewhere");
+  }
+  const staysAway = () => expect(screen.getByTestId("where").textContent).toBe("/elsewhere");
+
+  it("adopting a stack", async () => {
+    const deploy = held(() => ndjson([{ type: "done" }]));
+    const fetch = renderRoutes("/hosts/local/stacks/external/legacy/adopt", (url, init) => {
+      if (url.endsWith("/adopt-preview"))
+        return jsonResponse(200, { compose: "services: {}", env: "", source: "host", warnings: [], unreadable: [] });
+      if (url.endsWith("/stacks/validate")) return jsonResponse(200, okValidation);
+      if (url.endsWith("/deploy")) return deploy.response;
+      if (init.method === "POST") return jsonResponse(201, { ...stack, name: "legacy" });
+      return jsonResponse(200, stack);
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Adopt and deploy" }));
+    await waitFor(() => expect(calls(fetch, "POST", "/api/hosts/local/stacks/legacy/deploy")).toHaveLength(1));
+    await leave();
+    await deploy.release();
+    expect(await screen.findByText("Adopted and deployed legacy.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/hosts/local/stacks/legacy");
+    staysAway();
+  });
+
+  it("removing a stack", async () => {
+    const remove = held(() => ndjson([{ type: "done", kept: ["data"] }]));
+    renderRoutes("/hosts/local/stacks/web", (url, init) => {
+      if (init.method === "DELETE") return remove.response;
+      if (url.endsWith("/stacks/validate")) return jsonResponse(200, okValidation);
+      return url === "/api/hosts/local/stacks/web" ? jsonResponse(200, stack) : jsonResponse(200, { runner, stacks: [summary], external: [] });
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Remove/ }));
+    await leave();
+    await remove.release();
+    expect(await screen.findByText("Removed web. Kept on the host: data.")).toBeInTheDocument();
+    staysAway();
+  });
+
+  it("removing an external stack", async () => {
+    const remove = held(() => jsonResponse(200, { failed: [] }));
+    renderRoutes("/hosts/local/stacks/external/legacy", (_url, init) => (init.method === "DELETE" ? remove.response : jsonResponse(200, detail)));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove legacy?" });
+    await userEvent.type(within(dialog).getByRole("textbox"), "legacy");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await leave();
+    await remove.release();
+    expect(await screen.findByText("Removed legacy.")).toBeInTheDocument();
+    staysAway();
+  });
+
+  it.each(["new", "existing"])("Save and deploy of the %s stack saves, and deploys nothing", async (kind) => {
+    const save = held(() => jsonResponse(200, { ...stack, compose: "mine" }));
+    const fetch = renderRoutes(`/hosts/local/stacks/${kind === "new" ? "_new" : "web"}`, (url, init) => {
+      if (url.endsWith("/stacks/validate")) return jsonResponse(200, okValidation);
+      if (init.method === "PUT" || init.method === "POST") return url.endsWith("/deploy") ? ndjson([{ type: "done" }]) : save.response;
+      return url === "/api/hosts/local/stacks/web" ? jsonResponse(200, stack) : jsonResponse(200, { runner, stacks: [], external: [] });
+    });
+    const text = await screen.findByRole("textbox", { name: "compose.yaml" });
+    if (kind === "new") await userEvent.type(screen.getByLabelText(/Name/), "web");
+    fireEvent.change(text, { target: { value: "mine" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save and deploy" })).toBeEnabled(), { timeout: 3000 });
+    await userEvent.click(screen.getByRole("button", { name: "Save and deploy" }));
+    await leave(true);
+    await save.release();
+    expect(await screen.findByText(/Saved web, but did not deploy it/)).toBeInTheDocument();
+    staysAway();
+    expect(calls(fetch, "POST", "/api/hosts/local/stacks/web/deploy")).toHaveLength(0);
+  });
+});
+
+describe("an operation that runs on a stack", () => {
+  const answer: Handler = (url) => {
+    if (url.endsWith("/stacks/validate")) return jsonResponse(200, okValidation);
+    if (url === "/api/hosts/local/stacks/web") return jsonResponse(200, stack);
+    if (url.includes("/external-stacks/")) return jsonResponse(200, detail);
+    return jsonResponse(200, { runner, stacks: [summary, { ...summary, name: "api" }], external: [{ ...detail, containers: undefined }] });
+  };
+  const says = (name: string, running: boolean, host = "local") => act(() => noteStackRunning(host, name, running));
+
+  it("shows on the stack page and blocks its operations until it ended", async () => {
+    renderRoutes("/hosts/local/stacks/web", answer);
+    await screen.findByRole("button", { name: "Stop" });
+    says("web", true, "other-host");
+    says("api", true);
+    expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
+    says("web", true);
+    expect(screen.getByText("Operation running")).toBeInTheDocument();
+    for (const name of ["Deploy", "Pull and redeploy", "Stop", "Restart", "Remove"])
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Stop" })).toHaveAttribute("title", STACK_RUNNING);
+    says("web", false);
+    expect(screen.queryByText("Operation running")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
+  });
+
+  it("calls this page's own operation by its name", async () => {
+    let finish = () => {};
+    const done = new Promise<Response>((resolve) => (finish = () => resolve(ndjson([{ type: "done" }]))));
+    renderRoutes("/hosts/local/stacks/web", (url, init) => (url.endsWith("/stop") ? done : answer(url, init)));
+    await userEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    says("web", true);
+    expect(screen.getAllByText("Stopping…").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Operation running")).not.toBeInTheDocument();
+    await act(async () => finish());
+    await screen.findByText("Done.");
+    // The stream says a moment later that it ended.
+    expect(screen.queryByText("Operation running")).not.toBeInTheDocument();
+    says("web", false);
+    says("web", true); // now someone else's
+    expect(screen.getByText("Operation running")).toBeInTheDocument();
+  });
+
+  it("shows in the list and holds the bulk buttons back", async () => {
+    renderRoutes("/hosts/local/stacks", answer);
+    const row = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
+    says("web", true);
+    expect(row).toHaveTextContent("Operation running");
+    expect(screen.getByRole("link", { name: "api" }).closest("tr")).not.toHaveTextContent("Operation running");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select web" }));
+    const bar = screen.getByRole("region", { name: "Selected items" });
+    expect(within(bar).getByRole("button", { name: "Stop" })).toBeDisabled();
+    expect(within(bar).getByRole("button", { name: "Stop" })).toHaveAttribute("title", STACK_RUNNING);
+    says("web", false);
+    expect(within(bar).getByRole("button", { name: "Stop" })).toBeEnabled();
+  });
+
+  it("blocks the buttons of an external stack", async () => {
+    renderRoutes("/hosts/local/stacks/external/legacy", answer);
+    await screen.findByRole("button", { name: "Stop" });
+    says("legacy", true);
+    for (const name of ["Stop", "Remove", "Adopt"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+  });
+});
+
+describe("stacks while the host is away", () => {
+  const away = [{ ...hosts[0], status: "offline" }];
+
+  it("offers no operation, but removes the record", async () => {
+    mockFetch((url) => {
+      if (url === "/api/hosts") return jsonResponse(200, away);
+      if (url.endsWith("/stacks/validate")) return jsonResponse(200, okValidation);
+      return url === "/api/hosts/local/stacks/web" ? jsonResponse(200, stack) : jsonResponse(200, { runner, stacks: [summary], external: [] });
+    });
+    renderWithProviders(
+      <Routes>
+        <Route path="/hosts/:hostId/stacks/:name" element={<StackEditorPage />} />
+      </Routes>,
+      "/hosts/local/stacks/web",
+    );
+    const stop = await screen.findByRole("button", { name: "Stop" });
+    await waitFor(() => expect(stop).toBeDisabled());
+    expect(stop).toHaveAttribute("title", "The host is not connected");
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove record" })).toBeInTheDocument();
+  });
+
+  it("keeps an external stack on screen when a refresh fails", async () => {
+    let down = false;
+    renderRoutes("/hosts/local/stacks/external/legacy", () => (down ? jsonResponse(500, { error: "bad gateway" }) : jsonResponse(200, detail)));
+    await screen.findByRole("link", { name: "legacy-web-1" });
+    down = true;
+    await refetchAll();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not refreshed: bad gateway");
+    expect(screen.getByRole("link", { name: "legacy-web-1" })).toBeInTheDocument();
   });
 });

@@ -35,6 +35,7 @@ function renderPage(query = "") {
 describe("ImageDetailPage", () => {
   it("shows info, history and untags one tag", async () => {
     const fetchFn = mockFetch((url, init) => {
+      if (url === "/api/hosts") return jsonResponse(200, []);
       if (init.method === "DELETE") return jsonResponse(200, { untagged: ["app:latest"], deleted: [] });
       if (url.endsWith("/history")) return jsonResponse(200, history);
       return jsonResponse(200, inspect);
@@ -55,5 +56,13 @@ describe("ImageDetailPage", () => {
 
     await user.click(screen.getByRole("tab", { name: "History" }));
     expect(await screen.findByText("ADD rootfs.tar /")).toBeInTheDocument();
+  });
+
+  it("switches Untag off while the host is away, and says why", async () => {
+    mockFetch((url) => jsonResponse(200, url === "/api/hosts" ? [{ id: "local", name: "atlas", status: "offline" }] : inspect));
+    renderPage();
+    const untag = await screen.findByRole("button", { name: "Untag app:latest" });
+    await vi.waitFor(() => expect(untag).toBeDisabled());
+    expect(untag).toHaveAttribute("title", "The host is not connected");
   });
 });

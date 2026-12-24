@@ -1,9 +1,11 @@
 package settings
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,7 +154,7 @@ func TestMemoryOnly(t *testing.T) {
 	}
 	v := Defaults()
 	v.ConsoleIdleMinutes = 0
-	if err := s.Update(context.Background(), v); err != nil || s.Get().ConsoleIdle() != 0 {
+	if err := s.Update(context.Background(), v); err != nil || s.Get().ConsoleIdleMinutes != 0 {
 		t.Fatalf("%v %+v", err, s.Get())
 	}
 }
@@ -408,5 +410,28 @@ func TestInvalidMetricsRowFallsBack(t *testing.T) {
 	want.MetricsLiveSeconds = 10
 	if s.Get() != want {
 		t.Fatalf("got %+v, want %+v", s.Get(), want)
+	}
+}
+
+// The templates address may carry a token: neither the settings nor a
+// refused row put it in the log (auth-access-5).
+func TestTemplatesURLNotLogged(t *testing.T) {
+	var out bytes.Buffer
+	v := Defaults()
+	v.TemplatesURL = "https://user:pw@git.example.com/list.json?token=hush"
+	slog.New(slog.NewJSONHandler(&out, nil)).Info("server settings changed", "settings", v)
+	if s := out.String(); strings.Contains(s, "hush") || strings.Contains(s, "pw") ||
+		!strings.Contains(s, `"templatesUrl":"git.example.com"`) || !strings.Contains(s, `"sessionTtlHours":168`) {
+		t.Fatalf("logged %s", s)
+	}
+	out.Reset()
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
+	defer slog.SetDefault(old)
+	if got := fromRows(map[string]string{"server.templatesUrl": `"ftp://git.example.com/?token=hush"`}); got.TemplatesURL != "" {
+		t.Fatalf("accepted %q", got.TemplatesURL)
+	}
+	if s := out.String(); strings.Contains(s, "hush") || !strings.Contains(s, "templatesUrl") {
+		t.Fatalf("logged %s", s)
 	}
 }

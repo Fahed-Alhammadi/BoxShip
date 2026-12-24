@@ -4,9 +4,11 @@
 import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import { api, ApiError, getCsrfToken, send } from "./client";
+import { api, ApiError, request, send } from "./client";
+import { noteVersion, useLivePoll } from "./live";
 import type {
   HostUpdates,
+  StackRollback,
   SystemUpdate,
   UpdateJob,
   UpdateJobStarted,
@@ -21,6 +23,10 @@ export interface QueryLike<T> {
   data: T | undefined;
   error: Error | null;
   isPending: boolean;
+  /** When the data was last read, in ms (0 = never). */
+  dataUpdatedAt: number;
+  isFetching: boolean;
+  refetch: () => unknown;
 }
 
 const enc = encodeURIComponent;
@@ -84,6 +90,7 @@ export function normalizeHostUpdates(v: unknown, hostId: string): HostUpdates {
   return {
     summary: normalizeHostSummary(d.summary, hostId),
     targets: arr<UpdateTarget>(d.targets).map((t) => ({ ...t, containers: arr(t.containers) })),
+    stackRollbacks: arr<StackRollback>(d.stackRollbacks).map((r) => ({ ...r, services: arr(r.services) })),
   };
 }
 
@@ -108,7 +115,11 @@ function normalizeSystem(v: unknown): SystemUpdate {
 export function useUpdatesSummary(): QueryLike<UpdatesSummary> {
   return useQuery({
     queryKey: updatesSummaryKey,
-    queryFn: async () => normalizeSummary(await api.get<unknown>("/updates/summary")),
+    queryFn: async () => {
+      const summary = normalizeSummary(await api.get<unknown>("/updates/summary"));
+      noteVersion("summary", summary.boxShip.current);
+      return summary;
+    },
     refetchInterval: SUMMARY_POLL_MS,
     staleTime: 10_000,
   });
@@ -130,6 +141,8 @@ export interface UpdateIndex {
   byContainer: Map<string, UpdateTarget>;
   byImage: Map<string, UpdateTarget[]>;
   byStack: Map<string, UpdateTarget[]>;
+  /** What Roll back does, by stack name. */
+  rollbackByStack: Map<string, StackRollback>;
 }
 
 function push<K>(m: Map<K, UpdateTarget[]>, k: K, t: UpdateTarget) {
@@ -139,7 +152,7 @@ function push<K>(m: Map<K, UpdateTarget[]>, k: K, t: UpdateTarget) {
 }
 
 /** Builds the lookup maps (pure; exported for tests). */
-export function indexTargets(targets: UpdateTarget[]): UpdateIndex {
+export function indexTargets(targets: UpdateTarget[], stackRollbacks: StackRollback[] = []): UpdateIndex {
   const byContainer = new Map<string, UpdateTarget>();
   const byImage = new Map<string, UpdateTarget[]>();
   const byStack = new Map<string, UpdateTarget[]>();
@@ -150,13 +163,13 @@ export function indexTargets(targets: UpdateTarget[]): UpdateIndex {
       if (c.stack) push(byStack, c.stack, t);
     }
   }
-  return { byContainer, byImage, byStack };
+  return { byContainer, byImage, byStack, rollbackByStack: new Map(stackRollbacks.map((r) => [r.stack, r])) };
 }
 
 /** Derived from useHostUpdates. */
 export function useUpdateIndex(hostId: string): UpdateIndex {
   const { data } = useHostUpdates(hostId);
-  return useMemo(() => indexTargets(data?.targets ?? []), [data]);
+  return useMemo(() => indexTargets(data?.targets ?? [], data?.stackRollbacks), [data]);
 }
 
 /** A target offers an update (available or pulled). */
@@ -270,19 +283,11 @@ export function parseRetryAfter(v: string | null, now = Date.now()): number {
  * (RateLimitedError), which the page turns into "try again in N s".
  */
 async function postCheck(path: string, body?: unknown): Promise<void> {
-  const headers: Record<string, string> = { "X-Requested-With": "boxship", "X-CSRF-Token": getCsrfToken() };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  let res: Response;
-  try {
-    res = await fetch("/api" + path, {
-      method: "POST",
-      headers,
-      credentials: "same-origin",
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-  } catch {
-    throw new ApiError(0, "cannot reach the server");
-  }
+  const res = await request(
+    "POST",
+    path,
+    body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } },
+  );
   if (res.ok) return;
   let message = `request failed (${res.status})`;
   try {
@@ -358,8 +363,9 @@ export function updateStack(hostId: string, name: string, services?: Record<stri
   return api.post<UpdateJobStarted>(`${stackBase(hostId, name)}/update`, services ? { services } : {});
 }
 
-export function rollbackStack(hostId: string, name: string) {
-  return api.post<UpdateJobStarted>(`${stackBase(hostId, name)}/rollback`);
+/** services: the ones the user confirmed; the server refuses (409) when others would go back now. */
+export function rollbackStack(hostId: string, name: string, services?: string[]) {
+  return api.post<UpdateJobStarted>(`${stackBase(hostId, name)}/rollback`, services ? { services } : undefined);
 }
 
 export function forgetStackRollback(hostId: string, name: string): Promise<void> {
@@ -450,30 +456,17 @@ export class PlanChangedError extends ApiError {
  * (older callers). A 409 with code "plan-changed" throws PlanChangedError.
  */
 export async function updateAllOnHost(hostId: string, items?: PlanChoice[]): Promise<UpdateJobStarted> {
-  const headers: Record<string, string> = {
-    "X-Requested-With": "boxship",
-    "X-CSRF-Token": getCsrfToken(),
-    "Content-Type": "application/json",
-  };
-  let res: Response;
-  try {
-    res = await fetch(`/api${hostBase(hostId)}/updates/all`, {
-      method: "POST",
-      headers,
-      credentials: "same-origin",
-      body: JSON.stringify(items ? { items } : {}),
-    });
-  } catch {
-    throw new ApiError(0, "cannot reach the server");
-  }
+  const res = await request("POST", `${hostBase(hostId)}/updates/all`, {
+    body: JSON.stringify(items ? { items } : {}),
+    headers: { "Content-Type": "application/json" },
+  });
   let data: Record<string, unknown> = {};
   try {
     data = obj(await res.json());
   } catch {
     // no body
   }
-  // Like postCheck, this skips client.send (it drops the error code), so
-  // the caller refreshes the update queries itself.
+  // Not client.send: it drops the error code.
   if (res.ok) return { jobId: str(data.jobId) };
   const message = str(data.error) || `request failed (${res.status})`;
   if (res.status === 409 && data.code === "plan-changed") throw new PlanChangedError(message);
@@ -517,9 +510,11 @@ export const backupsKey = ["system", "backups"] as const;
 
 /** The database backups (admins). */
 export function useBackups(enabled: boolean) {
+  const poll = useLivePoll(60_000, false);
   return useQuery({
     queryKey: backupsKey,
     enabled,
+    refetchInterval: poll,
     queryFn: async (): Promise<BackupList> => {
       const raw = await api.get<Partial<BackupList> | null>("/system/backups");
       return { folder: raw?.folder ?? "", backups: Array.isArray(raw?.backups) ? raw.backups : [] };

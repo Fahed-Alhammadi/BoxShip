@@ -1,10 +1,11 @@
 // Delete your own account: explains what goes, asks for the password (and a
 // code with two-factor sign-in on). The server refuses the last admin (409):
 // the message stays and the button is disabled.
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { deleteAccount } from "../../api/account";
 import { ApiError } from "../../api/client";
 import { Button, ErrorBanner } from "../../components/ui";
+import { useDialogFocus } from "../../components/useDialogFocus";
 import { CodeField, Field } from "./Field";
 
 interface Props {
@@ -15,26 +16,13 @@ interface Props {
 }
 
 export function DeleteAccountDialog({ username, twoFactor, onCancel, onDeleted }: Props) {
-  const ref = useRef<HTMLFormElement>(null);
+  const { ref, onKeyDown } = useDialogFocus<HTMLFormElement>(onCancel, "input");
   const titleId = useId();
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("input")?.focus();
-    return () => previous?.focus?.();
-  }, []);
-
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onCancel();
-    }
-  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -48,7 +36,7 @@ export function DeleteAccountDialog({ username, twoFactor, onCancel, onDeleted }
         setError({ message: err.message, field: err.field });
         if (err.status === 409) setBlocked(true);
       } else {
-        setError({ message: "could not delete the account" });
+        setError({ message: "Could not delete the account." });
       }
     } finally {
       setBusy(false);
@@ -56,16 +44,17 @@ export function DeleteAccountDialog({ username, twoFactor, onCancel, onDeleted }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onCancel}>
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onCancel}>
       <form
         ref={ref}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => void onSubmit(e)}
-        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-surface p-5 shadow-2xl"
+        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
       >
         <h2 id={titleId} className="text-base font-semibold">
           Delete account

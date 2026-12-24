@@ -50,7 +50,7 @@ describe("TimeSeriesChart", () => {
     const { container } = render(<TimeSeriesChart {...props} />);
     const html = container.innerHTML;
     expect(html).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsl\(/i);
-    expect(html).toContain("text-accent");
+    expect(html).toContain("text-chart-1");
     for (const el of container.querySelectorAll("[class*='orange']")) expect(el.getAttribute("class")).toMatch(/dark:text-orange/);
   });
 

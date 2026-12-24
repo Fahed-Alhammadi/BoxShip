@@ -1,8 +1,6 @@
 // Two-factor sign-in: set up with a QR code and a first code, recovery
 // codes, regenerate them, turn it off.
 import { useState, type FormEvent, type ReactNode } from "react";
-import { settingsPage } from "../../components/SettingsList";
-import { ShieldCheck } from "lucide-react";
 import {
   disableTwoFactor,
   enableTwoFactor,
@@ -12,8 +10,9 @@ import {
 } from "../../api/account";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/context";
+import { ActionPanel, FormSection, PanelFoot, SettingsHeader, settingsPage } from "../../components/SettingsList";
 import { Badge, Button, ErrorBanner } from "../../components/ui";
-import { AccountHeader, BackLink, Card, CodeField, Field } from "./Field";
+import { accountParent, CodeField, Field } from "./Field";
 import { RecoveryCodesPanel } from "./RecoveryCodesPanel";
 
 type View =
@@ -30,7 +29,7 @@ interface FormError {
 }
 
 function toFormError(err: unknown): FormError {
-  return err instanceof ApiError ? { message: err.message, field: err.field } : { message: "something went wrong" };
+  return err instanceof ApiError ? { message: err.message, field: err.field } : { message: "Something went wrong." };
 }
 
 /** The secret in groups of four, easier to type. */
@@ -72,7 +71,7 @@ export function TwoFactorPage() {
   }
 
   const cancel = (
-    <Button className="h-9" onClick={() => go({ kind: "idle" })}>
+    <Button onClick={() => go({ kind: "idle" })}>
       Cancel
     </Button>
   );
@@ -83,26 +82,33 @@ export function TwoFactorPage() {
   } else if (view.kind === "password") {
     body = (
       <form onSubmit={(e) => void submit(e, async () => go({ kind: "scan", setup: await setupTwoFactor(password) }))}>
-        <Card>
-          <p className="text-sm text-muted">Enter your password to start. You need an authenticator app on your phone.</p>
-          {error && <ErrorBanner>{error.message}</ErrorBanner>}
-          <Field
-            id="password"
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            required
-            invalid={error?.field === "password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            {cancel}
-            <Button type="submit" variant="primary" className="h-9" disabled={busy}>
-              Continue
-            </Button>
+        <FormSection
+          title="Set up"
+          description="Enter your password to start. You need an authenticator app on your phone."
+          foot={
+            <PanelFoot note={null}>
+              {cancel}
+              <Button type="submit" variant="primary" disabled={busy}>
+                Continue
+              </Button>
+            </PanelFoot>
+          }
+        >
+          <div className="max-w-md space-y-4">
+            {error && <ErrorBanner>{error.message}</ErrorBanner>}
+            <Field
+              id="password"
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              required
+              autoFocus
+              invalid={error?.field === "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </div>
-        </Card>
+        </FormSection>
       </form>
     );
   } else if (view.kind === "scan") {
@@ -117,20 +123,31 @@ export function TwoFactorPage() {
           })
         }
       >
-        <Card>
-          <ol className="list-decimal space-y-4 pl-5 text-sm">
-            <li className="space-y-2">
-              <p>Scan this QR code with your authenticator app.</p>
+        <FormSection
+          title="Set up"
+          description="Two steps, then every sign-in asks for a code."
+          foot={
+            <PanelFoot note={null}>
+              {cancel}
+              <Button type="submit" variant="primary" disabled={busy}>
+                Turn on
+              </Button>
+            </PanelFoot>
+          }
+        >
+          <ol className="grid list-inside list-decimal gap-6 text-sm marker:font-medium sm:grid-cols-2">
+            <li className="[&>*+*]:mt-3">
+              <span className="font-medium">Scan this QR code with your authenticator app.</span>
               <img
                 src={setup.qr}
                 alt="QR code for your authenticator app"
                 width={200}
                 height={200}
-                className="rounded-lg border border-line bg-white p-2 shadow-xs"
+                className="block rounded-md border border-line bg-white p-2"
               />
               <p className="text-muted">Can't scan it? Enter this key in the app instead:</p>
               <div className="flex flex-wrap items-center gap-2">
-                <code aria-label="Setup key" className="rounded-md bg-idle-bg px-2 py-1 font-mono text-sm break-all">
+                <code aria-label="Setup key" className="rounded-md bg-bg px-2 py-1 font-mono text-code break-all">
                   {grouped(setup.secret)}
                 </code>
                 <Button
@@ -145,8 +162,8 @@ export function TwoFactorPage() {
                 </Button>
               </div>
             </li>
-            <li className="space-y-2">
-              <p>Enter the 6-digit code the app shows.</p>
+            <li className="[&>*+*]:mt-3">
+              <span className="font-medium">Enter the 6-digit code the app shows.</span>
               {error && <ErrorBanner>{error.message}</ErrorBanner>}
               <Field
                 id="code"
@@ -164,13 +181,7 @@ export function TwoFactorPage() {
               />
             </li>
           </ol>
-          <div className="flex justify-end gap-2">
-            {cancel}
-            <Button type="submit" variant="primary" className="h-9" disabled={busy}>
-              Turn on
-            </Button>
-          </div>
-        </Card>
+        </FormSection>
       </form>
     );
   } else if (view.kind === "regenerate" || view.kind === "disable") {
@@ -190,79 +201,82 @@ export function TwoFactorPage() {
           })
         }
       >
-        <Card>
-          <p className="text-sm text-muted">
-            {regenerate
+        <FormSection
+          title={regenerate ? "New recovery codes" : "Turn off two-factor sign-in"}
+          description={
+            regenerate
               ? "You get 10 new recovery codes; the old ones stop working."
-              : "Signing in will need only your password. Confirm with your password and a code."}
-          </p>
-          {error && <ErrorBanner>{error.message}</ErrorBanner>}
-          <Field
-            id="password"
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            required
-            invalid={error?.field === "password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <CodeField value={code} onChange={setCode} invalid={error?.field === "code"} />
-          <div className="flex justify-end gap-2">
-            {cancel}
-            <Button type="submit" variant={regenerate ? "primary" : "danger"} className="h-9" disabled={busy}>
-              {regenerate ? "Get new codes" : "Turn off"}
-            </Button>
+              : "Signing in will need only your password. Confirm with your password and a code."
+          }
+          foot={
+            <PanelFoot note={null}>
+              {cancel}
+              <Button type="submit" variant={regenerate ? "primary" : "danger"} disabled={busy}>
+                {regenerate ? "Get new codes" : "Turn off"}
+              </Button>
+            </PanelFoot>
+          }
+        >
+          <div className="max-w-md space-y-4">
+            {error && <ErrorBanner>{error.message}</ErrorBanner>}
+            <Field
+              id="password"
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              required
+              autoFocus
+              invalid={error?.field === "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <CodeField value={code} onChange={setCode} invalid={error?.field === "code"} />
           </div>
-        </Card>
+        </FormSection>
       </form>
     );
   } else if (enabled) {
     body = (
-      <Card>
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium">Two-factor sign-in</span>
-          <Badge tone="ok">On</Badge>
-        </div>
-        <p className="text-sm text-muted">
-          Signing in needs your password and a code from your authenticator app.{" "}
-          <span className={left <= 3 ? "font-medium text-warn" : ""}>
-            {left === 1 ? "1 recovery code left." : `${left} recovery codes left.`}
-          </span>
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button className="h-9" onClick={() => go({ kind: "regenerate" })}>
-            New recovery codes
-          </Button>
-          <Button variant="danger" className="h-9" onClick={() => go({ kind: "disable" })}>
+      <>
+        <ActionPanel
+          title="Recovery codes"
+          description={
+            <span className={left <= 3 ? "font-medium text-warn" : ""}>
+              {left === 1 ? "1 recovery code left." : `${left} recovery codes left.`}
+            </span>
+          }
+        >
+          <Button onClick={() => go({ kind: "regenerate" })}>New recovery codes</Button>
+        </ActionPanel>
+        <ActionPanel title="Turn off two-factor sign-in" description="Signing in will need only your password.">
+          <Button variant="danger" onClick={() => go({ kind: "disable" })}>
             Turn off
           </Button>
-        </div>
-      </Card>
+        </ActionPanel>
+      </>
     );
   } else {
     body = (
-      <Card>
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium">Two-factor sign-in</span>
-          <Badge tone="idle">Off</Badge>
-        </div>
-        <p className="text-sm text-muted">
-          Protect your account with a second step at sign-in: a 6-digit code from an authenticator app on your phone. You
-          also get recovery codes in case you lose the phone.
-        </p>
-        <Button variant="primary" className="h-9 w-full" onClick={() => go({ kind: "password" })}>
+      <ActionPanel
+        title="Protect your account with a second step"
+        description="Signing in then also asks for a 6-digit code from an authenticator app on your phone. You get recovery codes in case you lose the phone."
+      >
+        <Button variant="primary" onClick={() => go({ kind: "password" })}>
           Set up
         </Button>
-      </Card>
+      </ActionPanel>
     );
   }
 
   return (
     <section className={settingsPage.narrow}>
-      <BackLink to="/settings/account">Account</BackLink>
-      <AccountHeader icon={<ShieldCheck />} title="Two-factor authentication" />
-      {body}
+      <SettingsHeader
+        title="Two-factor authentication"
+        parent={accountParent}
+        badges={<Badge tone={enabled ? "ok" : "idle"}>{enabled ? "On" : "Off"}</Badge>}
+        description={enabled ? "Signing in needs your password and a code from your authenticator app." : undefined}
+      />
+      <div className="space-y-4">{body}</div>
     </section>
   );
 }

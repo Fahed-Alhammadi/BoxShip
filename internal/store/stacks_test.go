@@ -60,9 +60,6 @@ func TestStacksCRUD(t *testing.T) {
 	if err != nil || len(list) != 2 || list[0].Name != "api" || list[1].Name != "web" {
 		t.Fatalf("list %+v %v", list, err)
 	}
-	if n, _ := s.CountStacks(ctx, LocalHostID); n != 2 {
-		t.Fatalf("count %d", n)
-	}
 
 	// Optimistic update.
 	later := now.Add(time.Minute)

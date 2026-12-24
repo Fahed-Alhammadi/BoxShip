@@ -37,11 +37,12 @@ BUILT_IMG="${PREFIX}-built:1"
 SELF="${PREFIX}self"       # the compose project the server's container claims
 WEB="${PREFIX}web"         # stacks (= compose projects)
 BUILDP="${PREFIX}build"
+HOMEP="${PREFIX}home"
 PRIVP="${PREFIX}priv"
 EXTP="${PREFIX}ext"
 AGENTP="${PREFIX}agentweb"
 TPLP="${PREFIX}wp"
-PROJECTS=("$WEB" "$BUILDP" "$PRIVP" "$EXTP" "$AGENTP" "$TPLP")
+PROJECTS=("$WEB" "$HOMEP" "$BUILDP" "$PRIVP" "$EXTP" "$AGENTP" "$TPLP")
 REG_IMG=""                 # the image pushed to the registry, once known
 PULLED=()                  # public images this test pulled (removed at the end)
 SOFT_FAILS=()
@@ -71,7 +72,7 @@ cleanup() {
   for p in "${PROJECTS[@]}"; do
     docker compose -p "$p" down --volumes --remove-orphans >/dev/null 2>&1 || true
     # shellcheck disable=SC2046
-    docker rm -f $(docker ps -aq --filter "label=com.docker.compose.project=$p") >/dev/null 2>&1 || true
+    docker rm -fv $(docker ps -aq --filter "label=com.docker.compose.project=$p") >/dev/null 2>&1 || true
     # shellcheck disable=SC2046
     docker volume rm -f $(docker volume ls -q --filter "label=com.docker.compose.project=$p") >/dev/null 2>&1 || true
     # shellcheck disable=SC2046
@@ -289,6 +290,32 @@ for _ in $(seq 1 20); do [ "$(as_root cat "$STACKS/$WEB/data/hello")" = bye ] &&
 [ "$(as_root cat "$STACKS/$WEB/data/hello")" = bye ] || fail "data/hello is '$(as_root cat "$STACKS/$WEB/data/hello")' after the redeploy, want bye"
 [ "$(as_root cat "$STACKS/$WEB/compose.yaml")" = "$(cat "$WORK/web.yaml")" ] || fail "compose.yaml on disk was not rewritten from the database"
 
+step "a home folder: refused without HOME in .env, the same host folder on every deploy with it"
+cat >"$WORK/home.yaml" <<'EOF'
+services:
+  app:
+    image: busybox:latest
+    init: true
+    command: ["sleep", "3600"]
+    volumes:
+      - ~/config:/config
+      - ${HOME}/more:/more
+EOF
+create_stack "$HOMEP" "$WORK/home.yaml" ""
+want 400 "create $HOMEP without HOME"
+jq -e '[.errors[] | select(.code == "home" and .line > 0 and (.message | contains("HOME=/home/you")))] | length == 2' <<<"$BODY" >/dev/null || fail "the refusal does not say what to write: $BODY"
+create_stack "$HOMEP" "$WORK/home.yaml" "HOME=$STACKS/home-of-smoke"$'\n'
+want 201 "create $HOMEP"
+for round in first second; do
+  stack_op POST "/hosts/local/stacks/$HOMEP/deploy"
+  HOME_CID="$(cid "$HOMEP")"
+  got="$(docker inspect -f '{{range .Mounts}}{{.Source}}{{"\n"}}{{end}}' "$HOME_CID" | sed '/^$/d' | sort | tr '\n' ' ')"
+  [ "$got" = "$STACKS/home-of-smoke/config $STACKS/home-of-smoke/more " ] || fail "$round deploy mounts: $got"
+  if [ "$round" = first ]; then HOME_FIRST="$HOME_CID"; fi
+done
+[ "$HOME_CID" = "$HOME_FIRST" ] || fail "a second deploy of the same files recreated the container"
+stack_op DELETE "/hosts/local/stacks/$HOMEP"
+
 step "stop, start and restart find the project by name (its files removed from the folder first)"
 as_root rm -f "$STACKS/$WEB/compose.yaml" "$STACKS/$WEB/.env" "$STACKS/$WEB/compose.override.yaml"
 stack_op POST "/hosts/local/stacks/$WEB/stop"
@@ -503,7 +530,7 @@ grep -qF "/opt/boxship/stacks:/opt/boxship/stacks" <<<"$reason" || fail "no moun
 echo "    $reason"
 call DELETE "/hosts/$AH2"
 want 204 "remove the second agent's host"
-docker rm -f "$AGENT2" >/dev/null
+docker rm -fv "$AGENT2" >/dev/null
 
 step "remove $WEB with volumes: containers and named volume gone, compose.yaml and .env gone, data/ kept and listed"
 stack_op DELETE "/hosts/local/stacks/$WEB?volumes=1"

@@ -21,9 +21,6 @@ func newNDJSON(w http.ResponseWriter) *ndjson {
 	return &ndjson{w: w, rc: http.NewResponseController(w), enc: json.NewEncoder(w)}
 }
 
-// Started reports whether the first line has been sent.
-func (n *ndjson) Started() bool { return n.started }
-
 // Send writes v as one line and flushes it.
 func (n *ndjson) Send(v any) error {
 	if !n.started {

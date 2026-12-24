@@ -4,7 +4,7 @@ import { availableRanges, DEFAULT_RETENTION_HOURS, isProcNote, PROC_COMPOSE_LINE
 import { useServerSettings } from "../../api/settings";
 import type { MetricsRange } from "../../api/types";
 import { AuthContext } from "../../auth/context";
-import { Button } from "../ui";
+import { Button, segmented } from "../ui";
 
 // Small pieces shared by the metrics views. No chart code here: the home
 // page (main chunk) imports this file.
@@ -30,7 +30,7 @@ export function useRetentionHours(): number {
 export function RangePicker({ value, onChange, retentionHours }: { value: MetricsRange; onChange: (r: MetricsRange) => void; retentionHours: number }) {
   const ranges = availableRanges(retentionHours);
   return (
-    <div role="radiogroup" aria-label="Time range" className="inline-flex h-10 items-center gap-0.5 rounded-md bg-idle-bg p-0.5 lg:h-8">
+    <div role="radiogroup" aria-label="Time range" className={segmented.box}>
       {ranges.map((r) => {
         const on = r.value === value;
         return (
@@ -40,7 +40,7 @@ export function RangePicker({ value, onChange, retentionHours }: { value: Metric
             role="radio"
             aria-checked={on}
             onClick={() => onChange(r.value)}
-            className={`h-9 cursor-pointer rounded-[5px] px-3 lg:h-7 lg:px-2.5 text-sm font-medium tabular-nums transition-colors ${on ? "bg-surface text-fg shadow-xs" : "text-muted hover:text-fg"}`}
+            className={segmented.item(on)}
           >
             {r.label}
           </button>
@@ -60,7 +60,7 @@ export function clampRange(r: MetricsRange, retentionHours: number): MetricsRang
 export function HistoryOffNote({ compact }: { compact?: boolean }) {
   const isAdmin = useIsAdmin();
   return (
-    <p className={`rounded-md border border-line bg-surface-2 px-3 py-2 text-muted ${compact ? "text-xs" : "text-sm"}`}>
+    <p className={`rounded-md border border-line bg-surface px-3 py-2 text-muted ${compact ? "text-xs" : "text-sm"}`}>
       <span className="font-medium">History is off.</span>{" "}
       {isAdmin ? (
         <>

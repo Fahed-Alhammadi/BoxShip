@@ -8,8 +8,6 @@ export interface YardBox {
   name: string;
   project: string;
   state: BoxState;
-  /** BoxShip's own container: outlined in the brand cyan. */
-  self: boolean;
 }
 
 const STOPPED = new Set(["exited", "created", "dead"]);
@@ -32,11 +30,24 @@ const stateText: Record<BoxState, string> = {
 
 const fill: Record<BoxState, string> = {
   running: "yard-box",
-  update: "yard-box [--yard-fill:var(--box-warn)]",
+  update: "yard-box border-t-[4px] border-shell-accent",
   unhealthy: "yard-box [--yard-fill:var(--box-bad)]",
   paused: "yard-box [--yard-fill:var(--box-idle)]",
   stopped: "rounded-[2px] border-[1.5px] border-dashed border-box-idle",
 };
+
+/** One container as a small shipping box that opens it. Its name and state are the tooltip and the accessible name. */
+export function ShippingBox({ hostId, box, className }: { hostId: string; box: YardBox; className: string }) {
+  const label = `${box.name}: ${stateText[box.state]}`;
+  return (
+    <Link
+      to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(box.id)}`}
+      aria-label={`Box ${label}`}
+      title={label}
+      className={`block ${className} ${fill[box.state]} hover:brightness-110`}
+    />
+  );
+}
 
 /** Piles of boxes, one pile per compose project (a container without one stands alone). */
 export function pileUp(boxes: YardBox[]): [string, YardBox[]][] {
@@ -59,7 +70,7 @@ function Legend({ boxes }: { boxes: YardBox[] }) {
     </li>
   );
   return (
-    <ul className="flex flex-wrap gap-x-6 gap-y-1 border-t border-line px-5 py-3 text-xs text-muted">
+    <ul className="flex flex-wrap gap-x-6 gap-y-1 border-t border-line px-4 py-2 text-xs text-muted">
       {item("running", "Running")}
       {item("update", "Update ready")}
       {item("unhealthy", "Unhealthy")}
@@ -70,9 +81,9 @@ function Legend({ boxes }: { boxes: YardBox[] }) {
 
 /**
  * The yard: every container of a host as one shipping box, piled by
- * project. Blue runs, amber has an update ready, red is unhealthy, a
- * dashed outline is stopped; BoxShip's own box has a cyan outline. The
- * full yard links each box to its container; `mini` is the picture alone.
+ * stack. Blue runs, a cyan lid has an update ready, red is unhealthy, a
+ * dashed outline is stopped: the same on every page. A ring around a box is
+ * only ever the keyboard's focus. The full yard links each box to its container; `mini` is the picture alone.
  */
 export function Yard({ boxes, hostId, mini = false }: { boxes: YardBox[]; hostId: string; mini?: boolean }) {
   const piles = pileUp(boxes);
@@ -88,7 +99,7 @@ export function Yard({ boxes, hostId, mini = false }: { boxes: YardBox[]; hostId
         {piles.map(([name, pile]) => (
           <div key={name} className="flex max-h-[37px] flex-col-reverse flex-wrap content-start gap-[2px]">
             {pile.map((b) => (
-              <span key={b.id} className={`${size} ${fill[b.state]} ${b.self ? "outline-2 outline-box-self" : ""}`} />
+              <span key={b.id} className={`${size} ${fill[b.state]}`} />
             ))}
           </div>
         ))}
@@ -98,20 +109,12 @@ export function Yard({ boxes, hostId, mini = false }: { boxes: YardBox[]; hostId
 
   return (
     <div className="flex h-full flex-col justify-between">
-      <ul aria-label="Containers by project" className="flex flex-wrap items-end gap-x-4 gap-y-5 px-5 pt-6 pb-4 sm:gap-x-5">
+      <ul aria-label="Containers by stack" className="flex flex-wrap items-end gap-x-4 gap-y-5 px-4 pt-5 pb-4 sm:gap-x-5">
         {piles.map(([name, pile]) => (
           <li key={name} className="flex flex-col items-center gap-2">
             <div className="flex max-h-[97px] flex-col-reverse flex-wrap content-start gap-[3px]">
               {pile.map((b) => (
-                <Link
-                  key={b.id}
-                  to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(b.id)}`}
-                  aria-label={`Box ${b.name}: ${stateText[b.state]}`}
-                  title={`${b.name}: ${stateText[b.state]}`}
-                  className={`block ${size} ${fill[b.state]} transition-transform hover:scale-110 ${
-                    b.self ? "outline-2 outline-offset-1 outline-box-self" : ""
-                  }`}
-                />
+                <ShippingBox key={b.id} hostId={hostId} box={b} className={size} />
               ))}
             </div>
             <span className="max-w-24 truncate border-t-2 border-line pt-1.5 text-xs font-medium text-muted">{name}</span>

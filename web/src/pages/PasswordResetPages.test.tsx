@@ -73,7 +73,7 @@ describe("ResetPasswordPage", () => {
     );
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("New password"), "short");
-    await user.type(screen.getByLabelText("Repeat new password"), "short");
+    await user.type(screen.getByLabelText("Confirm new password"), "short");
     await user.click(screen.getByRole("button", { name: "Change password" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Use at least 12 characters.");
 
@@ -83,8 +83,8 @@ describe("ResetPasswordPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("The passwords do not match.");
     expect(fetch.mock.calls.some(([u]) => String(u) === "/api/auth/reset")).toBe(false);
 
-    await user.clear(screen.getByLabelText("Repeat new password"));
-    await user.type(screen.getByLabelText("Repeat new password"), "my own new password");
+    await user.clear(screen.getByLabelText("Confirm new password"));
+    await user.type(screen.getByLabelText("Confirm new password"), "my own new password");
     await user.click(screen.getByRole("button", { name: "Change password" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Password changed. Sign in with your new password.");
     const call = fetch.mock.calls.find(([u]) => String(u) === "/api/auth/reset")!;
@@ -98,7 +98,7 @@ describe("ResetPasswordPage", () => {
     renderAt("/reset-password#token=tok-123", () => jsonResponse(400, { error: "choose a password, not the example value", field: "password" }));
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("New password"), "my own new password");
-    await user.type(screen.getByLabelText("Repeat new password"), "my own new password");
+    await user.type(screen.getByLabelText("Confirm new password"), "my own new password");
     await user.click(screen.getByRole("button", { name: "Change password" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("not the example value");
     expect(screen.getByLabelText("New password")).toHaveAttribute("aria-invalid", "true");
@@ -110,7 +110,7 @@ describe("ResetPasswordPage", () => {
     );
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("New password"), "my own new password");
-    await user.type(screen.getByLabelText("Repeat new password"), "my own new password");
+    await user.type(screen.getByLabelText("Confirm new password"), "my own new password");
     await user.click(screen.getByRole("button", { name: "Change password" }));
     expect(await screen.findByRole("heading", { name: "This link is no longer valid" })).toBeInTheDocument();
     expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();

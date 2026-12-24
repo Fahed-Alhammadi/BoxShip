@@ -20,13 +20,6 @@ const (
 	pendingKeyFile = "agent.key.new"
 )
 
-// LoadOrCreateKey returns the agent's identity key from <dataDir>/agent.key
-// (PKCS#8 PEM, mode 0600), creating it on first use. A key file readable by
-// others is refused: the key is the host's identity.
-func LoadOrCreateKey(dataDir string) (ed25519.PrivateKey, error) {
-	return loadOrCreateKeyFile(filepath.Join(dataDir, KeyFile))
-}
-
 // loadKey reads an existing key file; fs.ErrNotExist when there is none.
 func loadKey(path string) (ed25519.PrivateKey, error) {
 	st, err := os.Stat(path)
@@ -58,6 +51,9 @@ func loadKey(path string) (ed25519.PrivateKey, error) {
 	return ek, nil
 }
 
+// loadOrCreateKeyFile returns the agent's identity key from path (PKCS#8
+// PEM, mode 0600), creating it on first use. A key file readable by others
+// is refused: the key is the host's identity.
 func loadOrCreateKeyFile(path string) (ed25519.PrivateKey, error) {
 	k, err := loadKey(path)
 	if err == nil || !errors.Is(err, fs.ErrNotExist) {

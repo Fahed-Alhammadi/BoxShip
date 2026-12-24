@@ -219,6 +219,7 @@ export function useContainerSpec(hostId: string, id: string, enabled = true) {
     gcTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 
@@ -273,7 +274,7 @@ export function duplicateSpec(spec: ContainerSpec): DuplicateResult {
     notices.push("Anonymous volumes are new, empty ones for the copy.");
   const labels = Object.fromEntries(Object.entries(spec.labels).filter(([k]) => !k.startsWith("com.docker.compose.")));
   if (Object.keys(labels).length !== Object.keys(spec.labels).length)
-    notices.push("Compose labels removed: the copy is not part of the Compose project.");
+    notices.push("Compose labels removed: the copy is not part of the stack.");
   const shared = mounts
     .filter((m) => (m.type === "volume" && m.source) || m.type === "bind")
     .map((m) => (m.type === "bind" ? `folder ${m.source}` : `volume ${m.source}`));

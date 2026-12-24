@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
@@ -210,11 +211,15 @@ type RecreateError struct {
 	RestoreErr error  // nil when the old container was restored (or never touched)
 	KeptAs     string // the old container's name when RestoreErr != nil
 	touched    bool
+	unknown    bool // RestoreErr says why the old container's state is not known
 }
 
 func (e *RecreateError) Error() string {
 	msg := e.Step + " failed: " + e.Err.Error()
 	switch {
+	case e.unknown:
+		return msg + "; it is not known whether the old container still runs (" + e.RestoreErr.Error() +
+			"): check " + e.KeptAs + " and start it if it is stopped"
 	case e.RestoreErr != nil:
 		return msg + "; restoring the old container also failed (" + e.RestoreErr.Error() + "); it is kept as " + e.KeptAs
 	case e.touched:
@@ -359,16 +364,12 @@ func Recreate(ctx context.Context, api API, id string, spec ContainerSpec, opts 
 	if wasRunning {
 		if err := api.ContainerAction(ctx, oldID, Stop); err != nil {
 			e := &RecreateError{Step: "stop", Err: err, touched: true}
-			// The stop may have taken effect anyway (e.g. a timeout).
-			var rerr error
-			if s, ierr := api.InspectContainer(ctx, oldID); ierr == nil && s.Summary.State != "running" {
-				rerr = restoreState()
-			} else if wasPaused {
-				if perr := api.ContainerAction(ctx, oldID, Pause); perr != nil {
-					rerr = fmt.Errorf("pause: %w", perr)
-				}
-			}
-			if rerr != nil {
+			// The engine may finish the stop anyway (a timeout, or a lost
+			// connection to an agent host), so wait until it has, then start
+			// the container again; starting one that runs changes nothing.
+			if serr := settleStop(ctx, api, oldID, stopTimeoutOf(base)); serr != nil {
+				e.RestoreErr, e.KeptAs, e.unknown = serr, oldName, true
+			} else if rerr := restoreState(); rerr != nil {
 				e.RestoreErr, e.KeptAs = rerr, oldName
 			}
 			return "", nil, e
@@ -438,6 +439,60 @@ func Recreate(ctx context.Context, api API, id string, spec ContainerSpec, opts 
 		warnings = append(warnings, fmt.Sprintf("the old container could not be removed and is kept as %s: %v", tmpName, err))
 	}
 	return newID, warnings, nil
+}
+
+// How long settleStop waits beyond the container's own stop timeout, at
+// most, and how often it asks. Variables for tests.
+var (
+	stopSettleMargin = 5 * time.Second
+	stopSettleMax    = 2 * time.Minute
+	stopSettlePoll   = 500 * time.Millisecond
+)
+
+// stopTimeoutOf is how long the engine waits before it kills the container
+// of req on a stop (negative: for ever).
+func stopTimeoutOf(req CreateRequest) time.Duration {
+	if req.Config != nil && req.Config.StopTimeout != nil {
+		return time.Duration(*req.Config.StopTimeout) * time.Second
+	}
+	return 10 * time.Second // the engine's default
+}
+
+// settleStop waits after a failed stop until the container has stopped, or
+// until a stop still in progress must have ended (its timeout and a
+// margin). An error means the state is not known: the engine did not answer
+// at the end, or the stop may take longer than stopSettleMax.
+func settleStop(ctx context.Context, api API, id string, timeout time.Duration) error {
+	wait := timeout + stopSettleMargin
+	bounded := timeout >= 0 && wait <= stopSettleMax
+	if !bounded {
+		wait = stopSettleMax
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	tick := time.NewTicker(stopSettlePoll)
+	defer tick.Stop()
+	for {
+		d, err := api.InspectContainer(ctx, id)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			return err
+		case err == nil && (d.Summary.State == "exited" || d.Summary.State == "dead" || d.Summary.State == "created"):
+			return nil
+		}
+		select {
+		case <-tick.C:
+			continue
+		case <-ctx.Done():
+		}
+		switch {
+		case err != nil:
+			return fmt.Errorf("inspect: %w", err)
+		case !bounded:
+			return errors.New("the engine may still be stopping it")
+		}
+		return nil // it runs, and no stop is in progress any more
+	}
 }
 
 // dependants lists the other containers that use container (id, name)

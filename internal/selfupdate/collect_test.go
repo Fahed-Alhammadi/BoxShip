@@ -193,11 +193,11 @@ func TestUpdateServerRecordsHelper(t *testing.T) {
 		rec, a, err := e.o.loadHandOver(c.Labels[LabelJob])
 		recorded = err == nil && rec.Helper == c.ID && a.Target == b3Target && a.NewImage == b3NewID
 	}
-	if err := e.o.Check(ctx); err != nil {
+	if err := e.check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	j, _ := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)
-	if err := e.o.UpdateServer(ctx, j, b3NewDigest); err != nil {
+	if err := e.o.UpdateServerWith(ctx, j, b3NewDigest, ServerUpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if !recorded {

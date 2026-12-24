@@ -14,7 +14,7 @@ cd "$RIG"
 trap './down.sh' EXIT
 node seed.mjs
 # The hosts page sparklines need a live tail: let the collector take a few samples.
-sleep 60
+sleep 100
 node tools/capture.mjs "$OUT" main
 node seed.mjs reset-settings
 node tools/capture.mjs "$OUT" settings

@@ -44,9 +44,9 @@ cleanup() {
   fi
   if [ -n "$EVENTS_PID" ]; then kill "$EVENTS_PID" >/dev/null 2>&1 || true; fi
   # shellcheck disable=SC2046
-  docker rm -f $(docker ps -aq --filter "name=${PREFIX}") >/dev/null 2>&1 || true
+  docker rm -fv $(docker ps -aq --filter "name=${PREFIX}") >/dev/null 2>&1 || true
   # shellcheck disable=SC2046
-  docker rm -f $(docker ps -aq --filter "label=boxship-smoke=${PREFIX}") >/dev/null 2>&1 || true
+  docker rm -fv $(docker ps -aq --filter "label=boxship-smoke=${PREFIX}") >/dev/null 2>&1 || true
   docker volume rm -f "$DATA" "$EMPTY" "$VOL" "$SECRETS" "$SDATA" >/dev/null 2>&1 || true
   if [ -n "$ANON_VOL" ]; then docker volume rm -f "$ANON_VOL" >/dev/null 2>&1 || true; fi
   docker network rm "$NET" >/dev/null 2>&1 || true
@@ -615,6 +615,36 @@ step "restart without admin env against the same data dir"
 docker rm -f "${PREFIX}-app" >/dev/null
 run_app "${PREFIX}-app" "$DATA" -p "127.0.0.1:${PORT}:8080"
 wait_healthy "${PREFIX}-app"
+
+step "another PUID takes over everything in /data, private folders included"
+# backups/ and self-update/ are 0700: root in the container, without the
+# capability to override file permissions, cannot look into them.
+docker exec -u "$PUID:$PGID" "${PREFIX}-app" sh -c \
+  'mkdir -p -m 700 /data/backups /data/self-update/deep && echo b >/data/backups/.hidden && echo r >"/data/self-update/deep/a file" && ln -s /etc/passwd /data/backups/link' ||
+  fail "cannot prepare /data"
+docker rm -f "${PREFIX}-app" >/dev/null
+OLD_PUID="$PUID"
+not_owned() { # name uid:gid: what in /data belongs to somebody else (asked as that user)
+  docker exec -u "$2" "$1" find /data ! \( -user "${2%:*}" -group "${2#*:}" \) 2>&1
+}
+PUID=4321
+run_app "${PREFIX}-app" "$DATA" -p "127.0.0.1:${PORT}:8080"
+wait_healthy "${PREFIX}-app"
+[ "$(docker inspect -f '{{.RestartCount}}' "${PREFIX}-app")" = 0 ] || fail "the first start with another PUID failed"
+left="$(not_owned "${PREFIX}-app" "$PUID:$PGID")"
+[ -z "$left" ] || fail "still owned by somebody else after the change of PUID: $left"
+[ "$(docker exec -u "$PUID:$PGID" "${PREFIX}-app" stat -c '%a' /data/backups)" = 700 ] || fail "the mode of /data/backups changed"
+[ "$(docker exec "${PREFIX}-app" stat -c %u:%g /etc/passwd)" = 0:0 ] || fail "a symlink in /data was followed"
+
+step "a data folder left half handed over by an earlier version is repaired"
+docker rm -f "${PREFIX}-app" >/dev/null
+docker run --rm -v "$DATA:/d" busybox chown -R "$OLD_PUID:$PGID" /d/backups /d/self-update
+run_app "${PREFIX}-app" "$DATA" -p "127.0.0.1:${PORT}:8080"
+wait_healthy "${PREFIX}-app"
+left="$(not_owned "${PREFIX}-app" "$PUID:$PGID")"
+[ -z "$left" ] || fail "not repaired: $left"
+docker exec -u "$PUID:$PGID" "${PREFIX}-app" rm -rf /data/backups/link /data/backups/.hidden /data/self-update/deep
+PUID="$OLD_PUID"
 
 step "empty data dir and no admin env refuses to start"
 run_app "${PREFIX}-empty" "$EMPTY"

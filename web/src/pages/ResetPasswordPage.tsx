@@ -4,13 +4,11 @@
 import { useTabTitle } from "../tabTitle";
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { CircleCheck, KeyRound, Link2Off } from "lucide-react";
 import { resetPassword } from "../api/account";
 import { ApiError } from "../api/client";
 import { passwordError } from "../api/users";
 import { Button, ButtonLink, ErrorBanner, inputClass } from "../components/ui";
-import { BackToSignIn, PasswordHeader } from "./ForgotPasswordPage";
-import { LoginFrame, loginCard } from "./LoginPage";
+import { BackToSignIn, loginButton, loginField, LoginFrame, LoginTitle } from "./LoginFrame";
 
 function tokenFrom(hash: string): string {
   return new URLSearchParams(hash.replace(/^#/, "")).get("token") ?? "";
@@ -54,11 +52,11 @@ export function ResetPasswordPage() {
   if (status === "invalid") {
     return (
       <LoginFrame>
-        <div className={loginCard}>
-          <PasswordHeader icon={<Link2Off />} title="This link is no longer valid">
+        <div className="space-y-5">
+          <LoginTitle title="This link is no longer valid">
             <p>A reset link works once and for one hour. Ask for a new one.</p>
-          </PasswordHeader>
-          <ButtonLink to="/forgot-password" variant="primary" className="h-10 w-full text-sm">
+          </LoginTitle>
+          <ButtonLink to="/forgot-password" variant="primary" className={loginButton}>
             Ask for a new link
           </ButtonLink>
           <BackToSignIn />
@@ -70,11 +68,11 @@ export function ResetPasswordPage() {
   if (status === "done") {
     return (
       <LoginFrame>
-        <div className={loginCard}>
-          <PasswordHeader icon={<CircleCheck />} title="Password changed">
+        <div className="space-y-5">
+          <LoginTitle title="Password changed">
             <p role="status">Password changed. Sign in with your new password.</p>
-          </PasswordHeader>
-          <ButtonLink to="/login" variant="primary" className="h-10 w-full text-sm">
+          </LoginTitle>
+          <ButtonLink to="/login" variant="primary" className={loginButton}>
             Sign in
           </ButtonLink>
         </div>
@@ -84,8 +82,8 @@ export function ResetPasswordPage() {
 
   return (
     <LoginFrame>
-      <form onSubmit={(e) => void onSubmit(e)} noValidate className={loginCard}>
-        <PasswordHeader icon={<KeyRound />} title="Choose a new password" />
+      <form onSubmit={(e) => void onSubmit(e)} noValidate className="space-y-5">
+        <LoginTitle title="Choose a new password" />
         {error && <ErrorBanner>{error.message}</ErrorBanner>}
         <div className="space-y-1">
           <label htmlFor="new-password" className="block text-sm font-medium">
@@ -94,7 +92,7 @@ export function ResetPasswordPage() {
           <input
             id="new-password"
             type="password"
-            className={`${inputClass} h-9 w-full ${error?.field === "password" ? "border-bad" : ""}`}
+            className={`${inputClass} ${loginField} ${error?.field === "password" ? "border-bad" : ""}`}
             autoComplete="new-password"
             aria-invalid={error?.field === "password" || undefined}
             aria-describedby="new-password-hint"
@@ -109,12 +107,12 @@ export function ResetPasswordPage() {
         </div>
         <div className="space-y-1">
           <label htmlFor="confirm-password" className="block text-sm font-medium">
-            Repeat new password
+            Confirm new password
           </label>
           <input
             id="confirm-password"
             type="password"
-            className={`${inputClass} h-9 w-full ${error?.field === "confirm" ? "border-bad" : ""}`}
+            className={`${inputClass} ${loginField} ${error?.field === "confirm" ? "border-bad" : ""}`}
             autoComplete="new-password"
             aria-invalid={error?.field === "confirm" || undefined}
             required
@@ -122,7 +120,7 @@ export function ResetPasswordPage() {
             onChange={(e) => setConfirm(e.target.value)}
           />
         </div>
-        <Button type="submit" variant="primary" className="h-10 w-full text-sm" disabled={busy}>
+        <Button type="submit" variant="primary" className={loginButton} disabled={busy}>
           {busy ? "Saving…" : "Change password"}
         </Button>
         <BackToSignIn />

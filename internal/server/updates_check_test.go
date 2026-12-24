@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -399,9 +400,12 @@ func TestCheckerLoginsReachOnlyTheirEngine(t *testing.T) {
 		hosts: []hosts.Host{{ID: hosts.LocalID, Status: hosts.Online}, {ID: remoteID, Status: hosts.Online}},
 		apis:  map[string]docker.API{hosts.LocalID: e.fake, remoteID: e.remote},
 	}, Logins: CheckerLogins(e.st, box, nil), Settings: settings.Defaults, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	if err := c.CheckAll(ctx); err != nil {
+	if err := c.StartCheckAll(ctx); err != nil {
 		t.Fatal(err)
 	}
+	waitFor(t, "the check of both hosts", func() bool {
+		return !slices.ContainsFunc(c.Summary([]string{hosts.LocalID, remoteID}), func(h updates.HostSummary) bool { return h.Running })
+	})
 	for _, call := range e.fake.DistributionCalls() {
 		if !call.Auth {
 			t.Fatalf("local call without the unshared login %+v", call)

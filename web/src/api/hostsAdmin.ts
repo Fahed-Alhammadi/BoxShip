@@ -1,6 +1,7 @@
 // Host management API (admin): add, rename, re-pair, remove, who has access.
 import { useQuery } from "@tanstack/react-query";
 import { api, send } from "./client";
+import { useLivePoll } from "./live";
 import type { Host } from "./types";
 
 /** Same rule as the server: 1–64 of letters, digits, space, "_", "." and "-", starting with a letter or digit. */
@@ -76,6 +77,7 @@ export function removeHost(hostId: string): Promise<void> {
 export function useHostAccess(hostId: string, enabled = true) {
   return useQuery({
     queryKey: ["host-access", hostId],
+    refetchInterval: useLivePoll(60_000, false),
     queryFn: () => api.get<HostAccess>(`${hostUrl(hostId)}/access`),
     enabled,
   });

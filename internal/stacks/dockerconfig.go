@@ -21,8 +21,7 @@ const dockerHubKey = "https://index.docker.io/v1/"
 // newDockerConfig creates a fresh 0700 folder under base (the container's
 // /tmp tmpfs) holding a config.json (0600) with exactly auths as its
 // registry logins. The caller removes the folder when the run ends, whatever
-// happens (see removeDockerConfig). The folder doubles as HOME, so the CLI
-// never reads another config.
+// happens.
 func newDockerConfig(base string, auths Auths) (string, error) {
 	type entry struct {
 		Auth string `json:"auth"`

@@ -232,9 +232,29 @@ func runServer(ctx context.Context, getenv func(string) string) error {
 	// Agent sessions outlive their HTTP handlers (the connection is
 	// hijacked), so Shutdown does not wait for them: close them first.
 	hub.CloseAll()
-	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	stopHTTP(srv, shutdownTimeout, logger)
+	return nil
+}
+
+// shutdownTimeout is how long open requests may take to finish at a stop.
+// Docker kills the container 10 s after "docker stop"; the update loops and
+// the database are closed after this, so it must leave time for them.
+const shutdownTimeout = 5 * time.Second
+
+// stopHTTP stops srv: running requests may finish within limit, then their
+// connections are closed (a log download, a pull). The live streams end by
+// themselves when the server's context does.
+func stopHTTP(srv *http.Server, limit time.Duration, logger *slog.Logger) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	return srv.Shutdown(shutCtx)
+	err := srv.Shutdown(ctx)
+	if errors.Is(err, context.DeadlineExceeded) {
+		logger.Warn("some requests were still running and were cut off", "after", limit)
+		err = srv.Close()
+	}
+	if err != nil {
+		logger.Warn("stop the web server", "err", err)
+	}
 }
 
 // detectSelf finds the container BoxShip runs in, so the server can

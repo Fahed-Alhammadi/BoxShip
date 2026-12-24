@@ -1,4 +1,4 @@
-import { send, type SendOptions } from "./client";
+import { reportChange, send, type SendOptions } from "./client";
 import type { ProgressLine } from "./types";
 
 /** A terminal {"error": "..."} line, or a stream that ended early. */
@@ -26,7 +26,8 @@ export async function streamNDJSON<T extends ProgressLine = ProgressLine>(
   opts: StreamOptions,
   onLine: (line: T) => void,
 ): Promise<T> {
-  const res = await send(opts.method ?? "POST", path, opts);
+  const method = opts.method ?? "POST";
+  const res = await send(method, path, { ...opts, streamed: true });
   if (!res.body) throw new StreamError("the server sent no progress");
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -65,5 +66,7 @@ export async function streamNDJSON<T extends ProgressLine = ProgressLine>(
     }
   } finally {
     reader.cancel().catch(() => {});
+    // The change is there when the operation ends, also a failed or stopped one.
+    reportChange(method, path);
   }
 }

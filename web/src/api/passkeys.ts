@@ -3,6 +3,7 @@
 // takes the standard JSON forms (base64url fields).
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
+import { useLivePoll } from "./live";
 import type { Session } from "./types";
 
 export interface Passkey {
@@ -182,7 +183,11 @@ export async function signInWithPasskey(): Promise<Session> {
 // --- the signed-in user's passkeys ---
 
 export function usePasskeys() {
-  return useQuery({ queryKey: passkeysKey, queryFn: () => api.get<Passkey[]>("/account/passkeys") });
+  return useQuery({
+    queryKey: passkeysKey,
+    queryFn: () => api.get<Passkey[]>("/account/passkeys"),
+    refetchInterval: useLivePoll(60_000, false),
+  });
 }
 
 /** Starts adding a passkey; code is "" when two-factor sign-in is off. */

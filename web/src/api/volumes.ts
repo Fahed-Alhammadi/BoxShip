@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./client";
 import { hostPath } from "./hosts";
+import { useLivePoll } from "./live";
 import type { PruneReport } from "./types";
 
 // Volume types and hooks (M2 plan Tasks 14-15).
@@ -60,10 +61,13 @@ export function volumePath(hostId: string, name: string) {
   return `${volumesPath(hostId)}/${encodeURIComponent(name)}`;
 }
 
+const useListPoll = (hostId: string) => useLivePoll(30_000, 5 * 60_000, hostId);
+
 export function useVolumes(hostId: string) {
   return useQuery({
     queryKey: volumesKey(hostId),
     queryFn: () => api.get<VolumeSummary[]>(volumesPath(hostId)),
+    refetchInterval: useListPoll(hostId),
   });
 }
 
@@ -71,6 +75,7 @@ export function useVolume(hostId: string, name: string) {
   return useQuery({
     queryKey: [...volumesKey(hostId), name],
     queryFn: () => api.get<VolumeDetail>(volumePath(hostId, name)),
+    refetchInterval: useListPoll(hostId),
   });
 }
 
@@ -86,10 +91,13 @@ export function volumeFileContentPath(hostId: string, name: string, path: string
 
 export function useVolumeFiles(hostId: string, name: string, path: string, enabled = true) {
   return useQuery({
-    queryKey: [...volumesKey(hostId), name, "files", path],
+    // A family of its own: each read starts a helper container, so no change
+    // refreshes the open folder. Moving between folders reads them again.
+    queryKey: ["volume-files", hostId, name, path],
     queryFn: () => api.get<BrowseListing>(volumeFilesPath(hostId, name, path)),
     enabled,
     retry: false,
+    refetchOnWindowFocus: false,
   });
 }
 

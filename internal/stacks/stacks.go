@@ -66,12 +66,6 @@ var (
 	ErrUnavailable = errors.New("stacks are not available on this host")
 )
 
-// IsUnavailable reports whether err means the host cannot run stacks at all
-// (Unsupported runner, old agent), as opposed to a failed operation.
-func IsUnavailable(err error) bool {
-	return errors.Is(err, ErrUnavailable) || errors.Is(err, ErrNotSupported)
-}
-
 // Auth is one registry login sent with a single operation. It never
 // prints: fmt (every verb) and slog show "[redacted]". JSON carries it to
 // the agent.
@@ -168,6 +162,9 @@ type Info struct {
 	Reason         string `json:"reason,omitempty"` // why not, with the fix ("add - /opt/boxship/stacks:/opt/boxship/stacks to …")
 	Dir            string `json:"dir"`
 	ComposeVersion string `json:"composeVersion,omitempty"`
+	// StackHome: compose runs with the HOME of the stack's .env, not with a
+	// temporary one of BoxShip's (agents up to 1.21, which leave this out).
+	StackHome bool `json:"stackHome,omitempty"`
 }
 
 // Line types.

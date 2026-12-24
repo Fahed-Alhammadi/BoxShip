@@ -69,9 +69,38 @@ unset cr var file_var file val content
 # The app's own data folder; the user's other folders are never touched.
 data_dir="${BOXSHIP_DATA_DIR:-/data}"
 mkdir -p "$data_dir"
-if [ "$(stat -c %u:%g "$data_dir")" != "$PUID:$PGID" ]; then
+
+# hand_over gives a folder and everything in it to PUID:PGID. Root has no
+# capability here to look into another user's private folder (backups/ and
+# self-update/ are 0700), so `chown -R` cannot: each folder is first taken
+# over as root, then its content handed on, and the folder itself last. An
+# interrupted run therefore leaves the top folder with root, and the next
+# start repeats it. Symlinks change owner themselves and are never followed.
+hand_over() {
+  chown -h 0:0 "$1" || return 1
+  find "$1" -mindepth 1 -maxdepth 1 ! -type d -exec chown -h "$PUID:$PGID" {} + || return 1
+  for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+      hand_over "$entry" || return 1
+    fi
+  done
+  chown -h "$PUID:$PGID" "$1"
+}
+
+# owned: does the folder $1 belong to PUID:PGID? Asked as that user, who may
+# look into the data folder when root may not. One that is missing counts as
+# owned.
+owned() {
+  owner="$(setpriv --reuid="$PUID" --regid="$PGID" --clear-groups stat -c %u:%g "$1" 2>/dev/null)" || return 0
+  [ "$owner" = "$PUID:$PGID" ]
+}
+
+# The two private folders are checked too: up to 1.21 a changed PUID left
+# them with the old user.
+if [ "$(stat -c %u:%g "$data_dir")" != "$PUID:$PGID" ] ||
+  ! owned "$data_dir/backups" || ! owned "$data_dir/self-update"; then
   echo "boxship entrypoint: giving $data_dir to $PUID:$PGID"
-  chown -R "$PUID:$PGID" "$data_dir" || fail "cannot chown $data_dir to $PUID:$PGID"
+  hand_over "$data_dir" || fail "cannot give $data_dir to $PUID:$PGID"
 fi
 
 # The stacks folder, when it is mounted (without it the app explains what to

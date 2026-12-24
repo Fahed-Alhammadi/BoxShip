@@ -349,6 +349,15 @@ func b1Run(f *dockertest.FakeAPI, name, ref, imageID string, digests ...string) 
 	f.AddContainer(dockertest.Container{Name: name, Image: ref, ImageID: imageID})
 }
 
+// checkAll checks every online host and waits for the end.
+func (e *b1Env) checkAll(ctx context.Context) error {
+	if err := e.c.StartCheckAll(ctx); err != nil {
+		return err
+	}
+	e.c.wg.Wait()
+	return nil
+}
+
 // manifestHeads counts the HEADs the fake Hub got for repo.
 func (e *b1Env) manifestHeads(repo string) int {
 	n := 0
@@ -384,7 +393,7 @@ func TestCheckerGroupsAndDedupesHub(t *testing.T) {
 		b1Run(e.local, n, "nginx:1.27", b1D('1'), "nginx@"+b1D('a'))
 	}
 	b1Run(e.agent, "proxy", "docker.io/library/nginx:1.27", b1D('1'), "nginx@"+b1D('a'))
-	if err := e.c.CheckAll(context.Background()); err != nil {
+	if err := e.checkAll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	// One question to Hub for four containers on two hosts: an anonymous
@@ -752,7 +761,7 @@ func TestCheckerSlowAndOfflineHostsKeepRows(t *testing.T) {
 	e.local.Distribution = map[string]dockertest.DistributionResult{"ghcr.io/o/a:1": {Info: docker.DistributionInfo{Digest: b1D('a')}}}
 	e.agent.Distribution = map[string]dockertest.DistributionResult{"ghcr.io/o/b:1": {Info: docker.DistributionInfo{Digest: b1D('b')}}}
 	ctx := context.Background()
-	if err := e.c.CheckAll(ctx); err != nil {
+	if err := e.checkAll(ctx); err != nil {
 		t.Fatal(err)
 	}
 	// The agent's engine stops answering; the local host is checked anyway.
@@ -761,7 +770,7 @@ func TestCheckerSlowAndOfflineHostsKeepRows(t *testing.T) {
 	e.local.Distribution["ghcr.io/o/a:1"] = dockertest.DistributionResult{Info: docker.DistributionInfo{Digest: b1D('c')}}
 	e.clock.add(time.Hour)
 	done := make(chan error, 1)
-	go func() { done <- e.c.CheckAll(ctx) }()
+	go func() { done <- e.checkAll(ctx) }()
 	select {
 	case err := <-done:
 		if err != nil {
@@ -781,7 +790,7 @@ func TestCheckerSlowAndOfflineHostsKeepRows(t *testing.T) {
 	e.reg.set(b1Agent, hosts.Offline)
 	n := len(e.agent.DistributionCalls())
 	e.clock.add(time.Hour)
-	if err := e.c.CheckAll(ctx); err != nil {
+	if err := e.checkAll(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.agent.DistributionCalls()) != n {
@@ -812,7 +821,7 @@ func TestCheckerCompromisedAgentAnswers(t *testing.T) {
 		"ghcr.io/o/a:1": {Info: docker.DistributionInfo{Digest: b1D('f')}},
 		"ghcr.io/o/b:1": {Info: docker.DistributionInfo{Digest: "<script>"}},
 	}
-	if err := e.c.CheckAll(context.Background()); err != nil {
+	if err := e.checkAll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if c := e.result(t, hosts.LocalID, "ghcr.io/o/a:1", b1D('1')); c.Status != StatusCurrent {
@@ -884,7 +893,7 @@ func TestCheckHostTooSoonAndCheckAll(t *testing.T) {
 	if err := e.c.StartCheckAll(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.c.CheckAll(ctx); !errors.Is(err, ErrTooSoon) {
+	if err := e.c.StartCheckAll(ctx); !errors.Is(err, ErrTooSoon) {
 		t.Fatalf("check all too soon: %v", err)
 	}
 	e.c.wg.Wait()

@@ -3,7 +3,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentUpdate, SystemUpdate, UpdateJob } from "../../api/types";
 import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
-import { B4AuthAs, b4Calls, b4Job, b4System, B4_JOB, B4_REMOTE } from "../../components/updates/b4Fixtures";
+import { B4AuthAs, b4Calls, b4Job, b4System, B4_JOB, B4_REMOTE } from "../../components/updates/updatesFixtures";
 import { SELF_UPDATE_JOB_KEY } from "../../components/updates/RestartOverlay";
 import { formatDate } from "../../format";
 import { BoxShipUpdatesPage } from "./BoxShipUpdatesPage";
@@ -60,7 +60,7 @@ describe("BoxShipUpdatesPage", () => {
   it("is for admins only", () => {
     const fetch = api(b4System());
     renderPage(false);
-    expect(screen.getByRole("heading", { name: "BoxShip maintenance" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Maintenance" })).toBeInTheDocument();
     expect(screen.getByText("Only administrators can update BoxShip.")).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -255,7 +255,7 @@ describe("BoxShipUpdatesPage", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Update server" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Update server" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("a BoxShip update is running");
+    expect(await screen.findByRole("alert")).toHaveTextContent("A BoxShip update is running");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
@@ -281,7 +281,7 @@ describe("BoxShipUpdatesPage", () => {
   it("shows load errors", async () => {
     mockFetch(() => jsonResponse(503, { error: "updates are not available" }));
     renderPage();
-    expect(await screen.findByText("updates are not available")).toBeInTheDocument();
+    expect(await screen.findByText("Updates are not available")).toBeInTheDocument();
   });
 
   it("checks all hosts for image updates on request", async () => {

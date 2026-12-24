@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { imagesKey, importImages, trackStream } from "../api/images";
 import { formatBytes } from "../format";
-import { DialogFrame } from "./PullDialog";
+import { DialogFrame, fileInputClass } from "./PullDialog";
 import { ProgressLog, useProgress } from "./ProgressLog";
-import { Button, ErrorBanner } from "./ui";
+import { Button, ErrorBanner, FormRow } from "./ui";
 
 /** Import images from a `docker save` archive (.tar or .tar.gz). */
 export function ImportDialog({ hostId, onClose }: { hostId: string; onClose: () => void }) {
@@ -38,20 +38,26 @@ export function ImportDialog({ hostId, onClose }: { hostId: string; onClose: () 
   return (
     <DialogFrame title="Import images" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
-        <label className="block space-y-1 text-sm">
-          <span className="font-medium">Image archive</span>
-          <input
-            type="file"
-            accept=".tar,.tar.gz,.tgz,application/x-tar,application/gzip"
-            className="block w-full text-sm text-muted file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-line-strong file:bg-surface file:px-3 file:text-sm file:font-medium file:text-fg file:shadow-xs hover:file:bg-surface-2"
-            disabled={running}
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-        </label>
-        <p className="text-xs text-muted">
-          A file made by Export or <code className="font-mono">docker save</code>. Tags in the archive are kept.
-          {file && <> Selected: {file.name} ({formatBytes(file.size)}).</>}
-        </p>
+        <FormRow
+          label="Image archive"
+          help={
+            <>
+              A file made by Export or <code className="font-mono">docker save</code>. Tags in the archive are kept.
+              {file && <> Selected: {file.name} ({formatBytes(file.size)}).</>}
+            </>
+          }
+        >
+          {(f) => (
+            <input
+              {...f}
+              type="file"
+              accept=".tar,.tar.gz,.tgz,application/x-tar,application/gzip"
+              className={fileInputClass}
+              disabled={running}
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          )}
+        </FormRow>
         {error && <ErrorBanner>{error}</ErrorBanner>}
         <ProgressLog state={progress} doneText="Imported." />
         <div className="flex justify-end gap-2">

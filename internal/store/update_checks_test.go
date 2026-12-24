@@ -201,21 +201,31 @@ func TestIgnoreCap(t *testing.T) {
 
 // Ignore runs next to other writers (the checker, a job's log) without
 // failing: a transaction that reads first and then writes is refused at
-// once by SQLite when another writer committed in between, whatever the
-// busy timeout. Four pairs of writers are enough to hit that (the old
-// code failed every run in about 0.1 s); more only queue up behind the
-// 5 s busy timeout and fail on a slow runner with -race for another reason.
+// once by SQLite while another writer is active, whatever the busy timeout.
+func TestIgnoreWaitsForAnotherWriter(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	whileWriting(t, s, func() error { return s.Ignore(ctx, "local", "x:1", b1Digest('a'), 0) })
+	if ig, err := s.Ignored(ctx, "local"); err != nil || len(ig) != 1 {
+		t.Fatalf("%v %v", ig, err)
+	}
+}
+
+// Every one of many writes at the same time is stored once. The number of
+// commits is small on purpose: each waits for the disk, and SQLite may let
+// one writer wait until all the others are done, which a slow disk makes
+// longer than the busy timeout.
 func TestIgnoreConcurrentWriters(t *testing.T) {
 	s := openTest(t)
 	ctx := context.Background()
-	const n = 4
+	const n, each = 4, 5
 	var wg sync.WaitGroup
-	errs := make(chan error, 2*n*20)
+	errs := make(chan error, 2*n*each)
 	for w := range n {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			for i := range 20 {
+			for i := range each {
 				if err := s.Ignore(ctx, "local", fmt.Sprintf("x:%d", w), fmt.Sprintf("sha256:%064x", i), 0); err != nil {
 					errs <- err
 				}
@@ -223,7 +233,7 @@ func TestIgnoreConcurrentWriters(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			for i := range 20 {
+			for i := range each {
 				if _, err := s.db.ExecContext(ctx, `INSERT INTO update_ignores (host_id, image_ref, digest, created_at) VALUES ('local', ?, ?, 0)`,
 					fmt.Sprintf("y:%d", w), fmt.Sprintf("sha256:%064x", i)); err != nil {
 					errs <- err
@@ -240,8 +250,8 @@ func TestIgnoreConcurrentWriters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ig) != 2*n*20 {
-		t.Fatalf("%d ignores, want %d", len(ig), 2*n*20)
+	if len(ig) != 2*n*each {
+		t.Fatalf("%d ignores, want %d", len(ig), 2*n*each)
 	}
 	// Ignoring twice is still not an error.
 	if err := s.Ignore(ctx, "local", "x:0", fmt.Sprintf("sha256:%064x", 0), 0); err != nil {
@@ -264,7 +274,7 @@ func TestPutCheckRunPrunesUnseenAndKeepsUnfinished(t *testing.T) {
 	}
 	// A run that saw 1, 2 and 4 but finished only 4: 3 is gone, 1 and 2
 	// keep their last result.
-	if err := s.PutCheckRun(ctx, "local", []UpdateCheckRow{row(4, CheckCurrent)}, [][2]string{k(1), k(2), k(4)}); err != nil {
+	if err := s.PutCheckRun(ctx, "local", []UpdateCheckRow{row(4, CheckCurrent)}, [][2]string{k(1), k(2), k(4)}, at); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Checks(ctx, "local")
@@ -272,7 +282,7 @@ func TestPutCheckRunPrunesUnseenAndKeepsUnfinished(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	// Nothing seen: everything goes.
-	if err := s.PutCheckRun(ctx, "local", nil, nil); err != nil {
+	if err := s.PutCheckRun(ctx, "local", nil, nil, at); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.Checks(ctx, "local"); len(got) != 0 {

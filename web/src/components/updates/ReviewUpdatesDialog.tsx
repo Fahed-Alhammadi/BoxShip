@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import {
   displayRef,
@@ -10,9 +10,8 @@ import {
   type UpdatePlan,
 } from "../../api/updates";
 import { Button, ErrorBanner, Loading } from "../ui";
+import { useDialogFocus } from "../useDialogFocus";
 import { actionError } from "./shared";
-
-const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 /** The digest a workload's service runs now, for the "before" side. */
 export type CurrentDigest = (kind: PlanItem["kind"], target: string, service: string) => string | undefined;
@@ -41,19 +40,13 @@ const workloads = (n: number) => `${n} ${n === 1 ? "workload" : "workloads"}`;
  * opened it.
  */
 export function ReviewUpdatesDialog({ hostId, hostName, only, current, onClose, onStarted }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
+  const { ref, onKeyDown } = useDialogFocus<HTMLDivElement>(onClose);
   const titleId = useId();
   const [round, setRound] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    return () => previous?.focus?.();
-  }, []);
 
   useEffect(() => {
     let live = true;
@@ -89,39 +82,20 @@ export function ReviewUpdatesDialog({ hostId, hostName, only, current, onClose, 
     }
   }
 
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onClose();
-      return;
-    }
-    if (e.key !== "Tab") return;
-    const all = ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
-    if (!all || all.length === 0) return;
-    const first = all[0];
-    const last = all[all.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
-
   const title = only ? `Update ${only.kind === "stack" ? `stack ${only.target}` : only.target} on ${hostName}?` : `Review updates on ${hostName}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         aria-busy={loading}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-xl flex-col rounded-xl border border-line bg-surface p-5 shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
       >
         <h2 id={titleId} className="text-base font-semibold">
           {title}
@@ -159,9 +133,9 @@ export function ReviewUpdatesDialog({ hostId, hostName, only, current, onClose, 
                   ? "This workload restarts with the same configuration:"
                   : `These ${items.length} workloads restart one at a time, in this order, with the same configuration:`}
               </p>
-              <ol aria-label="Workloads to update" className="space-y-2">
+              <ol aria-label="Workloads to update" className="divide-y divide-line rounded-md border border-line">
                 {items.map((it, i) => (
-                  <li key={`${it.kind}:${it.target}`} className="rounded-md border border-line px-3 py-2">
+                  <li key={`${it.kind}:${it.target}`} className="px-3 py-2">
                     <p className="text-fg">
                       <span className="mr-1.5 text-muted tabular-nums">{i + 1}.</span>
                       <span className="font-medium">{it.target}</span>

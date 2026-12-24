@@ -673,8 +673,9 @@ func sortEvents(evs []Event) {
 	}
 }
 
-// liveEvents adds a health-check exec every few seconds so the live
-// event stream moves.
+// liveEvents runs a health probe every few seconds, so the event stream moves
+// as on a real host. Probes change nothing: only real changes may send the
+// events that make a page refresh.
 func (e *Engine) liveEvents() {
 	r := rand.New(rand.NewPCG(7, 9))
 	for {
@@ -682,17 +683,23 @@ func (e *Engine) liveEvents() {
 		e.mu.Lock()
 		var hs []*Ctr
 		for _, c := range e.containers(false) {
-			if c.Health != "" {
+			if c.Health != "" && c.State == "running" {
 				hs = append(hs, c)
 			}
 		}
 		if len(hs) > 0 {
-			c := pick(r, hs)
-			a := ctrAttrs(c)
-			e.emit("container", "exec_create: "+healthCmd(c.Name), c.ID, a)
-			e.emit("container", "exec_start: "+healthCmd(c.Name), c.ID, a)
-			e.emit("container", "exec_die", c.ID, merge(a, "exitCode", "0"))
+			e.probe(pick(r, hs))
 		}
 		e.mu.Unlock()
 	}
+}
+
+// probe sends the events of one health check. Caller holds e.mu.
+func (e *Engine) probe(c *Ctr) {
+	e.seq++
+	id := hexID(fmt.Sprintf("probe:%d", e.seq))
+	e.emitCtr(c, "health_status: running")
+	e.emitCtr(c, "exec_create: "+healthCmd(c.Name), "execID", id)
+	e.emitCtr(c, "exec_start: "+healthCmd(c.Name), "execID", id)
+	e.emitCtr(c, "exec_die", "execID", id, "exitCode", "0")
 }

@@ -197,7 +197,15 @@ func (e *b3Env) newOrch(mutate func(c *Config)) *Orchestrator {
 
 func b3Logger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-// b3WaitJob waits until job id has a final status and returns it.
+// check runs a check of BoxShip's own image (or joins the running one) to
+// its end, download included.
+func (e *b3Env) check(ctx context.Context) error {
+	run := e.o.StartCheck(ctx, nil)
+	<-run.done
+	return run.Err()
+}
+
+// waitJob waits until job id has a final status and returns it.
 func (e *b3Env) waitJob(id string) updates.Job {
 	e.t.Helper()
 	deadline := time.Now().Add(20 * time.Second)

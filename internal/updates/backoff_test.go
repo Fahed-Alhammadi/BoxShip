@@ -46,3 +46,25 @@ func TestBackoff(t *testing.T) {
 		t.Fatalf("after OK the doubling restarts: +%s", at.Sub(now))
 	}
 }
+
+// Four requests that were under way when the limit was reached are one
+// event: 30 minutes, not 4 hours.
+func TestBackoffCountsOneEventOnce(t *testing.T) {
+	var b Backoff
+	now := time.Unix(1_800_000_000, 0)
+	for i := range 4 {
+		b.Fail("hub", now.Add(time.Duration(i)*time.Second), 0)
+	}
+	if _, at := b.Allow("hub", now.Add(5*time.Second)); !at.Equal(now.Add(30 * time.Minute)) {
+		t.Fatalf("retry at +%s, want 30m", at.Sub(now))
+	}
+	b.Fail("hub", now, 2*time.Hour) // a longer Retry-After still counts
+	if _, at := b.Allow("hub", now); !at.Equal(now.Add(2 * time.Hour)) {
+		t.Fatalf("retry at +%s, want 2h", at.Sub(now))
+	}
+	now = now.Add(2 * time.Hour)
+	b.Fail("hub", now, 0) // the next event doubles once
+	if _, at := b.Allow("hub", now); !at.Equal(now.Add(time.Hour)) {
+		t.Fatalf("retry at +%s, want 1h", at.Sub(now))
+	}
+}

@@ -33,14 +33,14 @@ else
   echo "== copy $REPO (working tree) -> $SRC"
   rsync -a --delete \
     --exclude .git --exclude web/node_modules --exclude Keys --exclude screenshots \
-    --exclude 'internal/webui/dist/*' --exclude Website --exclude docs/plans \
+    --exclude 'internal/webui/dist/*' --exclude Website --exclude docs/plans --exclude /_vm/ --exclude /CLAUDE.md --exclude .env \
     "$REPO/" "$SRC/"
 fi
 mkdir -p "$SRC/internal/webui/dist" && touch "$SRC/internal/webui/dist/.gitkeep"
 
 echo "== patch the copy (rig only)"
 # 1. hostprobe.HostProcPath from BOXSHIP_RIG_PROC (fake proc tree).
-sed -i '' '/^[[:space:]]*HostProcPath = "\/host\/proc"$/d' "$SRC/internal/hostprobe/hostprobe.go"
+sed -i.rig '/^[[:space:]]*HostProcPath = "\/host\/proc"$/d' "$SRC/internal/hostprobe/hostprobe.go"
 cat > "$SRC/internal/hostprobe/rig.go" <<'EOF'
 package hostprobe
 
@@ -55,7 +55,7 @@ var HostProcPath = func() string {
 }()
 EOF
 # 2. proc/self/mountinfo from BOXSHIP_RIG_MOUNTINFO ("runs in a container").
-sed -i '' 's|f, err := fsys.Open("proc/self/mountinfo")|f, err := rigMountinfo(fsys)|' "$SRC/internal/docker/self.go"
+sed -i.rig 's|f, err := fsys.Open("proc/self/mountinfo")|f, err := rigMountinfo(fsys)|' "$SRC/internal/docker/self.go"
 grep -q rigMountinfo "$SRC/internal/docker/self.go"
 cat > "$SRC/internal/docker/rig.go" <<'EOF'
 package docker
@@ -74,8 +74,10 @@ func rigMountinfo(fsys fs.FS) (fs.File, error) {
 }
 EOF
 # 3. the local host probe also on macOS when the fake proc tree is set.
-sed -i '' 's|if runtime.GOOS == "linux" {|if runtime.GOOS == "linux" \|\| os.Getenv("BOXSHIP_RIG_PROC") != "" {|' "$SRC/cmd/boxship/server.go"
+sed -i.rig 's|if runtime.GOOS == "linux" {|if runtime.GOOS == "linux" \|\| os.Getenv("BOXSHIP_RIG_PROC") != "" {|' "$SRC/cmd/boxship/server.go"
 grep -q BOXSHIP_RIG_PROC "$SRC/cmd/boxship/server.go"
+
+rm -f "$SRC/internal/hostprobe/hostprobe.go.rig" "$SRC/internal/docker/self.go.rig" "$SRC/cmd/boxship/server.go.rig"
 
 echo "== web UI"
 cd "$SRC/web"

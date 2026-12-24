@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,9 +26,6 @@ import (
 	"github.com/fahed-alhammadi/boxship/internal/validate"
 )
 
-// applyState is the B2 area's state on the server (zero value ready).
-type applyState struct{}
-
 const (
 	updatesUnavailableMessage = "image updates are not available"
 	stackUndeployedMessage    = "the stack has changes that are not deployed: deploy them first, then update"
@@ -40,6 +38,8 @@ const (
 // jobStarted is the 202 answer of every update and rollback.
 type jobStarted struct {
 	JobID string `json:"jobId"`
+	// Services are the services a stack rollback takes back.
+	Services []string `json:"services,omitempty"`
 }
 
 // updaterReady answers 503 when the update engine is not wired.
@@ -228,7 +228,7 @@ func (s *server) stackUndeployed(row store.StackRow) (string, error) {
 
 // startStackUpdate is the common start of a stack update or rollback: the
 // stack op (lock, BoxShip's own project, runner) and the undeployed
-// changes check. On failure the answer is written.
+// changes check, and whether its files can still be deployed. On failure the answer is written.
 func (s *server) startStackUpdate(w http.ResponseWriter, r *http.Request) (stackOp, bool) {
 	op, ok := s.startStackOp(w, r, true, false)
 	if !ok {
@@ -243,6 +243,12 @@ func (s *server) startStackUpdate(w http.ResponseWriter, r *http.Request) (stack
 	if msg != "" {
 		op.release()
 		writeError(w, http.StatusConflict, msg)
+		return op, false
+	}
+	// Before anything is downloaded: can it be deployed at all?
+	if _, _, err := s.checkStack(r.Context(), op); err != nil {
+		op.release()
+		s.writeStackError(w, errors.Unwrap(err))
 		return op, false
 	}
 	return op, true
@@ -305,9 +311,24 @@ func (s *server) handleStackImageUpdate(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusAccepted, jobStarted{JobID: j.ID()})
 }
 
-// handleStackRollback is POST /api/hosts/{hostID}/stacks/{name}/rollback.
+// rollbackChangedMessage answers a confirmed rollback of a stack that would
+// now take back other services than the ones confirmed (409, code
+// planChanged).
+const rollbackChangedMessage = "The services that would go back changed since you looked. Review the rollback again."
+
+// handleStackRollback is POST /api/hosts/{hostID}/stacks/{name}/rollback
+// {services?: [name]} → 202 {jobId, services}: the stack's last update is
+// undone, and only that one. services in the answer are exactly the ones
+// that go back (stackRollbacks in GET …/updates lists them before). When
+// the body names services and they are not the same, nothing starts.
 func (s *server) handleStackRollback(w http.ResponseWriter, r *http.Request) {
 	if _, _, ok := s.hostFor(w, r); !ok || !s.updaterReady(w) {
+		return
+	}
+	var body struct {
+		Services []string `json:"services"`
+	}
+	if !decodeOptionalJSON(w, r, maxSmallBody, &body) {
 		return
 	}
 	op, ok := s.startStackUpdate(w, r)
@@ -315,10 +336,21 @@ func (s *server) handleStackRollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if _, err := s.Updater.StackRollbacks(ctx, op.h.ID, op.row.Name); err != nil {
+	rb, err := s.Updater.StackRollbacks(ctx, op.h.ID, op.row.Name)
+	if err != nil {
 		op.release()
 		s.writeUpdateError(w, err, "stack")
 		return
+	}
+	services := rb.ServiceNames()
+	if body.Services != nil {
+		confirmed := slices.Clone(body.Services)
+		slices.Sort(confirmed)
+		if !slices.Equal(confirmed, services) {
+			op.release()
+			writeJSON(w, http.StatusConflict, map[string]string{"error": rollbackChangedMessage, "code": planChanged})
+			return
+		}
 	}
 	u, _ := currentUser(ctx)
 	j, err := s.Jobs.Start(ctx, updates.JobRollbackStack, op.h.ID, op.row.Name, u.ID)
@@ -330,10 +362,12 @@ func (s *server) handleStackRollback(w http.ResponseWriter, r *http.Request) {
 	hostID, name := op.h.ID, op.row.Name
 	redeploy := s.redeployNoPull(op, u)
 	s.runUpdateJob(r, j, op.release, func(ctx context.Context) { _ = s.Updater.RollbackStack(ctx, j, hostID, name, redeploy) })
-	writeJSON(w, http.StatusAccepted, jobStarted{JobID: j.ID()})
+	writeJSON(w, http.StatusAccepted, jobStarted{JobID: j.ID(), Services: services})
 }
 
-// handleStackRollbackForget is DELETE /api/hosts/{hostID}/stacks/{name}/rollback.
+// handleStackRollbackForget is DELETE /api/hosts/{hostID}/stacks/{name}/rollback:
+// the kept images of the stack's last update go (204). Those of an earlier
+// update stay and are offered next.
 func (s *server) handleStackRollbackForget(w http.ResponseWriter, r *http.Request) {
 	h, _, ok := s.hostFor(w, r)
 	if !ok || !s.updaterReady(w) {
@@ -529,7 +563,7 @@ func (s *server) handleHostUpdateAll(w http.ResponseWriter, r *http.Request) {
 
 // prepareStackUpdate prepares one stack of an Update all outside a
 // request: the stack's lock, an enabled runner, not BoxShip's own
-// project, no undeployed changes. It returns the redeploy and the lock's
+// project, no undeployed changes, files that can be deployed. It returns the redeploy and the lock's
 // release.
 func (s *server) prepareStackUpdate(hostID string, u store.User) func(ctx context.Context, name string) (updates.RedeployFunc, func(), error) {
 	return func(ctx context.Context, name string) (updates.RedeployFunc, func(), error) {
@@ -571,6 +605,9 @@ func (s *server) prepareStackUpdate(hostID string, u store.User) func(ctx contex
 			return fail(errors.New(msg))
 		}
 		op := stackOp{h: h, api: api, row: row, runner: runner, info: info, release: release}
+		if _, _, err := s.checkStack(ctx, op); err != nil {
+			return fail(err)
+		}
 		return s.redeployNoPull(op, u), release, nil
 	}
 }

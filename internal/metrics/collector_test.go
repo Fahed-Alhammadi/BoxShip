@@ -3,6 +3,7 @@ package metrics
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -774,7 +775,7 @@ func TestRunTicksAtBoundaryAndStops(t *testing.T) {
 		if rows := e.hostRows(hosts.LocalID); len(rows) != 0 {
 			t.Fatalf("enabled %v: rows %+v (old row not swept, or baseline written)", enabled, rows)
 		}
-		if _, _, err := e.c.Live(hosts.LocalID); err == nil {
+		if _, _, err := e.c.LiveUser(hosts.LocalID, 0); err == nil {
 			t.Fatal("Live after Run returned")
 		}
 	}
@@ -782,7 +783,7 @@ func TestRunTicksAtBoundaryAndStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	nilC.Run(ctx)
-	if _, _, err := nilC.Live("x"); err == nil || nilC.Disk("x") != nil {
+	if _, _, err := nilC.LiveUser("x", 0); err == nil || nilC.Disk("x") != nil {
 		t.Fatal("nil collector")
 	}
 }
@@ -840,5 +841,32 @@ func TestWaitNextTickFollowsIntervalChange(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("still waiting for the old 600 s interval")
+	}
+}
+
+// A container list that could not be read is a gap in the history, not 0
+// running containers, and live frames keep the last known count for a while.
+func TestRunningIsUnknownWhenTheListFails(t *testing.T) {
+	e := b1NewEnv(t)
+	api := &dockertest.FakeAPI{}
+	api.AddContainer(dockertest.Container{Name: "web"})
+	e.addHost(hosts.LocalID, &b1Rising{}, api)
+	e.tick()
+	e.clock.Add(60 * time.Second)
+	api.ListErr = errors.New("engine is restarting")
+	e.tick()
+	rows := e.hostRows(hosts.LocalID)
+	if len(rows) != 1 || rows[0].CPU == nil || rows[0].Running != nil {
+		t.Fatalf("rows %+v", rows)
+	}
+	if n := e.c.runningCount(hosts.LocalID, time.Minute); n == nil || *n != 1 {
+		t.Fatalf("live count %v, want the last known 1", n)
+	}
+	for range countsFreshFor {
+		e.clock.Add(60 * time.Second)
+		e.tick()
+	}
+	if n := e.c.runningCount(hosts.LocalID, time.Minute); n != nil {
+		t.Fatalf("live count %d is too old to show", *n)
 	}
 }

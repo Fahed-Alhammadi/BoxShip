@@ -3,12 +3,11 @@ import { screen } from "@testing-library/react";
 import { renderWithProviders } from "../test-utils";
 import { Yard, boxState, pileUp, type YardBox } from "./Yard";
 
-const box = (id: string, project: string, state: YardBox["state"] = "running", self = false): YardBox => ({
+const box = (id: string, project: string, state: YardBox["state"] = "running"): YardBox => ({
   id,
   name: id,
   project,
   state,
-  self,
 });
 
 describe("boxState", () => {
@@ -36,7 +35,7 @@ describe("Yard", () => {
     renderWithProviders(<Yard hostId="local" boxes={[box("web", "shop", "update"), box("job", "", "stopped")]} />);
     expect(screen.getByRole("link", { name: "Box web: update ready" })).toHaveAttribute("href", "/hosts/local/containers/web");
     expect(screen.getByRole("link", { name: "Box job: stopped" })).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Containers by project" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Containers by stack" })).toBeInTheDocument();
   });
 
   it("is one picture with a summary when mini, and nothing without containers", () => {

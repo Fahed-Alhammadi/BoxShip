@@ -71,10 +71,10 @@ function buildTheme(cm: CM) {
   const { tags: t } = cm.highlight;
   // Colours follow the app's tokens, so light and dark mode both work.
   const theme = EditorView.theme({
-    "&": { backgroundColor: "var(--surface)", color: "var(--fg)", fontSize: "14px" },
-    "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-1px" },
+    "&": { backgroundColor: "var(--surface)", color: "var(--fg)", fontSize: "13px" },
+    "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-2px" },
     ".cm-content": { fontFamily: "var(--font-mono)", caretColor: "var(--fg)" },
-    ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.5" },
+    ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "20px" },
     ".cm-gutters": { backgroundColor: "var(--surface-2)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
     ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--accent) 6%, transparent)" },
     ".cm-activeLineGutter": { backgroundColor: "color-mix(in srgb, var(--accent) 10%, transparent)" },
@@ -106,6 +106,9 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
   const [cm, setCM] = useState<CM | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<import("@codemirror/view").EditorView | null>(null);
+  const outside = useRef<import("@codemirror/state").AnnotationType<boolean> | null>(null);
+  // Texts sent through onChange that have not come back as `value` yet.
+  const sent = useRef<string[]>([]);
   const onChangeRef = useRef(onChange);
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -125,10 +128,13 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
   // Create the editor once CodeMirror is here.
   useEffect(() => {
     if (!cm || !host.current) return;
-    const { EditorState } = cm.state;
+    const { Annotation, EditorState } = cm.state;
     const { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } = cm.view;
     const { defaultKeymap, history, historyKeymap, indentWithTab } = cm.commands;
     const { indentUnit } = cm.language;
+    const fromOutside = Annotation.define<boolean>();
+    outside.current = fromOutside;
+    sent.current = [];
     const extensions = [
       lineNumbers(),
       highlightActiveLineGutter(),
@@ -144,7 +150,10 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
       EditorView.editable.of(!readOnly),
       EditorState.readOnly.of(!!readOnly),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) onChangeRef.current(u.state.doc.toString());
+        if (!u.docChanged || u.transactions.some((t) => t.annotation(fromOutside))) return;
+        const text = u.state.doc.toString();
+        sent.current.push(text);
+        onChangeRef.current(text);
       }),
     ];
     if (language === "yaml") extensions.push(cm.yaml.yaml());
@@ -158,12 +167,24 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cm, language, readOnly, label]);
 
-  // Outside changes of the value (reload, adopt preview) replace the text.
+  // Outside changes of the value (someone else's version, adopt preview)
+  // replace the text. A value the editor sent itself is only an echo: the
+  // document may be newer already, and must not be put back to it.
   useEffect(() => {
     const v = view.current;
     if (!v) return;
+    const echo = sent.current.indexOf(value);
+    if (echo >= 0) {
+      sent.current.splice(0, echo + 1);
+      return;
+    }
+    sent.current = [];
     const cur = v.state.doc.toString();
-    if (cur !== value) v.dispatch({ changes: { from: 0, to: cur.length, insert: value } });
+    if (cur === value) return;
+    v.dispatch({
+      changes: { from: 0, to: cur.length, insert: value },
+      annotations: outside.current?.of(true),
+    });
   }, [value, cm]);
 
   useEffect(() => {
@@ -172,7 +193,7 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
     v.dispatch(cm.lint.setDiagnostics(v.state, toCM(v.state.doc, diagnostics)));
   }, [diagnostics, cm]);
 
-  const minHeight = `${minRows * 1.5}rem`;
+  const minHeight = `${minRows * 1.25 + 0.5}rem`;
   if (!cm) {
     return (
       <textarea
@@ -191,7 +212,7 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
           requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2));
         }}
         style={{ minHeight }}
-        className="block w-full resize-y rounded-md border border-line-strong bg-surface p-3 font-mono text-sm leading-6 text-fg focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25"
+        className="block w-full resize-y bg-surface px-4 py-1 font-mono text-code leading-5 text-fg focus-visible:-outline-offset-2"
       />
     );
   }
@@ -200,7 +221,7 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
       ref={host}
       data-testid="code-editor"
       style={{ minHeight }}
-      className="overflow-hidden rounded-md border border-line-strong [&_.cm-editor]:min-h-[inherit] [&_.cm-scroller]:min-h-[inherit]"
+      className="overflow-hidden [&_.cm-editor]:min-h-[inherit] [&_.cm-scroller]:min-h-[inherit]"
     />
   );
 }

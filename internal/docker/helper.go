@@ -138,6 +138,7 @@ func RunBindHelper(ctx context.Context, api API, image, hostDir string, args []s
 func runHelper(ctx context.Context, api API, req CreateRequest, stdout io.Writer, maxOut int64) (HelperResult, error) {
 	id, _, err := api.CreateContainer(ctx, req)
 	if err != nil {
+		removeUnseenHelper(ctx, api, req.Name, err)
 		return HelperResult{}, fmt.Errorf("create volume helper: %w", err)
 	}
 	defer func() {
@@ -178,6 +179,34 @@ func runHelper(ctx context.Context, api API, req CreateRequest, stdout io.Writer
 		return HelperResult{}, fmt.Errorf("wait for volume helper: %w", err)
 	}
 	return HelperResult{Exit: code, Stderr: strings.TrimSpace(errBuf.b.String())}, nil
+}
+
+// unseenHelperWaits are the pauses before each try of removeUnseenHelper: the
+// engine may still be creating the container. A variable for tests.
+var unseenHelperWaits = []time.Duration{0, time.Second, 5 * time.Second, 15 * time.Second, 30 * time.Second}
+
+// removeUnseenHelper cleans up after a create whose answer never came
+// (createErr): the engine may have made the container all the same, or may
+// still do so. It is found by its unique random name, in the background so
+// a caller that left is not held up. An engine that answered with a refusal
+// made nothing.
+func removeUnseenHelper(ctx context.Context, api API, name string, createErr error) {
+	if name == "" || errors.Is(createErr, ErrNotFound) || errors.Is(createErr, ErrConflict) || errors.Is(createErr, ErrInvalid) {
+		return
+	}
+	answered := ctx.Err() == nil // else the engine may still be at it
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		for _, wait := range unseenHelperWaits {
+			time.Sleep(wait)
+			rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			err := api.RemoveContainer(rctx, name, true, false)
+			cancel()
+			if err == nil || (answered && errors.Is(err, ErrNotFound)) {
+				return
+			}
+		}
+	}()
 }
 
 // RemoveLeftoverHelpers removes the containers labelled as a volume helper

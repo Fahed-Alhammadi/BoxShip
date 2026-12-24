@@ -22,7 +22,7 @@ import (
 // background (Settings, default on; a pull by digest never moves the local
 // tag) and its version label is read. No GitHub API, no other endpoint.
 
-// checkTimeout bounds one Check (registry answer and download).
+// checkTimeout bounds one check (registry answer and download).
 const checkTimeout = 15 * time.Minute
 
 // offer is the newest BoxShip image found for the server's tag.
@@ -86,22 +86,7 @@ func (o *Orchestrator) onCheckResult(hostID string, checks []updates.Check) {
 	}()
 }
 
-// Check checks BoxShip's own image now (and downloads a newer one
-// when that setting is on). A Check that runs already is waited for.
-func (o *Orchestrator) Check(ctx context.Context) error {
-	run, owner := o.beginCheck()
-	if !owner {
-		select {
-		case <-run.done:
-			return nil
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	return o.runCheck(ctx, run)
-}
-
-// checkRun is one running Check. answered closes when the registry's
+// checkRun is one running check. answered closes when the registry's
 // answer is recorded (before any download) or the check failed; done
 // closes when the whole check, download included, ended.
 type checkRun struct {

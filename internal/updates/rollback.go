@@ -1,9 +1,13 @@
 package updates
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/fahed-alhammadi/boxship/internal/docker"
 	"github.com/fahed-alhammadi/boxship/internal/store"
@@ -76,6 +80,7 @@ func (u *Updater) rollbackContainer(ctx context.Context, j *JobHandle, hostID, c
 	if err != nil {
 		return JobFailed, err
 	}
+	u.recoverFirst(ctx, h.ID, container)
 	t, d, err := u.checkContainer(ctx, h, api, container)
 	if err != nil && !errors.Is(err, ErrNotCheckable) {
 		return JobFailed, err
@@ -98,7 +103,7 @@ func (u *Updater) rollbackContainer(ctx context.Context, j *JobHandle, hostID, c
 		return JobFailed, err
 	}
 	te := planEntry{Kind: planTag, Ref: rec.ImageRef, Before: before, After: rec.OldImageID}
-	ce := planEntry{Kind: planContainer, Name: t.Name, OldID: t.ID, Before: rec.NewImageID, After: rec.OldImageID, WasRunning: isRunning(d)}
+	ce := planEntry{Kind: planContainer, Name: t.Name, OldID: t.ID, Before: rec.NewImageID, After: rec.OldImageID, WasRunning: isRunning(d), StartedAt: startedAt(d)}
 	if err := u.addPlan(ctx, j, te); err != nil {
 		return JobFailed, err
 	}
@@ -125,41 +130,177 @@ func (u *Updater) rollbackContainer(ctx context.Context, j *JobHandle, hostID, c
 	return JobDone, nil
 }
 
-// StackRollbacks returns the rollback records of a stack's last update
+// StackRollbackService is a service that Roll back takes to another image.
+type StackRollbackService struct {
+	Service   string `json:"service"`
+	ImageRef  string `json:"imageRef"`
+	FromImage string `json:"fromImageId"` // what it runs now
+	ToImage   string `json:"toImageId"`   // what it runs after the rollback
+}
+
+// StackRollback is what Roll back does to a stack: it undoes its last
+// update, and only that one.
+type StackRollback struct {
+	Stack    string                 `json:"stack"`
+	At       time.Time              `json:"at"`
+	Expires  time.Time              `json:"expires"`
+	Services []StackRollbackService `json:"services"` // by name
+
+	records []store.RollbackRow
+	targets map[string]store.RollbackRow // image reference → the record its tag goes back to
+}
+
+// ServiceNames are the services that go back, in order.
+func (r StackRollback) ServiceNames() []string {
+	out := make([]string, len(r.Services))
+	for i, s := range r.Services {
+		out[i] = s.Service
+	}
+	return out
+}
+
+// LastRollbacks drops the stack records Roll back would not use now: those
+// of an update of the stack before its last one. Other records stay.
+func LastRollbacks(all []store.RollbackRow) []store.RollbackRow {
+	newest := map[string]store.RollbackRow{} // stack → its newest record
+	for _, r := range all {
+		if r.Kind != store.RollbackStack {
+			continue
+		}
+		n, ok := newest[r.Target]
+		if !ok || r.CreatedAt.After(n.CreatedAt) || (r.CreatedAt.Equal(n.CreatedAt) && r.ID > n.ID) {
+			newest[r.Target] = r
+		}
+	}
+	out := make([]store.RollbackRow, 0, len(all))
+	for _, r := range all {
+		// Records from before the job was stored have "" and stay together.
+		if r.Kind != store.RollbackStack || r.JobID == newest[r.Target].JobID {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// stackRollback works out what a rollback with recs (the records of one
+// update) does to a stack whose services run as given. A service on the
+// same image reference as a recorded one goes back with it: the tag they
+// share moves, and the deploy recreates both. ErrChangedSinceUpdate when a
+// service of either kind no longer runs what the update installed; the
+// services are filled in all the same.
+func stackRollback(stack string, recs []store.RollbackRow, services map[string]*stackService) (StackRollback, error) {
+	out := StackRollback{Stack: stack, Services: []StackRollbackService{}, records: recs, targets: map[string]store.RollbackRow{}}
+	var changed error
+	recorded := map[string]bool{}
+	for _, r := range recs {
+		if r.CreatedAt.After(out.At) {
+			out.At = r.CreatedAt
+		}
+		recorded[r.Service] = true
+		if _, ok := out.targets[r.ImageRef]; !ok {
+			out.targets[r.ImageRef] = r
+		}
+		to := out.targets[r.ImageRef].OldImageID
+		svc := services[r.Service]
+		if svc == nil {
+			changed = cmp.Or(changed, fmt.Errorf("%w (service %s has no container)", ErrChangedSinceUpdate, r.Service))
+			continue
+		}
+		if err := unchangedSinceUpdate(svc.ref, svc.imageID, r); err != nil {
+			changed = cmp.Or(changed, fmt.Errorf("%w (service %s)", err, r.Service))
+		}
+		out.Services = append(out.Services, StackRollbackService{Service: r.Service, ImageRef: r.ImageRef, FromImage: svc.imageID, ToImage: to})
+	}
+	for _, name := range sortedKeys(services) {
+		if recorded[name] {
+			continue
+		}
+		svc := services[name]
+		named, err := updateRef(svc.ref, svc.imageID)
+		if err != nil {
+			continue
+		}
+		r, ok := out.targets[named.String()]
+		if !ok || svc.imageID == r.OldImageID {
+			continue
+		}
+		if svc.imageID != r.NewImageID {
+			changed = cmp.Or(changed, fmt.Errorf("%w (service %s uses the same image reference)", ErrChangedSinceUpdate, name))
+		}
+		out.Services = append(out.Services, StackRollbackService{Service: name, ImageRef: r.ImageRef, FromImage: svc.imageID, ToImage: r.OldImageID})
+	}
+	slices.SortFunc(out.Services, func(a, b StackRollbackService) int { return cmp.Compare(a.Service, b.Service) })
+	return out, changed
+}
+
+// StackRollbackOffers is what Roll back would do to each stack of a host,
+// by name: from the containers of targets (HostUpdates) and the host's
+// records. A stack none of whose updated services still runs what its last
+// update installed is left out: nothing can be rolled back there.
+func StackRollbackOffers(targets []Target, all []store.RollbackRow, keep time.Duration) []StackRollback {
+	recs := map[string][]store.RollbackRow{}
+	for _, r := range LastRollbacks(all) {
+		if r.Kind == store.RollbackStack {
+			recs[r.Target] = append(recs[r.Target], r)
+		}
+	}
+	running := map[string]map[string]*stackService{}
+	for _, t := range targets {
+		for _, c := range t.Containers {
+			if !c.Managed || c.Stack == "" || c.Service == "" || recs[c.Stack] == nil {
+				continue
+			}
+			if running[c.Stack] == nil {
+				running[c.Stack] = map[string]*stackService{}
+			}
+			if running[c.Stack][c.Service] == nil {
+				running[c.Stack][c.Service] = &stackService{name: c.Service, ref: t.ImageRef, imageID: t.ImageID}
+			}
+		}
+	}
+	out := []StackRollback{}
+	for _, stack := range sortedKeys(recs) {
+		services := running[stack]
+		if !slices.ContainsFunc(recs[stack], func(r store.RollbackRow) bool {
+			return services[r.Service] != nil && services[r.Service].imageID == r.NewImageID
+		}) {
+			continue
+		}
+		rb, _ := stackRollback(stack, recs[stack], services)
+		rb.Expires = rb.At.Add(keep)
+		out = append(out, rb)
+	}
+	return out
+}
+
+// StackRollbacks returns what rolling a stack's last update back does
 // (ErrNoRollback when none is kept, ErrImageGone when one image was
 // removed, ErrChangedSinceUpdate when a service no longer runs what the
 // update installed).
-func (u *Updater) StackRollbacks(ctx context.Context, hostID, stack string) ([]store.RollbackRow, error) {
+func (u *Updater) StackRollbacks(ctx context.Context, hostID, stack string) (StackRollback, error) {
 	_, api, err := u.host(ctx, hostID)
 	if err != nil {
-		return nil, err
+		return StackRollback{}, err
 	}
+	rb, _, err := u.stackRollbackNow(ctx, api, hostID, stack)
+	return rb, err
+}
+
+// stackRollbackNow is StackRollbacks with the stack's services as they run.
+func (u *Updater) stackRollbackNow(ctx context.Context, api docker.API, hostID, stack string) (StackRollback, map[string]*stackService, error) {
 	recs, err := u.stackRecords(ctx, api, hostID, stack)
 	if err != nil {
-		return nil, err
+		return StackRollback{}, nil, err
 	}
 	services, _, err := stackServices(ctx, api, stack)
 	if err != nil {
-		return nil, err
+		return StackRollback{}, nil, err
 	}
-	return recs, stackUnchanged(services, recs)
+	rb, err := stackRollback(stack, recs, services)
+	return rb, services, err
 }
 
-// stackUnchanged checks every recorded service still runs what the update
-// installed.
-func stackUnchanged(services map[string]*stackService, recs []store.RollbackRow) error {
-	for _, r := range recs {
-		svc := services[r.Service]
-		if svc == nil {
-			return fmt.Errorf("%w (service %s has no container)", ErrChangedSinceUpdate, r.Service)
-		}
-		if err := unchangedSinceUpdate(svc.ref, svc.imageID, r); err != nil {
-			return fmt.Errorf("%w (service %s)", err, r.Service)
-		}
-	}
-	return nil
-}
-
+// stackRecords returns the records of a stack's last update.
 func (u *Updater) stackRecords(ctx context.Context, api docker.API, hostID, stack string) ([]store.RollbackRow, error) {
 	if u.cfg.Store == nil {
 		return nil, ErrNoRollback
@@ -168,12 +309,9 @@ func (u *Updater) stackRecords(ctx context.Context, api docker.API, hostID, stac
 	if err != nil {
 		return nil, err
 	}
-	var out []store.RollbackRow
-	for _, r := range all {
-		if r.Kind == store.RollbackStack && r.Target == stack {
-			out = append(out, r)
-		}
-	}
+	out := slices.DeleteFunc(LastRollbacks(all), func(r store.RollbackRow) bool {
+		return r.Kind != store.RollbackStack || r.Target != stack
+	})
 	if len(out) == 0 {
 		return nil, ErrNoRollback
 	}
@@ -187,7 +325,9 @@ func (u *Updater) stackRecords(ctx context.Context, api docker.API, hostID, stac
 	return out, nil
 }
 
-// RollbackStack restores the kept previous images of a stack's last update.
+// RollbackStack undoes a stack's last update: exactly the services of
+// StackRollbacks go back to their previous images. The kept images of
+// earlier updates stay, and are offered next.
 func (u *Updater) RollbackStack(ctx context.Context, j *JobHandle, hostID, stack string, redeploy RedeployFunc) error {
 	ctx, cancel := context.WithTimeout(ctx, u.jobTimeout()+u.settings().StackDeployTimeout())
 	defer cancel()
@@ -203,15 +343,9 @@ func (u *Updater) rollbackStack(ctx context.Context, j *JobHandle, hostID, stack
 	if err != nil {
 		return JobFailed, err
 	}
-	recs, err := u.stackRecords(ctx, api, hostID, stack)
+	u.recoverFirst(ctx, hostID, "")
+	rb, services, err := u.stackRollbackNow(ctx, api, hostID, stack)
 	if err != nil {
-		return JobFailed, err
-	}
-	services, _, err := stackServices(ctx, api, stack)
-	if err != nil {
-		return JobFailed, err
-	}
-	if err := stackUnchanged(services, recs); err != nil {
 		return JobFailed, err
 	}
 	done, err := u.beginPlan(ctx, j)
@@ -220,26 +354,24 @@ func (u *Updater) rollbackStack(ctx context.Context, j *JobHandle, hostID, stack
 	}
 	defer done()
 	var moves []tagMove
-	seen := map[string]bool{}
 	want := map[string]string{}
 	running := map[string]bool{}
-	for _, r := range recs {
-		want[r.Service] = r.OldImageID
-		running[r.Service] = services[r.Service].running
-		if seen[r.ImageRef] {
-			continue
-		}
-		seen[r.ImageRef] = true
-		before, err := tagTarget(ctx, api, r.ImageRef)
+	for _, s := range rb.Services {
+		want[s.Service] = s.ToImage
+		running[s.Service] = services[s.Service].running
+	}
+	for _, ref := range sortedKeys(rb.targets) {
+		r := rb.targets[ref]
+		before, err := tagTarget(ctx, api, ref)
 		if err == nil {
-			err = u.addPlan(ctx, j, planEntry{Kind: planTag, Ref: r.ImageRef, Before: before, After: r.OldImageID})
+			err = u.addPlan(ctx, j, planEntry{Kind: planTag, Ref: ref, Before: before, After: r.OldImageID})
 		}
 		if err != nil {
 			return JobFailed, err
 		}
-		moves = append(moves, tagMove{ref: r.ImageRef, before: before, run: r.NewImageID, to: r.OldImageID})
+		moves = append(moves, tagMove{ref: ref, before: before, run: r.NewImageID, to: r.OldImageID})
 	}
-	j.Log(LevelInfo, "Rolling stack %s back (%d services)", stack, len(want))
+	j.Log(LevelInfo, "Rolling back the last update of stack %s: %s", stack, strings.Join(rb.ServiceNames(), ", "))
 	if status, err := u.applyMoves(ctx, j, api, moves); err != nil {
 		return status, err
 	}
@@ -248,7 +380,7 @@ func (u *Updater) rollbackStack(ctx context.Context, j *JobHandle, hostID, stack
 	}
 	rctx, cancel := detached(ctx, undoTimeout)
 	defer cancel()
-	for _, r := range recs {
+	for _, r := range rb.records {
 		if err := u.cfg.Store.DeleteRollback(rctx, r.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			j.Log(LevelWarn, "Could not delete the rollback record of %s: %v", r.Service, err)
 		}
@@ -257,23 +389,24 @@ func (u *Updater) rollbackStack(ctx context.Context, j *JobHandle, hostID, stack
 		}
 	}
 	ignored := map[string]bool{}
-	for _, r := range recs {
+	for _, r := range rb.records {
 		if key := r.ImageRef + "@" + r.NewDigest; !ignored[key] {
 			ignored[key] = true
 			u.ignore(rctx, j, hostID, r.ImageRef, r.NewDigest, jobUser(j))
 		}
 	}
-	j.Log(LevelInfo, "Stack %s runs the previous images again", stack)
+	j.Log(LevelInfo, "Rolled back: %s", strings.Join(rb.ServiceNames(), ", "))
 	return JobDone, nil
 }
 
 // ForgetRollback forgets the kept rollback of a container (kind
 // store.RollbackContainer, target = its name) or of a stack (kind
-// store.RollbackStack): the records are deleted and their pins removed
+// store.RollbackStack: of its last update only, what Roll back would undo):
+// the records are deleted and their pins removed
 // (a pin that names another image by now is left alone). ErrNoRollback
 // when none is kept; ErrHostBusy while a job runs on the host.
 func (u *Updater) ForgetRollback(ctx context.Context, hostID, kind, target string) error {
-	release, ok := u.lockHost(hostID)
+	release, ok := u.lockHost(hostID, maintenanceLock)
 	if !ok {
 		return ErrHostBusy
 	}
@@ -290,7 +423,7 @@ func (u *Updater) ForgetRollback(ctx context.Context, hostID, kind, target strin
 		return err
 	}
 	n := 0
-	for _, r := range all {
+	for _, r := range LastRollbacks(all) {
 		if r.Kind != kind || r.Target != target {
 			continue
 		}

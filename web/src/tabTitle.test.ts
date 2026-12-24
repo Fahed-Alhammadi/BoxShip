@@ -7,7 +7,7 @@ describe("tab title", () => {
     expect(tabTitleFor("/")).toBe("Hosts");
     expect(tabTitleFor("/hosts/local", "atlas")).toBe("Overview · atlas");
     expect(tabTitleFor("/hosts/local/containers/abc/edit", "atlas")).toBe("Containers · atlas");
-    expect(tabTitleFor("/hosts/local/templates", undefined)).toBe("App templates");
+    expect(tabTitleFor("/hosts/local/templates", undefined)).toBe("Templates");
     expect(tabTitleFor("/hosts/local/settings", "atlas")).toBe("Host settings · atlas");
     expect(tabTitleFor("/settings")).toBe("Settings");
     expect(tabTitleFor("/settings/users/3")).toBe("Users & teams");
@@ -27,6 +27,8 @@ describe("tab title", () => {
       { label: "Overview", to: "/hosts/local" },
     ]);
     expect(crumbsFor("/hosts/local/containers/abc", "atlas").map((c) => c.label)).toEqual(["Hosts", "atlas", "Containers"]);
+    // Teams have no list of their own: they share the one with the users.
+    expect(crumbsFor("/settings/teams/3").at(-1)).toEqual({ label: "Users & teams", to: "/settings/users" });
     expect(crumbsFor("/settings/updates").map((c) => c.label)).toEqual(["Settings", "Maintenance"]);
   });
 

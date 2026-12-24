@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen } from "@testing-library/react";
 import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
-import { B4_JOB } from "./b4Fixtures";
+import { B4_JOB } from "./updatesFixtures";
 import { RestartOverlay, restartEnv, SELF_UPDATE_JOB_KEY } from "./RestartOverlay";
 
 beforeEach(() => {

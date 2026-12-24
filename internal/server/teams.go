@@ -7,6 +7,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -146,6 +147,7 @@ func (s *server) handleDeleteTeam(w http.ResponseWriter, r *http.Request) {
 		s.writeUserStoreError(w, err, "team")
 		return
 	}
+	s.publishMe(before.MemberIDs...)
 	s.Logger.Info("team deleted", "teamId", id, "team", before.Name, "by", adminName(r))
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -189,6 +191,7 @@ func (s *server) handleSetTeamMembers(w http.ResponseWriter, r *http.Request) {
 		s.writeListError(w, err, "team", "userIds", ids)
 		return
 	}
+	s.publishMe(append(slices.Clone(before.MemberIDs), *req.UserIDs...)...)
 	s.Logger.Info("team members set", "teamId", id, "team", before.Name, "members", len(*req.UserIDs), "by", adminName(r))
 	s.writeTeam(w, r, http.StatusOK, id)
 }
@@ -213,6 +216,7 @@ func (s *server) handleSetTeamHosts(w http.ResponseWriter, r *http.Request) {
 		s.writeListError(w, err, "team", "hostIds", *req.HostIDs)
 		return
 	}
+	s.publishMe(before.MemberIDs...)
 	s.Logger.Info("team host access set", "teamId", id, "team", before.Name, "hosts", len(*req.HostIDs), "by", adminName(r))
 	s.writeTeam(w, r, http.StatusOK, id)
 }

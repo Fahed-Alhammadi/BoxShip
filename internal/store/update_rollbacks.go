@@ -33,6 +33,7 @@ type RollbackRow struct {
 	NewDigest   string
 	RollbackTag string // boxship-rollback:… on OldImageID
 	CreatedAt   time.Time
+	JobID       string // the update job that made it; "" = before migration 0011
 }
 
 // PutRollback stores r, replacing the record of the same (host, kind,
@@ -49,9 +50,9 @@ func (s *Store) PutRollback(ctx context.Context, r RollbackRow) (int64, error) {
 		return 0, err
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO update_rollbacks
-		(host_id, kind, target, service, image_ref, old_image_id, new_image_id, new_digest, rollback_tag, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.HostID, r.Kind, r.Target, r.Service, r.ImageRef, r.OldImageID, r.NewImageID, r.NewDigest, r.RollbackTag, r.CreatedAt.Unix())
+		(host_id, kind, target, service, image_ref, old_image_id, new_image_id, new_digest, rollback_tag, created_at, job_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.HostID, r.Kind, r.Target, r.Service, r.ImageRef, r.OldImageID, r.NewImageID, r.NewDigest, r.RollbackTag, r.CreatedAt.Unix(), r.JobID)
 	if err != nil {
 		return 0, fmt.Errorf("save rollback: %w", err)
 	}
@@ -62,13 +63,13 @@ func (s *Store) PutRollback(ctx context.Context, r RollbackRow) (int64, error) {
 	return id, tx.Commit()
 }
 
-const rollbackColumns = `id, host_id, kind, target, service, image_ref, old_image_id, new_image_id, new_digest, rollback_tag, created_at`
+const rollbackColumns = `id, host_id, kind, target, service, image_ref, old_image_id, new_image_id, new_digest, rollback_tag, created_at, job_id`
 
 func scanRollback(sc interface{ Scan(...any) error }) (RollbackRow, error) {
 	var r RollbackRow
 	var created int64
 	if err := sc.Scan(&r.ID, &r.HostID, &r.Kind, &r.Target, &r.Service, &r.ImageRef, &r.OldImageID,
-		&r.NewImageID, &r.NewDigest, &r.RollbackTag, &created); err != nil {
+		&r.NewImageID, &r.NewDigest, &r.RollbackTag, &created, &r.JobID); err != nil {
 		return RollbackRow{}, err
 	}
 	r.CreatedAt = time.Unix(created, 0).UTC()
@@ -104,15 +105,6 @@ func (s *Store) Rollbacks(ctx context.Context, hostID string) ([]RollbackRow, er
 func (s *Store) RollbackFor(ctx context.Context, hostID, kind, target, service string) (RollbackRow, error) {
 	r, err := scanRollback(s.db.QueryRowContext(ctx, `SELECT `+rollbackColumns+` FROM update_rollbacks
 		WHERE host_id = ? AND kind = ? AND target = ? AND service = ?`, hostID, kind, target, service))
-	if errors.Is(err, sql.ErrNoRows) {
-		return RollbackRow{}, ErrNotFound
-	}
-	return r, err
-}
-
-// RollbackByID returns one record (ErrNotFound).
-func (s *Store) RollbackByID(ctx context.Context, id int64) (RollbackRow, error) {
-	r, err := scanRollback(s.db.QueryRowContext(ctx, `SELECT `+rollbackColumns+` FROM update_rollbacks WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return RollbackRow{}, ErrNotFound
 	}

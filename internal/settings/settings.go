@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -319,9 +320,18 @@ func (s Server) SelfUpdateHealth() time.Duration {
 	return time.Duration(s.SelfUpdateHealthSeconds) * time.Second
 }
 
-// ConsoleIdle is the console idle timeout; 0 means never.
-func (s Server) ConsoleIdle() time.Duration {
-	return time.Duration(s.ConsoleIdleMinutes) * time.Minute
+// LogValue is how the settings appear in the log: the templates address may
+// carry a token, so only its host is written.
+func (s Server) LogValue() slog.Value {
+	type plain Server // without this method
+	if s.TemplatesURL != "" {
+		host := "(set)"
+		if u, err := url.Parse(s.TemplatesURL); err == nil && u.Host != "" {
+			host = u.Host
+		}
+		s.TemplatesURL = host
+	}
+	return slog.AnyValue(plain(s))
 }
 
 func parseLevel(s string) (slog.Level, bool) {
@@ -375,7 +385,8 @@ func fromRows(rows map[string]string) Server {
 	for key, raw := range rows {
 		name := key[len(keyPrefix):]
 		bad := func() {
-			slog.Warn("ignoring invalid server setting, using the default", "key", key, "value", raw)
+			// Without the value: the templates address may carry a token.
+			slog.Warn("ignoring invalid server setting, using the default", "key", key)
 		}
 		if p, ok := strs[name]; ok {
 			var sv string

@@ -1,8 +1,11 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { retryDelay, WS_ACCESS_ENDED } from "../api/backoff";
 import { apiWebSocketUrl, statsPath, type StatsSample } from "../api/containers";
 import { formatBytes } from "../format";
 import { Sparkline } from "./Sparkline";
-import { Button } from "./ui";
+import { Activity } from "lucide-react";
+import { Figure, StatStrip } from "./StatStrip";
+import { Badge, Button, EmptyState, panelClass } from "./ui";
 
 /** Samples kept per chart (the engine sends about one per second). */
 export const STATS_WINDOW = 60;
@@ -77,103 +80,151 @@ interface Props {
   running: boolean;
 }
 
-/** Stats tab: CPU, memory, network and block I/O tiles with one-minute sparklines. Paused while the page is hidden. */
+/** Stats tab: CPU, memory, network and block I/O in one strip, each with its last minute. Paused while the page is hidden. */
 export function StatsPanel({ hostId, containerId, running }: Props) {
   const visible = usePageVisible();
-  const [attempt, setAttempt] = useState(0);
-  if (!running) return <p className="text-sm text-muted">Live stats are available while the container is running.</p>;
+  if (!running)
+    return (
+      <div className={panelClass}>
+        <EmptyState icon={<Activity />}>Live stats are available while the container is running.</EmptyState>
+      </div>
+    );
   if (!visible) return <p className="text-xs text-muted">Paused while the page is hidden.</p>;
-  // Remounted per connection: history starts empty, since rates across a gap would be wrong.
-  return (
-    <LiveStats
-      key={attempt}
-      hostId={hostId}
-      containerId={containerId}
-      onReconnect={() => setAttempt((n) => n + 1)}
-    />
-  );
+  return <LiveStats key={`${hostId}/${containerId}`} hostId={hostId} containerId={containerId} />;
 }
 
-function LiveStats({ hostId, containerId, onReconnect }: { hostId: string; containerId: string; onReconnect: () => void }) {
+function LiveStats({ hostId, containerId }: { hostId: string; containerId: string }) {
   const [hist, setHist] = useState<History>(EMPTY);
   const [status, setStatus] = useState<Status>("connecting");
   const [message, setMessage] = useState("");
 
+  const reconnect = useRef<() => void>(() => {});
+
   useEffect(() => {
-    let done = false;
-    const ws = new WebSocket(apiWebSocketUrl(statsPath(hostId, containerId)));
-    ws.onopen = () => setStatus("live");
-    ws.onmessage = (ev: MessageEvent) => {
-      if (typeof ev.data !== "string") return;
-      let msg: StatsSample & { type?: string; message?: string };
-      try {
-        msg = JSON.parse(ev.data) as typeof msg;
-      } catch {
-        return;
-      }
-      if (msg.type === "end") {
-        done = true;
-        setStatus("ended");
-      } else if (msg.type === "error") {
-        done = true;
-        setMessage(msg.message ?? "");
-        setStatus("error");
-      } else if (!msg.type) {
-        setHist((h) => addSample(h, msg));
-      }
+    let ws: WebSocket | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    const connect = () => {
+      clearTimeout(retry);
+      let done = false; // the server said why the stream ends
+      let fresh = true;
+      const socket = new WebSocket(apiWebSocketUrl(statsPath(hostId, containerId)));
+      ws = socket;
+      socket.onopen = () => setStatus("live");
+      socket.onmessage = (ev: MessageEvent) => {
+        if (typeof ev.data !== "string") return;
+        let msg: StatsSample & { type?: string; message?: string };
+        try {
+          msg = JSON.parse(ev.data) as typeof msg;
+        } catch {
+          return;
+        }
+        if (msg.type === "end") {
+          done = true;
+          setStatus("ended");
+        } else if (msg.type === "error") {
+          done = true;
+          setMessage(msg.message ?? "");
+          setStatus("error");
+        } else if (!msg.type) {
+          attempt = 0;
+          // A new connection starts a new history: rates across a gap would be wrong.
+          const first = fresh;
+          fresh = false;
+          setHist((h) => addSample(first ? EMPTY : h, msg));
+        }
+      };
+      socket.onclose = (ev?: CloseEvent) => {
+        if (ws !== socket) return;
+        if (!done) setStatus("closed");
+        // Also after "The container stopped.": a restart ends the stream too.
+        // Once the container is known to be stopped, this panel is gone.
+        if (ev?.code !== WS_ACCESS_ENDED) retry = setTimeout(connect, retryDelay(attempt++));
+      };
     };
-    ws.onclose = () => {
-      if (!done) setStatus("closed");
+    reconnect.current = () => {
+      attempt = 0;
+      const old = ws;
+      ws = null;
+      old?.close();
+      setStatus("connecting");
+      connect();
     };
+    connect();
     return () => {
-      done = true;
-      ws.close();
+      clearTimeout(retry);
+      const old = ws;
+      ws = null;
+      old?.close();
     };
   }, [hostId, containerId]);
 
   const s = hist.last;
   const r = hist.rate;
   const rate = (n: number | undefined) => (n === undefined ? "—" : `${formatBytes(n)}/s`);
-
-  return (
-    <div className="space-y-3">
-      <p role="status" className="flex items-center gap-2 text-xs text-muted">
-        {status === "connecting" && "Connecting…"}
-        {status === "live" && (s ? `Live · ${s.pids} processes` : "Waiting for the first sample…")}
-        {status === "ended" && "The container stopped."}
-        {status === "closed" && "Disconnected."}
-        {status === "error" && `Stats failed: ${message}`}
-        {status !== "connecting" && status !== "live" && <Button onClick={onReconnect}>Reconnect</Button>}
-      </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Tile title="CPU" value={s ? `${s.cpuPercent.toFixed(1)} %` : "—"} detail="100 % = one full CPU">
-          <Sparkline values={hist.cpu} capacity={STATS_WINDOW} label="CPU use over the last minute" />
-        </Tile>
-        <Tile
-          title="Memory"
-          value={s ? formatBytes(s.memUsage) : "—"}
-          detail={s ? (s.memLimit > 0 ? `of ${formatBytes(s.memLimit)} (${s.memPercent.toFixed(1)} %)` : "no limit") : ""}
-        >
-          <Sparkline values={hist.mem} max={s?.memLimit || undefined} capacity={STATS_WINDOW} label="Memory use over the last minute" />
-        </Tile>
-        <Tile title="Network" value={`↓ ${rate(r?.netRx)}`} detail={`↑ ${rate(r?.netTx)}`}>
-          <Sparkline values={hist.net} capacity={STATS_WINDOW} label="Network traffic over the last minute" />
-        </Tile>
-        <Tile title="Block I/O" value={`Read ${rate(r?.blockRead)}`} detail={`Write ${rate(r?.blockWrite)}`}>
-          <Sparkline values={hist.block} capacity={STATS_WINDOW} label="Disk traffic over the last minute" />
-        </Tile>
-      </div>
-    </div>
+  const line = (values: number[], label: string, max?: number) => (
+    <Sparkline values={values} max={max} capacity={STATS_WINDOW} label={`${label} over the last minute`} tone="text-chart-1" />
   );
-}
 
-function Tile({ title, value, detail, children }: { title: string; value: string; detail: string; children: ReactNode }) {
   return (
-    <section className="rounded-lg border border-line bg-surface p-3">
-      <h3 className="text-xs font-medium text-muted">{title}</h3>
-      <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
-      <p className="min-h-4 text-xs text-muted tabular-nums">{detail}</p>
-      <div className="mt-2">{children}</div>
-    </section>
+    <StatStrip
+      label="Live use"
+      // The last sample stays, but no longer looks like now.
+      stale={s !== undefined && status !== "live"}
+      stats={[
+        {
+          label: "CPU",
+          value: <Figure text={s ? `${s.cpuPercent.toFixed(1)} %` : "—"} />,
+          detail: "100 % = one full CPU",
+          chart: line(hist.cpu, "CPU use"),
+        },
+        {
+          label: "Memory",
+          value: <Figure text={s ? formatBytes(s.memUsage) : "—"} />,
+          detail: s && (s.memLimit > 0 ? `of ${formatBytes(s.memLimit)} (${s.memPercent.toFixed(1)} %)` : "no limit"),
+          chart: line(hist.mem, "Memory use", s?.memLimit || undefined),
+        },
+        {
+          label: "Network",
+          value: (
+            <>
+              ↓ <Figure text={rate(r?.netRx)} />
+            </>
+          ),
+          detail: `↑ ${rate(r?.netTx)}`,
+          chart: line(hist.net, "Network traffic"),
+        },
+        {
+          label: "Block I/O",
+          value: (
+            <>
+              <span className="text-sm font-medium">Read </span>
+              <Figure text={rate(r?.blockRead)} />
+            </>
+          ),
+          detail: `Write ${rate(r?.blockWrite)}`,
+          chart: line(hist.block, "Disk traffic"),
+        },
+      ]}
+      footer={
+        <>
+          <span role="status">
+            {status === "connecting" && "Connecting…"}
+            {status === "live" &&
+              (s ? (
+                <>
+                  <Badge tone="ok">Live</Badge> · {s.pids} processes
+                </>
+              ) : (
+                "Waiting for the first sample…"
+              ))}
+            {status === "ended" && "The container stopped."}
+            {status === "closed" && "Disconnected."}
+            {status === "error" && `Stats failed: ${message}`}
+          </span>
+          {status !== "connecting" && status !== "live" && <Button onClick={() => reconnect.current()}>Reconnect</Button>}
+        </>
+      }
+    />
   );
 }

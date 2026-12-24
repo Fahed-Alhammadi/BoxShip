@@ -107,6 +107,9 @@ type HostSummary struct {
 type HostUpdates struct {
 	Summary HostSummary `json:"summary"`
 	Targets []Target    `json:"targets"`
+	// StackRollbacks is what Roll back does to each stack that offers it:
+	// its last update, with exactly the services that go back.
+	StackRollbacks []StackRollback `json:"stackRollbacks,omitempty"`
 }
 
 // Summary is GET /api/updates/summary (only the hosts the caller may use).
@@ -144,9 +147,14 @@ const (
 	JobServer            JobKind = "server"
 	JobAgent             JobKind = "agent"
 	JobAgentsAll         JobKind = "agents-all"
+	// JobEditContainer is a saved change of a container's settings
+	// (Updater.BeginEdit). It is a job only so that recovery and the locks
+	// know about it: Jobs.Start refuses the kind, a clean end deletes it,
+	// and the history shows it only when something was left to recover.
+	JobEditContainer JobKind = "edit-container"
 )
 
-// Valid reports whether k is a known kind.
+// Valid reports whether k is a kind Jobs.Start accepts.
 func (k JobKind) Valid() bool {
 	switch k {
 	case JobContainer, JobStack, JobHostAll, JobRollbackContainer, JobRollbackStack, JobServer, JobAgent, JobAgentsAll:

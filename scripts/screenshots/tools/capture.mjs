@@ -53,6 +53,13 @@ const scrollTo = async (p, locator, offset = 90) => {
   await p.waitForTimeout(500);
 };
 
+// The page scrolls, not the editor: far enough for the three warnings of the runner service.
+const stackEditor = async (p) => {
+  await go(p, "/hosts/local/stacks/gitea", 3000);
+  await p.evaluate(() => window.scrollTo(0, 128));
+  await p.waitForTimeout(800);
+};
+
 const shots = {
   main: [
     ["01-sign-in", { anon: true }, async (p) => go(p, "/login")],
@@ -69,7 +76,7 @@ const shots = {
     }],
     ["61-database-backups", {}, async (p) => {
       await go(p, "/settings/updates");
-      await p.getByText(/^backup-\d/).waitFor({ timeout: 10000 }).catch(() => console.log("61-database-backups", "FAILED: no backups listed"));
+      await p.getByText(/^backup-\d/).first().waitFor({ timeout: 10000 }).catch(() => console.log("61-database-backups", "FAILED: no backups listed"));
       await scrollTo(p, p.getByText("Agents", { exact: true }), 90);
     }],
     ["62-update-without-backup", {}, async (p) => {
@@ -130,6 +137,7 @@ const shots = {
       await p.getByRole("button", { name: "Build", exact: true }).click();
       await p.getByText(/Successfully tagged/).first().waitFor({ timeout: 20000 }).catch(() => {});
       await p.waitForTimeout(1500);
+      await scrollTo(p, p.getByRole("heading", { name: "Build output" }), 420);
     }],
     ["13-networks", {}, async (p) => go(p, "/hosts/local/networks")],
     ["14-network-detail", {}, async (p) => go(p, `/hosts/local/networks/${netId("proxy")}`)],
@@ -137,7 +145,7 @@ const shots = {
     ["16-volume-detail", {}, async (p) => go(p, "/hosts/local/volumes/cloud_nextcloud")],
     ["17-events", {}, async (p) => {
       await go(p, "/hosts/local/events");
-      await p.getByRole("checkbox", { name: /Include the last hour/ }).check();
+      await p.getByText("Include the last hour").click(); // the box itself is drawn by its label
       await p.waitForTimeout(3000);
     }],
     ["18-settings", {}, async (p) => go(p, "/settings")],
@@ -183,17 +191,8 @@ const shots = {
     }],
     ["33-remote-host-overview", {}, async (p) => go(p, `/hosts/${nas}`, 3000)],
     ["34-stacks", {}, async (p) => go(p, "/hosts/local/stacks")],
-    ["35-stack-editor", {}, async (p) => {
-      await go(p, "/hosts/local/stacks/gitea", 3000);
-      await p.locator(".cm-content").first().click().catch(() => {});
-      await p.evaluate(() => {
-        const s = document.querySelector(".cm-scroller");
-        const line = [...document.querySelectorAll(".cm-line")].find((l) => l.textContent?.trim().startsWith("runner:"));
-        if (s && line) s.scrollTop = line.offsetTop - 40;
-      });
-      await p.waitForTimeout(1500);
-    }],
-    ["42-stack-editor-dark", { dark: true }, async (p) => go(p, "/hosts/local/stacks/gitea", 3000)],
+    ["35-stack-editor", {}, stackEditor],
+    ["42-stack-editor-dark", { dark: true }, stackEditor],
     ["37-adopt-preview", {}, async (p) => go(p, "/hosts/local/stacks/external/monitoring/adopt", 3000)],
     ["38-templates", {}, async (p) => go(p, "/hosts/local/templates")],
     ["39-template-detail", {}, async (p) => go(p, `/hosts/local/templates/${tplId(/Gitea with PostgreSQL/)}`, 4000)],
@@ -235,10 +234,9 @@ const shots = {
     // State changing, last in this phase:
     ["36-stack-deploy", {}, async (p) => {
       await go(p, "/hosts/local/stacks/wiki", 2500);
-      const b = p.getByRole("button", { name: /Save and deploy|Deploy|Pull and redeploy/ }).first();
+      const b = p.getByRole("button", { name: "Pull and redeploy", exact: true });
       await b.click();
-      await p.getByRole("button", { name: /Deploy|Confirm/ }).last().click({ timeout: 1500 }).catch(() => {});
-      await p.getByText(/Done|done|Started/).first().waitFor({ timeout: 20000 }).catch(() => {});
+      await p.getByText(/^Done/).first().waitFor({ timeout: 20000 }).catch(() => {});
       await p.waitForTimeout(2000);
     }],
     ["23-add-host", {}, async (p) => {

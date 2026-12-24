@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { UpdateJob, UpdateTarget } from "../../api/types";
+import type { StackRollback, UpdateJob, UpdateTarget } from "../../api/types";
 import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
-import { b4Calls, b4HostUpdates, b4Job, b4Target, B4_ID_DB, B4_ID_SELF, B4_ID_WEB, B4_JOB, B4_REMOTE } from "./b4Fixtures";
+import { b4Calls, b4HostUpdates, b4Job, b4StackRollback, b4Target, B4_ID_DB, B4_ID_SELF, B4_ID_WEB, B4_JOB, B4_REMOTE } from "./updatesFixtures";
 import { ContainerUpdateBanner } from "./ContainerUpdateBanner";
 import { StackUpdateBanner } from "./StackUpdateBanner";
 import { UpdateJobDialog } from "./UpdateJobDialog";
@@ -20,11 +20,11 @@ const rollback = {
 };
 
 /** Answers the host's targets, starts jobs (202) and serves the job's states in turn. */
-function api(targets: UpdateTarget[], jobs: UpdateJob[] = [b4Job()], fail?: { status: number; body: unknown }) {
+function api(targets: UpdateTarget[], jobs: UpdateJob[] = [b4Job()], fail?: { status: number; body: unknown }, stackRollbacks: StackRollback[] = []) {
   let n = 0;
   return mockFetch((url, init) => {
     const method = init.method ?? "GET";
-    if (url === "/api/hosts/local/updates") return jsonResponse(200, b4HostUpdates(targets));
+    if (url === "/api/hosts/local/updates") return jsonResponse(200, { ...b4HostUpdates(targets), stackRollbacks });
     if (url === `/api/updates/jobs/${B4_JOB}`) return jsonResponse(200, jobs[Math.min(n++, jobs.length - 1)]);
     if (method !== "GET") {
       if (fail) return jsonResponse(fail.status, fail.body);
@@ -82,9 +82,9 @@ describe("ContainerUpdateBanner", () => {
       b4Target({ containers: [{ id: B4_ID_SELF, name: "boxship", managed: false, protected: true, state: "running" }] }),
     ]);
     renderContainer(true, B4_ID_SELF);
-    expect(await screen.findByRole("link", { name: "Settings → BoxShip maintenance" })).toHaveAttribute("href", "/settings/updates");
+    expect(await screen.findByRole("link", { name: "Settings → Maintenance" })).toHaveAttribute("href", "/settings/updates");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "A newer BoxShip image is available. BoxShip updates itself from Settings → BoxShip maintenance (administrators).",
+      "A newer BoxShip image is available. BoxShip updates itself from Settings → Maintenance (administrators).",
     );
     expect(screen.queryByRole("button", { name: "Update" })).not.toBeInTheDocument();
     expect(fetch.mock.calls.every(([, i]) => (i?.method ?? "GET") === "GET")).toBe(true);
@@ -96,7 +96,7 @@ describe("ContainerUpdateBanner", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Update" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Update" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("an update is already running on this host");
+    expect(await screen.findByRole("alert")).toHaveTextContent("An update is already running on this host");
   });
 
   it("offers Update anyway when dependants need force", async () => {
@@ -147,14 +147,25 @@ describe("StackUpdateBanner", () => {
     expect(button).toHaveAccessibleDescription(/Deploy or discard the undeployed changes first/);
   });
 
-  it("offers Roll back after an update", async () => {
-    const fetch = api([blog({ status: "current", rollback: { ...rollback, tag: "boxship-rollback:s.blog.db" } })]);
+  it("offers Roll back after an update and names exactly the services that go back", async () => {
+    // web was updated too, but earlier: only db goes back.
+    const web = blog({
+      status: "current",
+      imageRef: "docker.io/library/nginx:1.27",
+      containers: [{ id: B4_ID_WEB, name: "blog-web-1", stack: "blog", service: "web", managed: true, protected: false, state: "running" }],
+      rollback,
+    });
+    const fetch = api([blog({ status: "current" }), web], undefined, undefined, [b4StackRollback(["db"])]);
     renderWithProviders(<StackUpdateBanner hostId="local" stack="blog" changed={false} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Roll back" }));
+    const items = within(screen.getByRole("list", { name: "Services that go back" })).getAllByRole("listitem");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent("db postgres:17: bbbbbbbbbbbb → 000000000000");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Roll back" }));
     await screen.findByRole("dialog", { name: "Update web" });
-    expect(b4Calls(fetch, "POST", "/api/hosts/local/stacks/blog/rollback")).toHaveLength(1);
+    const [post] = b4Calls(fetch, "POST", "/api/hosts/local/stacks/blog/rollback");
+    expect(JSON.parse(String(post.body))).toEqual({ services: ["db"] });
   });
 
   it("ignores other stacks", async () => {

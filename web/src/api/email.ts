@@ -2,6 +2,7 @@
 // which emails BoxShip sends.
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./client";
+import { useLivePoll } from "./live";
 
 export type EmailSecurity = "starttls" | "tls" | "none";
 
@@ -25,8 +26,11 @@ export interface EmailSettings {
   forgotPassword: boolean;
 }
 
-/** What Save sends: the settings, plus `password` only to replace ("" clears) the stored one. */
-export type EmailSettingsUpdate = Omit<EmailSettings, "hasPassword"> & { password?: string };
+/**
+ * What Save sends: the changed settings (the server keeps the ones left out),
+ * plus `password` only to replace ("" clears) the stored one.
+ */
+export type EmailSettingsUpdate = Partial<Omit<EmailSettings, "hasPassword">> & { password?: string };
 
 export const HOST_OFFLINE_MINUTES: [number, number] = [1, 1440];
 
@@ -36,6 +40,7 @@ export function useEmailSettings(enabled = true) {
   return useQuery({
     queryKey: emailSettingsKey,
     enabled,
+    refetchInterval: useLivePoll(60_000, false),
     queryFn: () => api.get<EmailSettings>("/settings/email"),
   });
 }
@@ -46,5 +51,5 @@ export function saveEmailSettings(v: EmailSettingsUpdate) {
 
 /** Sends a test email with the saved settings; fails with the mail server's own error text. */
 export function sendTestEmail(to: string) {
-  return api.post<void>("/settings/email/test", { to });
+  return api.post<void>("/settings/email/test", { to }, { readOnly: true });
 }

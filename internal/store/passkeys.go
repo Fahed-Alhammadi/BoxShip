@@ -105,15 +105,6 @@ func (s *Store) ListPasskeys(ctx context.Context, userID int64) ([]Passkey, erro
 	return out, nil
 }
 
-// CountPasskeys counts the user's passkeys.
-func (s *Store) CountPasskeys(ctx context.Context, userID int64) (int, error) {
-	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkeys WHERE user_id = ?`, userID).Scan(&n); err != nil {
-		return 0, fmt.Errorf("count passkeys: %w", err)
-	}
-	return n, nil
-}
-
 // AddPasskey stores a new passkey of p.UserID (ID and LastUsedAt are
 // ignored) and returns it. A user holds at most max passkeys
 // (ErrTooManyPasskeys); a credential id that is already stored, for any

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse, mockFetch } from "../test-utils";
-import { b4Target, B4_ID_DB, B4_ID_WEB } from "../components/updates/b4Fixtures";
+import { b4Target, B4_ID_DB, B4_ID_WEB } from "../components/updates/updatesFixtures";
 import {
   checkHostUpdates,
   displayRef,

@@ -15,10 +15,8 @@ import (
 // when host h reports no NVIDIA GPU support (gpuInfo). Never an error. api
 // is h's engine (may fail for an offline host). Called by the stack
 // validate handler after compose validation. GPU requests are found in the
-// text as written; env is not needed (a driver or capability is never
-// worth a variable).
-func (s *server) stackGPUWarnings(ctx context.Context, h hosts.Host, api docker.API, composeText, env string, res *compose.Result) {
-	_ = env
+// text as written (a driver or capability is never worth a variable).
+func (s *server) stackGPUWarnings(ctx context.Context, h hosts.Host, api docker.API, composeText string, res *compose.Result) {
 	if len(res.Errors) > 0 {
 		return // a refused file is not looked at again (nor the engine asked)
 	}

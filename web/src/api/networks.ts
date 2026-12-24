@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./client";
 import { hostPath } from "./hosts";
+import { useLivePoll } from "./live";
 import type { PruneReport } from "./types";
 
 // Network types and hooks (M2 plan Task 13). NetworkSummary and useNetworks
@@ -75,11 +76,14 @@ function networkPath(hostId: string, id: string) {
   return `${networksPath(hostId)}/${encodeURIComponent(id)}`;
 }
 
+const useListPoll = (hostId: string) => useLivePoll(30_000, 5 * 60_000, hostId);
+
 /** GET /api/hosts/{h}/networks. */
 export function useNetworks(hostId: string) {
   return useQuery({
     queryKey: networksKey(hostId),
     queryFn: () => api.get<NetworkSummary[]>(networksPath(hostId)),
+    refetchInterval: useListPoll(hostId),
   });
 }
 
@@ -87,6 +91,7 @@ export function useNetwork(hostId: string, id: string) {
   return useQuery({
     queryKey: [...networksKey(hostId), id],
     queryFn: () => api.get<NetworkDetail>(networkPath(hostId, id)),
+    refetchInterval: useListPoll(hostId),
   });
 }
 

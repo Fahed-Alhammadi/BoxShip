@@ -1,12 +1,11 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef } from "react";
 import { isFinalJob, useUpdateJob } from "../../api/updates";
 import type { UpdateJob, UpdateStep } from "../../api/types";
 import { formatBytes } from "../../format";
 import { Badge, Button, ErrorBanner, Notice } from "../ui";
+import { useDialogFocus } from "../useDialogFocus";
 import { isRollbackJob, itemChanges, jobVerdict, outcomeText, verdictLook, type ItemChange } from "./jobOutcome";
 import { jobLook, jobTitle } from "./shared";
-
-const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 const stepTone: Record<UpdateStep["level"], string> = {
   info: "text-fg",
@@ -165,17 +164,11 @@ function Outcome({ job }: { job: UpdateJob }) {
  */
 export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: () => void }) {
   const { data: job, error } = useUpdateJob(jobId, true);
-  const ref = useRef<HTMLDivElement>(null);
+  const { ref, onKeyDown } = useDialogFocus<HTMLDivElement>(onClose);
   const logRef = useRef<HTMLOListElement>(null);
   const titleId = useId();
   const final = isFinalJob(job?.status);
   const steps = job?.steps ?? [];
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    return () => previous?.focus?.();
-  }, []);
 
   // Keep the newest step in view.
   useEffect(() => {
@@ -183,39 +176,20 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
     if (el) el.scrollTop = el.scrollHeight;
   }, [steps.length]);
 
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onClose();
-      return;
-    }
-    if (e.key !== "Tab") return;
-    const items = ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
-    if (!items || items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
-
   const look = job ? (final ? verdictLook[jobVerdict(job)] : jobLook(job.status)) : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         aria-busy={!final}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-xl border border-line bg-surface p-5 shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id={titleId} className="text-base font-semibold">

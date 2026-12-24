@@ -1,9 +1,10 @@
 // Building blocks shared by the users and teams pages.
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../auth/context";
-import { FormSection } from "../../components/SettingsList";
-import { Button, inputClass } from "../../components/ui";
+import { Button, inputClass, Switch as SwitchControl } from "../../components/ui";
+import { useDialogFocus } from "../../components/useDialogFocus";
+import { toast } from "../../toast";
 
 /**
  * Pending edits of a list the server owns (members, hosts), kept as
@@ -58,18 +59,10 @@ export function AdminOnlyNote() {
   return <p className="text-sm text-muted">Only administrators can manage users and teams.</p>;
 }
 
-/** A titled part of a detail page under Settings, with an optional one-line description and actions. */
-export function Section(props: {
-  title: string;
-  description?: ReactNode;
-  actions?: ReactNode;
-  tone?: "default" | "danger";
-  children: ReactNode;
-}) {
-  return <FormSection {...props} />;
+/** Says how an action went, wherever on a long page it was started: a failure stays until it is closed. */
+export function say(text: string, ok = true) {
+  toast(text, { tone: ok ? "ok" : "bad" });
 }
-
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select, textarea, [href], [tabindex]:not([tabindex="-1"])';
 
 interface FormDialogProps {
   title: string;
@@ -85,34 +78,8 @@ interface FormDialogProps {
 
 /** Modal form: focus moves in and is trapped, Escape cancels, focus returns on close. */
 export function FormDialog({ title, submitLabel, busy, danger, submitDisabled, onSubmit, onClose, children }: FormDialogProps) {
-  const ref = useRef<HTMLFormElement>(null);
+  const { ref, onKeyDown } = useDialogFocus<HTMLFormElement>(onClose, "input");
   const titleId = useId();
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("input, " + FOCUSABLE)?.focus();
-    return () => previous?.focus?.();
-  }, []);
-
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onClose();
-      return;
-    }
-    if (e.key !== "Tab") return;
-    const items = ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
-    if (!items || items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -120,17 +87,18 @@ export function FormDialog({ title, submitLabel, busy, danger, submitDisabled, o
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <form
         ref={ref}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         noValidate
         onSubmit={submit}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-md space-y-3 rounded-xl border border-line bg-surface p-5 shadow-2xl"
+        className="max-h-[calc(100vh-2rem)] w-full max-w-md space-y-3 overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
       >
         <h2 id={titleId} className="text-base font-semibold">
           {title}
@@ -204,7 +172,7 @@ export function Field({
   );
 }
 
-/** An on/off switch with a label and an optional hint (shown when disabled, too). */
+/** An on/off setting: the name and a hint on the left (shown when disabled, too), the switch on the right. */
 export function Switch({
   label,
   checked,
@@ -220,39 +188,34 @@ export function Switch({
 }) {
   const id = useId();
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between gap-3">
+    <div className="flex items-start justify-between gap-6">
+      <div className="min-w-0">
         <label htmlFor={id} className="text-sm font-medium">
           {label}
         </label>
-        <button
-          id={id}
-          type="button"
-          role="switch"
-          aria-checked={checked}
-          aria-describedby={hint ? `${id}-hint` : undefined}
-          disabled={disabled}
-          onClick={() => onChange(!checked)}
-          className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-            checked ? "border-transparent bg-primary" : "border-line-strong bg-idle-bg"
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`absolute top-px left-px h-5 w-5 rounded-full bg-white shadow transition-transform ${
-              checked ? "translate-x-5" : ""
-            }`}
-          />
-        </button>
+        {hint && (
+          <p id={`${id}-hint`} className="max-w-prose text-xs text-muted">
+            {hint}
+          </p>
+        )}
       </div>
-      {hint && (
-        <p id={`${id}-hint`} className="text-xs text-muted">
-          {hint}
-        </p>
-      )}
+      <SwitchControl
+        id={id}
+        role="switch"
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        onChange={(e) => onChange(e.target.checked)}
+      />
     </div>
   );
 }
+
+/** Lines of tick boxes that fill a panel (teams of a user, members of a team). */
+export const pickList = {
+  box: "divide-y divide-line",
+  row: "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 text-sm hover:bg-surface-2 lg:min-h-10",
+} as const;
 
 /** Delete confirmation that needs the exact name typed. */
 export function TypeToConfirmDialog({

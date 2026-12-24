@@ -59,6 +59,16 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// noStoreAnswers keeps every /api answer out of browser and proxy caches:
+// some hold secrets (a stack's .env, a container's environment), and none is
+// worth caching. A handler may still set its own Cache-Control.
+func noStoreAnswers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		noStore(w)
+		next.ServeHTTP(w, r)
+	})
+}
+
 // requireSession authenticates the session cookie and, for state-changing
 // methods, checks the CSRF token against the session's.
 func (s *server) requireSession(next http.Handler) http.Handler {

@@ -132,7 +132,7 @@ func TestCheckDownloadsOncePerDigest(t *testing.T) {
 	f := b3Bare(t, "1.1.0")
 	e := newB3Env(t, f, nil)
 	ctx := context.Background()
-	if err := e.o.Check(ctx); err != nil {
+	if err := e.check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	st := e.o.Status(ctx)
@@ -140,7 +140,7 @@ func TestCheckDownloadsOncePerDigest(t *testing.T) {
 		st.Available.ImageID != b3NewID || st.Available.ChangelogURL != officialSource+"/releases/tag/v1.1.0" {
 		t.Fatalf("available %+v", st.Available)
 	}
-	if err := e.o.Check(ctx); err != nil {
+	if err := e.check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.Calls("PullImage"); n != 1 {
@@ -161,7 +161,7 @@ func TestCheckDownloadsOncePerDigest(t *testing.T) {
 	thirdID := "sha256:" + strings.Repeat("f", 64)
 	f.Distribution[b3Ref] = dockertest.DistributionResult{Info: docker.DistributionInfo{Digest: third}}
 	f.RegistryImages[third] = dockertest.Image{ID: thirdID, Labels: b3Labels("1.2.0")}
-	if err := e.o.Check(ctx); err != nil {
+	if err := e.check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if st := e.o.Status(ctx); st.Available == nil || st.Available.Version != "1.2.0" || st.Available.Digest != third {
@@ -176,7 +176,7 @@ func TestCheckDownloadsOncePerDigest(t *testing.T) {
 
 	// The registry serves the running image again: nothing offered.
 	f.Distribution[b3Ref] = dockertest.DistributionResult{Info: docker.DistributionInfo{Digest: b3OldDigest}}
-	if err := e.o.Check(ctx); err != nil {
+	if err := e.check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if st := e.o.Status(ctx); st.Available != nil {
@@ -204,7 +204,7 @@ func TestCheckOffers(t *testing.T) {
 			f := b3Bare(t, c.newVersion)
 			e := newB3Env(t, f, func(cfg *Config) { cfg.Version = c.running })
 			e.set.SelfUpdateDownload = c.download
-			if err := e.o.Check(context.Background()); err != nil {
+			if err := e.check(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			st := e.o.Status(context.Background())
@@ -227,7 +227,7 @@ func TestCheckRefusesForeignImage(t *testing.T) {
 	f.RegistryImages[b3NewDigest] = dockertest.Image{ID: b3NewID, Labels: map[string]string{
 		LabelImageTitle: ImageTitle, LabelImageSource: "https://example.com/evil", LabelImageVersion: "9.0.0"}}
 	e := newB3Env(t, f, nil)
-	_ = e.o.Check(context.Background())
+	_ = e.check(context.Background())
 	st := e.o.Status(context.Background())
 	if st.Available != nil && st.Available.Downloaded {
 		t.Fatalf("available %+v", st.Available)
@@ -237,7 +237,7 @@ func TestCheckRefusesForeignImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.o.UpdateServer(context.Background(), j, b3NewDigest); err == nil || !strings.Contains(err.Error(), "another source") {
+	if err := e.o.UpdateServerWith(context.Background(), j, b3NewDigest, ServerUpdateOptions{}); err == nil || !strings.Contains(err.Error(), "another source") {
 		t.Fatalf("err %v", err)
 	}
 	if got := e.waitJob(j.ID()); got.Status != updates.JobFailed {
@@ -249,7 +249,7 @@ func TestUpdateServerRefusals(t *testing.T) {
 	ctx := context.Background()
 	t.Run("digest not offered", func(t *testing.T) {
 		e := newB3Env(t, b3Bare(t, "1.1.0"), nil)
-		if err := e.o.Check(ctx); err != nil {
+		if err := e.check(ctx); err != nil {
 			t.Fatal(err)
 		}
 		other := "sha256:" + strings.Repeat("4", 64)
@@ -260,7 +260,7 @@ func TestUpdateServerRefusals(t *testing.T) {
 			t.Fatalf("err %v", err)
 		}
 		j, _ := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)
-		if err := e.o.UpdateServer(ctx, j, other); !errors.Is(err, ErrNotOffered) {
+		if err := e.o.UpdateServerWith(ctx, j, other, ServerUpdateOptions{}); !errors.Is(err, ErrNotOffered) {
 			t.Fatalf("err %v", err)
 		}
 		if len(e.sim.helpers()) != 0 {
@@ -276,7 +276,7 @@ func TestUpdateServerRefusals(t *testing.T) {
 	t.Run("backup fails", func(t *testing.T) {
 		f := b3Bare(t, "1.1.0")
 		e := newB3Env(t, f, nil)
-		if err := e.o.Check(ctx); err != nil {
+		if err := e.check(ctx); err != nil {
 			t.Fatal(err)
 		}
 		// A file where the backups folder should be.
@@ -284,7 +284,7 @@ func TestUpdateServerRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		j, _ := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)
-		err := e.o.UpdateServer(ctx, j, b3NewDigest)
+		err := e.o.UpdateServerWith(ctx, j, b3NewDigest, ServerUpdateOptions{})
 		if err == nil || !strings.Contains(err.Error(), "backup failed, nothing was changed") {
 			t.Fatalf("err %v", err)
 		}
@@ -304,14 +304,14 @@ func TestUpdateServerAndCollect(t *testing.T) {
 	ctx := context.Background()
 	f := b3Bare(t, "1.1.0")
 	e := newB3Env(t, f, nil)
-	if err := e.o.Check(ctx); err != nil {
+	if err := e.check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	j, err := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.o.UpdateServer(ctx, j, b3NewDigest); err != nil {
+	if err := e.o.UpdateServerWith(ctx, j, b3NewDigest, ServerUpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := e.jobs.Get(ctx, j.ID()); got.Status != updates.JobHandedOver {
@@ -456,14 +456,14 @@ func TestUpdateServerKeepZeroRemovesPreviousImage(t *testing.T) {
 		ImageRef: b3Ref, OldImageID: older, NewImageID: b3OldID, RollbackTag: "boxship-rollback:server", CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.o.Check(ctx); err != nil {
+	if err := e.check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	j, err := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.o.UpdateServer(ctx, j, b3NewDigest); err != nil {
+	if err := e.o.UpdateServerWith(ctx, j, b3NewDigest, ServerUpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	jobs2 := updates.NewJobs(updates.JobsConfig{Store: e.st, Logger: b3Logger()})
@@ -522,14 +522,14 @@ func TestUpdateServerKeepZeroEngineHangs(t *testing.T) {
 	oldTimeout, oldWait := dropAttemptTimeout, dropRetryWait
 	dropAttemptTimeout, dropRetryWait = 50*time.Millisecond, time.Millisecond
 	t.Cleanup(func() { dropAttemptTimeout, dropRetryWait = oldTimeout, oldWait })
-	if err := e.o.Check(ctx); err != nil {
+	if err := e.check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	j, err := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.o.UpdateServer(ctx, j, b3NewDigest); err != nil {
+	if err := e.o.UpdateServerWith(ctx, j, b3NewDigest, ServerUpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	jobs2 := updates.NewJobs(updates.JobsConfig{Store: e.st, Logger: b3Logger()})
@@ -572,7 +572,7 @@ func TestCheckRetriesFailedDownload(t *testing.T) {
 	ctx := context.Background()
 	check := func(wantPulls int) SystemUpdate {
 		t.Helper()
-		if err := e.o.Check(ctx); err != nil {
+		if err := e.check(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if n := f.Calls("PullImage"); n != wantPulls {
@@ -638,5 +638,44 @@ func TestDownloadStateJSON(t *testing.T) {
 	}
 	if b, _ := json.Marshal(SystemUpdate{}); strings.Contains(string(b), "download") {
 		t.Fatalf("json %s", b)
+	}
+}
+
+// While previous images are kept, only the newest one is: the image an
+// earlier update kept has no record any more and goes.
+func TestUpdateServerDropsTheEarlierKeptImage(t *testing.T) {
+	ctx := context.Background()
+	f := b3Bare(t, "1.1.0")
+	e := newB3Env(t, f, nil)
+	const older = "sha256:" + "4444444444444444444444444444444444444444444444444444444444444444"
+	f.AddImage(dockertest.Image{ID: older, RepoDigests: []string{b3Repo + "@sha256:" + strings.Repeat("3", 64)}})
+	if _, err := e.st.PutRollback(ctx, store.RollbackRow{HostID: hosts.LocalID, Kind: store.RollbackServer, Target: "boxship",
+		ImageRef: b3Ref, OldImageID: older, NewImageID: b3OldID, RollbackTag: "boxship-rollback:server", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	j, err := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.o.UpdateServerWith(ctx, j, b3NewDigest, ServerUpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	jobs2 := updates.NewJobs(updates.JobsConfig{Store: e.st, Logger: b3Logger()})
+	if err := jobs2.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.jobs = jobs2
+	e.newOrch(nil).collectOnce(ctx)
+	if _, ok := f.ImageByRef(older); ok {
+		t.Fatal("the image from two updates ago is still there")
+	}
+	if _, ok := f.ImageByRef(b3OldID); !ok {
+		t.Fatal("the previous image is gone")
+	}
+	if rs, _ := e.st.Rollbacks(ctx, hosts.LocalID); len(rs) != 1 || rs[0].OldImageID != b3OldID {
+		t.Fatalf("records %+v", rs)
 	}
 }

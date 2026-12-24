@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { concerns } from "./NeedsAttention";
+import { concerns } from "./concerns";
 
 const c = (name: string, state: string, status: string) => ({ id: name, name, state, status });
 

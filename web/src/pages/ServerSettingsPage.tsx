@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
@@ -6,43 +6,39 @@ import {
   saveServerSettings,
   serverSettingsKey,
   useServerSettings,
-  type ServerSettings,
   type ServerSettingsResponse,
 } from "../api/settings";
 import { useAuth } from "../auth/context";
+import { FieldsChanged } from "../components/ChangedMeanwhile";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { SettingRow, SettingsGroup, SettingsHeader, groupAnchor, settingsPage } from "../components/SettingsList";
-import { Button, ErrorBanner, inputClass, stickyBar, Loading } from "../components/ui";
-import { type Form, type FieldDef, groups, templateCacheField, metricsFields, imageUpdateFields, keepRollbackField, KEEP_ROLLBACK_DEFAULT_DAYS, selfUpdateFields, HUB_ENGINE_COST, sizeEstimate, toForm, sameForm, check } from "./serverSettingsForm";
+import { SettingRow, SettingsGroup, SettingsHeader, settingsPage, SettingsState } from "../components/SettingsList";
+import { Button, ErrorBanner, inputClass, SaveBar } from "../components/ui";
+import { pick, useFormDraft } from "../components/useFormDraft";
+import { useUnsavedGuard } from "../components/useUnsavedGuard";
+import { toast } from "../toast";
+import { type Form, type FieldDef, groups, templateCacheField, metricsFields, imageUpdateFields, keepRollbackField, KEEP_ROLLBACK_DEFAULT_DAYS, selfUpdateFields, HUB_ENGINE_COST, sizeEstimate, toForm, toSettings, fieldLabel, check } from "./serverSettingsForm";
 import { NumberField, SwitchField } from "./ServerSettingsFields";
-
-/** Group titles in page order, for the "On this page" list. */
-const GROUP_TITLES = [...groups.map((g) => g.title), "App templates", "Metrics", "Image updates", "BoxShip updates", "Logging"];
 
 function SettingsForm({ data }: { data: ServerSettingsResponse }) {
   const queryClient = useQueryClient();
-  const saved = toForm(data.values);
-  const [form, setForm] = useState<Form>(saved);
+  // Only what this admin changes, over the server's current values: a refetch
+  // shows through, and a save never puts back what someone else changed.
+  const draft = useFormDraft<Form>(toForm(data.values));
+  const form = draft.value;
+  const guard = useUnsavedGuard(draft.dirty, "the server settings");
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
-  const [toast, setToast] = useState(false);
   const levelId = useId();
   const urlId = useId();
   const keepPrevious = form.updatesKeepRollbackDays.trim() !== "0";
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(false), 3000);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   const mutation = useMutation({
-    mutationFn: saveServerSettings,
-    onSuccess: (res) => {
+    mutationFn: (sent: { form: Form; changed: (keyof Form)[] }) => saveServerSettings(pick(toSettings(sent.form), sent.changed)),
+    onSuccess: (res, sent) => {
       queryClient.setQueryData(serverSettingsKey, res);
-      setForm(toForm(res.values));
-      setToast(true);
+      draft.saved(sent.form, toForm(res.values));
+      toast("Settings saved.");
     },
     onError: (err) => {
       if (err instanceof ApiError && err.field) setFieldError({ field: err.field, message: err.message });
@@ -58,50 +54,23 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
   });
 
   const set = (k: keyof Form, v: string | boolean) => {
-    setForm((f) => ({ ...f, [k]: v }));
+    draft.set({ [k]: v });
     setFieldError(null);
   };
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (!draft.dirty || draft.conflicts.length > 0 || mutation.isPending) return;
     const bad = check(form, data);
     if (bad) {
       setFieldError({ field: bad[0], message: bad[1] });
       return;
     }
-    const v: ServerSettings = {
-      sessionTtlHours: Number(form.sessionTtlHours),
-      sessionMaxDays: Number(form.sessionMaxDays),
-      loginMaxFailures: Number(form.loginMaxFailures),
-      loginWindowMinutes: Number(form.loginWindowMinutes),
-      uploadLimitMb: Number(form.uploadLimitMb),
-      volumeDownloadLimitMb: Number(form.volumeDownloadLimitMb),
-      consoleIdleMinutes: Number(form.consoleIdleMinutes),
-      agentJoinTokenHours: Number(form.agentJoinTokenHours),
-      stackDeployTimeoutMinutes: Number(form.stackDeployTimeoutMinutes),
-      stackFileLimitKb: Number(form.stackFileLimitKb),
-      templateCacheMinutes: Number(form.templateCacheMinutes),
-      metricsEnabled: form.metricsEnabled,
-      metricsIntervalSeconds: Number(form.metricsIntervalSeconds),
-      metricsRetentionHours: Number(form.metricsRetentionHours),
-      metricsMaxContainersPerHost: Number(form.metricsMaxContainersPerHost),
-      metricsLiveSeconds: Number(form.metricsLiveSeconds),
-      metricsDiskMinutes: Number(form.metricsDiskMinutes),
-      updatesCheckEnabled: form.updatesCheckEnabled,
-      updatesCheckHours: Number(form.updatesCheckHours),
-      updatesHubThroughEngine: form.updatesHubThroughEngine,
-      updatesHealthSeconds: Number(form.updatesHealthSeconds),
-      updatesStableSeconds: Number(form.updatesStableSeconds),
-      updatesKeepRollbackDays: Number(form.updatesKeepRollbackDays),
-      selfUpdateDownload: form.selfUpdateDownload,
-      selfUpdateHealthSeconds: Number(form.selfUpdateHealthSeconds),
-      logLevel: form.logLevel,
-      templatesUrl: form.templatesUrl.trim(),
-      fetchPrivateNetworks: form.fetchPrivateNetworks,
-    };
-    mutation.mutate(v);
+    mutation.mutate({ form, changed: draft.changed });
   }
 
+  // While the own save runs, its values may arrive through a refetch first.
+  const conflicts = mutation.isPending ? [] : draft.conflicts;
   const errorFor = (k: string) => (fieldError?.field === k ? fieldError.message : undefined);
   const generalError = mutation.error && !(mutation.error instanceof ApiError && mutation.error.field) ? mutation.error.message : null;
 
@@ -120,6 +89,7 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
   return (
     <form onSubmit={submit} className="space-y-8" noValidate>
       {generalError && <ErrorBanner>{generalError}</ErrorBanner>}
+      {guard.dialog}
       {groups.map((g) => (
         <SettingsGroup key={g.title} title={g.title} description={g.description}>
           {g.fields.map((f) => num(f))}
@@ -238,7 +208,7 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
       <SettingsGroup title="BoxShip updates" description="New versions of this server and its agents.">
         <SwitchField
           label="Download new versions in the background"
-          hint="Nothing changes until you choose Update in Settings → BoxShip maintenance."
+          hint="Nothing changes until you choose Update in Settings → Maintenance."
           checked={form.selfUpdateDownload}
           onChange={(on) => set("selfUpdateDownload", on)}
         />
@@ -266,28 +236,33 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
           }
         />
       </SettingsGroup>
-      <div className={stickyBar}>
-        {toast ? (
-          <span role="status" className="text-sm text-ok">
-            Settings saved.
-          </span>
-        ) : (
-          !sameForm(form, saved) && <span className="text-sm text-muted">Unsaved changes</span>
+      <Button
+        onClick={() => {
+          draft.set(toForm(data.defaults));
+          setFieldError(null);
+        }}
+      >
+        Reset to defaults
+      </Button>
+      <SaveBar show={draft.dirty || mutation.isPending} note={conflicts.length > 0 ? "" : undefined}>
+        {conflicts.length > 0 && (
+          <div className="order-first w-full">
+            <FieldsChanged fields={conflicts.map(fieldLabel)} onTheirs={draft.takeTheirs} onMine={draft.keepMine} />
+          </div>
         )}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button
-            onClick={() => {
-              setForm(toForm(data.defaults));
-              setFieldError(null);
-            }}
-          >
-            Reset to defaults
-          </Button>
-          <Button type="submit" variant="primary" disabled={sameForm(form, saved) || mutation.isPending}>
-            {mutation.isPending ? "Saving…" : "Save"}
-          </Button>
-        </div>
-      </div>
+        <Button
+          disabled={mutation.isPending}
+          onClick={() => {
+            draft.reset();
+            setFieldError(null);
+          }}
+        >
+          Discard
+        </Button>
+        <Button type="submit" variant="primary" disabled={!draft.dirty || conflicts.length > 0 || mutation.isPending}>
+          {mutation.isPending ? "Saving…" : "Save"}
+        </Button>
+      </SaveBar>
     </form>
   );
 }
@@ -306,26 +281,9 @@ export function ServerSettingsPage() {
       {!isAdmin ? (
         <p className="text-sm text-muted">Only administrators can change server settings.</p>
       ) : (
-        <div className="lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10">
-          <nav aria-label="On this page" className="hidden lg:block">
-            <ul className="sticky top-22 space-y-0.5 border-l border-line text-sm">
-              {GROUP_TITLES.map((t) => (
-                <li key={t}>
-                  <a
-                    href={`#${groupAnchor(t)}`}
-                    className="-ml-px block border-l border-transparent py-1 pl-3 text-muted hover:border-line-strong hover:text-fg"
-                  >
-                    {t}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <div className="min-w-0 space-y-4">
-            {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
-            {q.isPending && !q.error && <Loading />}
-            {q.data && <SettingsForm data={q.data} />}
-          </div>
+        <div className="space-y-4">
+          <SettingsState query={q} rows={10} />
+          {q.data && <SettingsForm data={q.data} />}
         </div>
       )}
     </section>

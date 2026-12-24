@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
+import { useHost } from "../../api/hosts";
+import { useActionsBlocked } from "../../api/live";
 import {
   createStackFromTemplate,
   envDefaults,
@@ -11,7 +13,8 @@ import {
 } from "../../api/templates";
 import type { Template, TemplateEnvField } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { BackLink, Badge, Button, Card, ErrorBanner, inputClass, Loading } from "../../components/ui";
+import { NotFound } from "../../components/LoadFailed";
+import { Button, Card, DetailHeader, ErrorBanner, FormRow, inputClass, panelClass, Pill, SkeletonLines } from "../../components/ui";
 import { TemplateIconTile, TypeBadge } from "./TemplateTile";
 
 const STACK_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -36,44 +39,36 @@ function EnvInput({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const id = `tpl-env-${field.name}`;
-  const help = field.description ? `${id}-help` : undefined;
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-medium text-fg">
-        {field.label || field.name} <span className="font-mono font-normal text-muted">{field.name}</span>
-      </label>
-      {field.select && field.select.length > 0 ? (
-        <select
-          id={id}
-          className={`${inputClass} w-full`}
-          value={value}
-          aria-describedby={help}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          {field.select.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.text}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          id={id}
-          className={`${inputClass} w-full`}
-          value={value}
-          aria-describedby={help}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => onChange(e.target.value.replace(/[\r\n]/g, ""))}
-        />
-      )}
-      {field.description && (
-        <p id={help} className="text-xs whitespace-pre-line text-muted">
-          {field.description}
-        </p>
-      )}
-    </div>
+    <FormRow
+      label={
+        <>
+          {field.label || field.name} <span className="font-mono text-xs font-normal text-muted">{field.name}</span>
+        </>
+      }
+      help={field.description && <span className="whitespace-pre-line">{field.description}</span>}
+    >
+      {(f) =>
+        field.select && field.select.length > 0 ? (
+          <select {...f} className={`${inputClass} w-full`} value={value} onChange={(e) => onChange(e.target.value)}>
+            {field.select.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.text}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            {...f}
+            className={`${inputClass} w-full`}
+            value={value}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => onChange(e.target.value.replace(/[\r\n]/g, ""))}
+          />
+        )
+      }
+    </FormRow>
   );
 }
 
@@ -136,6 +131,7 @@ function TemplateDetail({ hostId, template }: { hostId: string; template: Templa
   const [name, setName] = useState(() => suggestStackName(template.title));
   const [nameError, setNameError] = useState<string | null>(null);
   const host = `/hosts/${encodeURIComponent(hostId)}`;
+  const away = useActionsBlocked(useHost(hostId).host);
   const fields = (template.env ?? []).filter((f) => !f.preset);
 
   const create = useMutation({
@@ -157,6 +153,7 @@ function TemplateDetail({ hostId, template }: { hostId: string; template: Templa
   }
 
   function submitStack() {
+    if (create.isPending) return;
     if (!STACK_NAME_RE.test(name)) {
       setNameError("Use 1-63 lower-case letters, digits, '_' and '-', starting with a letter or digit.");
       return;
@@ -168,34 +165,41 @@ function TemplateDetail({ hostId, template }: { hostId: string; template: Templa
   const facts = factRows(template);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start gap-4 rounded-lg border border-line bg-surface p-5 shadow-xs">
-        <TemplateIconTile template={template} size="lg" />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-semibold tracking-tight">{template.title}</h3>
+    <>
+      <DetailHeader
+        back={{ to: `${host}/templates`, label: "Templates" }}
+        title={
+          <span className="flex items-center gap-3">
+            <TemplateIconTile template={template} />
+            {template.title}
+          </span>
+        }
+        badges={
+          <span className="flex gap-1.5">
             <TypeBadge template={template} />
-            {template.administratorOnly && <Badge tone="idle">Admins only</Badge>}
-          </div>
-          {template.categories && template.categories.length > 0 && (
-            <p className="text-xs text-muted">{template.categories.join(" · ")}</p>
-          )}
-          {template.description && <p className="max-w-prose text-sm whitespace-pre-line">{template.description}</p>}
+            {template.administratorOnly && <Pill>Admins only</Pill>}
+          </span>
+        }
+      />
+      {(template.description || !!template.categories?.length) && (
+        <div className="max-w-prose space-y-1">
+          {template.description && <p className="text-sm whitespace-pre-line">{template.description}</p>}
+          {template.categories && template.categories.length > 0 && <p className="text-xs text-muted">{template.categories.join(" · ")}</p>}
         </div>
-      </div>
+      )}
 
       {template.note && (
-        <div role="note" className="rounded-md border border-line bg-surface-2 px-3 py-2 text-sm whitespace-pre-line">
+        <div role="note" className="max-w-5xl rounded-md border border-line bg-surface px-3 py-2 text-sm whitespace-pre-line [overflow-wrap:anywhere]">
           {template.note}
         </div>
       )}
 
-      <div className={`grid grid-cols-1 items-start gap-5 ${facts.length > 0 ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
+      <div className={`grid grid-cols-1 items-start gap-4 ${facts.length > 0 ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
         <Card title={fields.length > 0 ? "Settings" : "Ready to go"} className="min-w-0">
-          <form onSubmit={submitForm} className="space-y-4" noValidate>
+          <form onSubmit={submitForm} className="space-y-5" noValidate>
             {fields.length === 0 && <p className="text-sm text-muted">This template has no settings to fill in.</p>}
             {fields.length > 0 && (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
                 {fields.map((f) => (
                   <EnvInput
                     key={f.name}
@@ -209,14 +213,14 @@ function TemplateDetail({ hostId, template }: { hostId: string; template: Templa
             <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
               {template.type === "container" ? (
                 <>
-                  <Button type="submit" variant="primary">
+                  <Button type="submit" variant="primary" disabled={away !== ""} title={away || undefined}>
                     Deploy as container
                   </Button>
                   <span className="text-xs text-muted">Opens the create form, filled in, to review first.</span>
                 </>
               ) : (
                 <>
-                  <Button type="submit" variant="primary">
+                  <Button type="submit" variant="primary" disabled={away !== ""} title={away || undefined}>
                     Create stack
                   </Button>
                   <span className="text-xs text-muted">
@@ -239,13 +243,14 @@ function TemplateDetail({ hostId, template }: { hostId: string; template: Templa
         <ConfirmDialog
           title="Create stack"
           confirmLabel={create.isPending ? "Creating…" : "Create stack"}
+          busy={create.isPending}
           onConfirm={submitStack}
           onCancel={() => {
             if (!create.isPending) setNaming(false);
           }}
         >
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-fg">Stack name</span>
+            <span className="block text-sm font-medium text-fg">Stack name</span>
             <input
               className={`${inputClass} w-full font-mono`}
               value={name}
@@ -271,7 +276,7 @@ function TemplateDetail({ hostId, template }: { hostId: string; template: Templa
           {create.error && <ErrorBanner>{create.error.message}</ErrorBanner>}
         </ConfirmDialog>
       )}
-    </div>
+    </>
   );
 }
 
@@ -282,15 +287,13 @@ export function TemplateDetailPage() {
   const template = list.data?.templates?.find((t) => t.id === templateId);
   const base = `/hosts/${encodeURIComponent(hostId)}/templates`;
 
+  if (list.isSuccess && !template) return <NotFound kind="template" back={{ to: base, label: "Templates" }} all="All templates" />;
+  if (list.error && !list.data) return <NotFound q={list} kind="template" back={{ to: base, label: "Templates" }} all="All templates" />;
+
   return (
     <section className="max-w-5xl space-y-4">
-      <div className="space-y-1">
-        <BackLink to={base}>App templates</BackLink>
-        <h2 className="sr-only">App template</h2>
-      </div>
-      {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
-      {list.isPending && <Loading />}
-      {list.isSuccess && !template && <ErrorBanner>This template is not in the catalogue (any more).</ErrorBanner>}
+      {!template && <DetailHeader back={{ to: base, label: "Templates" }} title="App template" />}
+      {list.isPending && <SkeletonLines className={panelClass} />}
       {template && <TemplateDetail key={template.id} hostId={hostId} template={template} />}
     </section>
   );

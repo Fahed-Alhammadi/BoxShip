@@ -43,7 +43,7 @@ func TestAgentDoesNotFollowRedirects(t *testing.T) {
 	}
 
 	// The tunnel dial with this client fails on the 302.
-	k, _ := LoadOrCreateKey(t.TempDir())
+	k, _ := loadOrCreateKeyFile(filepath.Join(t.TempDir(), KeyFile))
 	if _, _, err := tunnel.DialAgent(context.Background(), tunnel.AgentConfig{URL: cfg.ServerURL.String(), Key: k, JoinToken: testToken, HTTPClient: hc}); err == nil {
 		t.Fatal("dial followed the redirect")
 	}

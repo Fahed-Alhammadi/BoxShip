@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./client";
+import { useLivePoll } from "./live";
 
 export interface ServerSettings {
   sessionTtlHours: number;
@@ -68,11 +69,13 @@ export function useServerSettings(enabled = true) {
   return useQuery({
     queryKey: serverSettingsKey,
     enabled,
+    refetchInterval: useLivePoll(60_000, false),
     queryFn: () => api.get<ServerSettingsResponse>("/settings/server"),
   });
 }
 
-export function saveServerSettings(v: ServerSettings) {
+/** Saves the given settings; the server keeps the ones left out as they are. */
+export function saveServerSettings(v: Partial<ServerSettings>) {
   return api.put<ServerSettingsResponse>("/settings/server", v);
 }
 

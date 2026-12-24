@@ -30,7 +30,7 @@ const HOST_PAGES: Record<string, string> = {
   ports: "Ports",
   containers: "Containers",
   stacks: "Stacks",
-  templates: "App templates",
+  templates: "Templates",
   images: "Images",
   networks: "Networks",
   volumes: "Volumes",
@@ -97,7 +97,7 @@ export function crumbsFor(pathname: string, hostName?: string): Crumb[] {
   if (area === "settings") {
     const out: Crumb[] = [{ label: "Settings", to: "/settings" }];
     const page = SETTINGS_PAGES[first];
-    if (first && page) out.push({ label: page, to: `/settings/${first}` });
+    if (first && page) out.push({ label: page, to: first === "teams" ? "/settings/users" : `/settings/${first}` });
     const sub = first === "about" ? ABOUT_PAGES[second] : undefined;
     if (sub) out.push({ label: sub, to: `/settings/about/${second}` });
     return out;

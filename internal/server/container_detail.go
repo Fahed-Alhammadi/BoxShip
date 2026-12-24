@@ -58,7 +58,8 @@ type renameRequest struct {
 }
 
 // handleRename renames a container: 204, 400 for an invalid name, 409 when
-// the name is in use.
+// the name is in use or it is BoxShip's own container (other containers and
+// a reverse proxy may reach it by name).
 func (s *server) handleRename(w http.ResponseWriter, r *http.Request) {
 	id, ok := containerParam(w, r)
 	if !ok {
@@ -74,6 +75,9 @@ func (s *server) handleRename(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validate.ContainerName(req.Name) {
 		writeFieldError(w, "name", "invalid container name: use letters, digits, '_', '.' and '-' (max 128), starting with a letter or digit")
+		return
+	}
+	if s.refuseSelf(w, r, api, id) {
 		return
 	}
 	if err := api.RenameContainer(r.Context(), id, strings.TrimPrefix(req.Name, "/")); err != nil {

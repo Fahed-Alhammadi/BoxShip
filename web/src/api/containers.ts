@@ -1,8 +1,9 @@
 // Container detail types and hooks (M2 plan Tasks 5-7): inspect, top, stats,
 // console. The list types (RawContainer, Container) stay in types.ts.
-import { useQuery } from "@tanstack/react-query";
-import { api } from "./client";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { ApiError, api } from "./client";
 import { hostPath } from "./hosts";
+import { useLivePoll } from "./live";
 import { normalizeContainer, type RawContainer } from "./types";
 
 /** The parts of the engine's inspect JSON the detail page shows. Everything is optional: it is the engine's own document. */
@@ -87,11 +88,16 @@ export function inspectKey(hostId: string, id: string) {
   return ["container", hostId, id] as const;
 }
 
+export function inspectQuery(hostId: string, id: string) {
+  return { queryKey: inspectKey(hostId, id), queryFn: () => api.get<ContainerInspect>(containerPath(hostId, id)) };
+}
+
 export function useContainerInspect(hostId: string, id: string) {
+  const poll = useLivePoll(5_000, 60_000, hostId);
   return useQuery({
-    queryKey: inspectKey(hostId, id),
-    queryFn: () => api.get<ContainerInspect>(containerPath(hostId, id)),
-    refetchInterval: 5000,
+    ...inspectQuery(hostId, id),
+    // A container that is gone does not come back under its ID.
+    refetchInterval: (q) => (q.state.error instanceof ApiError && q.state.error.status === 404 ? false : poll),
     refetchIntervalInBackground: false,
   });
 }
@@ -155,13 +161,39 @@ export function containerListQuery(hostId: string) {
 
 /**
  * Every container of a host (stopped ones too). Shares its cache with the
- * containers page; the yard and the search use it.
+ * containers page; the yard and the search use it. `refetchInterval` is the
+ * poll while the live stream is cut; with it the list is asked once a minute.
  */
 export function useContainerList(hostId: string, opts: { enabled?: boolean; refetchInterval?: number } = {}) {
+  const poll = useLivePoll(opts.refetchInterval ?? false, opts.refetchInterval ? 60_000 : false, hostId);
   return useQuery({
     ...containerListQuery(hostId),
     enabled: (opts.enabled ?? true) && hostId !== "",
-    refetchInterval: opts.refetchInterval,
+    refetchInterval: poll,
     refetchIntervalInBackground: false,
+  });
+}
+
+export interface StateCounts {
+  running: number;
+  stopped: number;
+}
+
+/**
+ * How many containers run on each of `hostIds`, from the lists the live
+ * stream keeps current (the metrics summary is up to a sample behind). A host
+ * whose list has not come is left out.
+ */
+export function useStateCounts(hostIds: readonly string[]): ReadonlyMap<string, StateCounts> {
+  return useQueries({
+    queries: hostIds.map((id) => containerListQuery(id)),
+    combine: (lists) =>
+      new Map(
+        lists.flatMap((q, i) => {
+          if (!q.data) return [];
+          const running = q.data.filter((c) => c.state === "running").length;
+          return [[hostIds[i], { running, stopped: q.data.length - running }] as const];
+        }),
+      ),
   });
 }

@@ -82,18 +82,18 @@ cleanup() {
   for id in $(docker ps -aq --filter label=boxship.helper=self-update 2>/dev/null); do
     target="$(docker inspect -f '{{index .Config.Labels "boxship.update.target"}}' "$id" 2>/dev/null || true)"
     tname="$(docker inspect -f '{{.Name}}' "$target" 2>/dev/null || true)"
-    case "$tname" in "/$PREFIX"*) docker rm -f "$id" >/dev/null 2>&1 || true ;; esac
+    case "$tname" in "/$PREFIX"*) docker rm -fv "$id" >/dev/null 2>&1 || true ;; esac
   done
-  if [ -f "$DPDIR/docker-compose.yaml" ]; then compose down --remove-orphans >/dev/null 2>&1 || true; fi
+  if [ -f "$DPDIR/docker-compose.yaml" ]; then compose down -v --remove-orphans >/dev/null 2>&1 || true; fi
   if [ -f "$WORK/capp/docker-compose.yaml" ]; then capp_compose down -v --remove-orphans >/dev/null 2>&1 || true; fi
   for p in "$STACKP" "$PROJECT" "$CPROJ"; do
     # shellcheck disable=SC2046
-    docker rm -f $(docker ps -aq --filter "label=com.docker.compose.project=$p") >/dev/null 2>&1 || true
+    docker rm -fv $(docker ps -aq --filter "label=com.docker.compose.project=$p") >/dev/null 2>&1 || true
     # shellcheck disable=SC2046
     docker network rm $(docker network ls -q --filter "label=com.docker.compose.project=$p") >/dev/null 2>&1 || true
   done
   # Old containers a failed run may have left (<name>-bs-old-…).
-  for id in $(docker ps -aq --filter "name=^${PREFIX}" 2>/dev/null); do docker rm -f "$id" >/dev/null 2>&1 || true; done
+  for id in $(docker ps -aq --filter "name=^${PREFIX}" 2>/dev/null); do docker rm -fv "$id" >/dev/null 2>&1 || true; done
   docker rm -f -v "${CONTAINERS[@]}" "$SERVER" "$REGC" >/dev/null 2>&1 || true
   docker volume rm -f "$AGENTVOL1" "$AGENTVOL2" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
@@ -605,7 +605,7 @@ elif [[ "$REC_ERR" == *"To go back"* ]]; then
   # job names the kept container; follow its steps to go back.
   OLD_NAME="$(docker ps -a --filter "id=$APP_BEFORE" --format '{{.Names}}')"
   [[ "$REC_ERR" == *"$OLD_NAME"* ]] || fail "the job does not name the kept container $OLD_NAME"
-  docker rm -f "$APPC" >/dev/null && docker rename "$OLD_NAME" "$APPC" && docker start "$APPC" >/dev/null
+  docker rm -fv "$APPC" >/dev/null && docker rename "$OLD_NAME" "$APPC" && docker start "$APPC" >/dev/null
   docker tag "$V2" "$APP:latest"
 else
   fail "the interrupted update was neither restored nor explained: $REC_ERR"

@@ -55,7 +55,7 @@
           </div>
           <p class="terms">Free and open source under the MIT License. No editions, no node limits, no telemetry.</p>
         </div>
-        <a class="shot" href="screenshots/web/04-containers.png"><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/web/21-containers-dark.png"><img src="screenshots/web/04-containers.png" width="1440" height="900" fetchpriority="high" alt="BoxShip containers: the menu with a colour for each kind of resource, then the inventory grouped by project with search and filters, each container with its state, health, image, published ports, CPU and memory"></picture></a>
+        <a class="shot" href="screenshots/web/04-containers.png"><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/web/21-containers-dark.png"><img src="screenshots/web/04-containers.png" width="1440" height="900" fetchpriority="high" alt="BoxShip containers: a navy menu, then the containers grouped by stack with search and filters, each with its state, image, published ports, CPU and memory"></picture></a>
       </div>
     </section>
 
@@ -68,10 +68,10 @@
       <article class="area" id="containers">
         <div class="area-text">
           <h3>Everything on a Docker host</h3>
-          <p>Containers, images, published ports, networks, volumes and activity, with an overview for each host that leads with what needs a look. Create and edit containers in a form, and BoxShip recreates them without losing their data.</p>
+          <p>Containers, images, published ports, networks, volumes and activity, with an overview for each host that shows its load, what needs attention and what happened last. The pages change by themselves when something happens on the host. Create and edit containers in a form, and BoxShip recreates them without losing their data.</p>
           <ul class="points"><li>Live logs, a console and stats in the browser</li><li>Start, stop or remove several rows at once</li><li>Search across every host with Ctrl K</li></ul>
         </div>
-        <a class="shot" href="screenshots/web/03-host-overview.png"><img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Host overview with containers, local images, port bindings and pending updates, the latest workload update, host resources and the container inventory"></a>
+        <a class="shot" href="screenshots/web/03-host-overview.png"><img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Host overview with CPU, memory, disk and network and their last hour, the stacks of the host as boxes, waiting updates and recent activity"></a>
       </article>
       <article class="area flip" id="stacks">
         <div class="area-text">
@@ -87,7 +87,7 @@
           <p>BoxShip checks each image against its registry and lists the containers and stacks that are behind. Review shows exactly what will restart, and Update installs exactly that, waiting until each one is healthy. If one is not, the old container comes back. The history shows what changed.</p>
           <ul class="points"><li>Nothing updates without a click, unless you choose Automatic</li><li>Check now only checks, and the page shows each update as it runs</li><li>Docker Hub checks do not count against your pull limit</li><li>BoxShip and its agents update themselves the same way</li><li>A database backup before each BoxShip update, to download or delete in Settings, or skip</li></ul>
         </div>
-        <a class="shot" href="screenshots/web/50-host-updates.png"><img src="screenshots/web/50-host-updates.png" width="1440" height="900" loading="lazy" alt="Workload updates page: each container or stack is one row with its change, an Automatic switch and Review, with tabs for needs attention, all workloads and history"></a>
+        <a class="shot" href="screenshots/web/50-host-updates.png"><img src="screenshots/web/50-host-updates.png" width="1440" height="900" loading="lazy" alt="Updates page: each container or stack is one row with its change, a switch for automatic updates and Review, with tabs for needs attention, all workloads and history"></a>
       </article>
       <article class="area flip" id="metrics">
         <div class="area-text">
@@ -95,7 +95,7 @@
           <p>CPU, memory, disk and network for every host and container, live and for the last day or week. On hosts with NVIDIA cards, each GPU shows its load, temperature, memory, power and fan, with charts while the page is open.</p>
           <ul class="points"><li>History kept on your server, for as long as you set</li><li>GPU requests in the container form and in Compose</li><li>Charts drawn by BoxShip itself, no outside service</li></ul>
         </div>
-        <a class="shot" href="screenshots/web/60-gpus.png"><img src="screenshots/web/60-gpus.png" width="1440" height="900" loading="lazy" alt="GPUs page with an NVIDIA GeForce RTX 3060 at 64 % load, 66 °C, 7.2 of 12 GiB memory, 119 W and the fan at 49 %"></a>
+        <a class="shot" href="screenshots/web/60-gpus.png"><img src="screenshots/web/60-gpus.png" width="1440" height="900" loading="lazy" alt="GPUs page with an NVIDIA GeForce RTX 3060 at 68 % load, 64 °C, 7.3 of 12 GiB memory, 121 W and the fan at 47 %"></a>
       </article>
       <article class="area" id="hosts">
         <div class="area-text">
@@ -190,8 +190,8 @@ BOXSHIP_ADMIN_USERNAME=admin
     <section class="releases" id="new">
       <div class="wrap releases-row">
         <div>
-          <h2>Latest release: 1.21</h2>
-          <p>The admin sign-in can come from Docker secrets that only root can read: secret files are read when the container starts, and the admin username can come from a file too.</p>
+          <h2>Latest release: 1.22</h2>
+          <p>Pages now change by themselves when something happens on a host, whoever did it, and the whole app has a new look.</p>
         </div>
         <div class="actions">
           <a class="btn" href="https://github.com/Fahed-Alhammadi/BoxShip/releases/latest">Release notes</a>

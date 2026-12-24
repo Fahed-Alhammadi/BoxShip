@@ -16,7 +16,7 @@ const selfContainerMessage = "this is BoxShip's own container"
 // name, already validated) is one of the request host's protected
 // containers: BoxShip's own container on that host (the server, or
 // the agent on an agent host) and, when hosts share an engine, the BoxShip
-// containers of those hosts too. Use it before stop, kill, pause,
+// containers of those hosts too. Use it before stop, kill, pause, rename,
 // remove, recreate and network disconnect. Restart is allowed.
 func (s *server) refuseSelf(w http.ResponseWriter, r *http.Request, api docker.API, ref string) bool {
 	h, _, err := s.Hosts.Get(r.Context(), chi.URLParam(r, "hostID"))

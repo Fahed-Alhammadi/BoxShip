@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"sync/atomic"
@@ -32,7 +33,8 @@ const fileName = "compose.yaml"
 // and `extends.file` are refused, `env_file`, `label_file` and the files
 // of configs, secrets and builds are left for the host, and variables are
 // interpolated from the stack's .env only (never the server's
-// environment). name is the project name; workDir is the stack's folder on
+// environment). "~" and ${HOME} are refused unless .env sets HOME (home.go
+// says why). name is the project name; workDir is the stack's folder on
 // the host (used only for lint). Errors block saving; warnings never do.
 func Validate(ctx context.Context, name, workDir, compose, env string) Result {
 	res := Result{Errors: []Issue{}, Warnings: []Issue{}, Services: []string{}, Images: []string{}}
@@ -64,17 +66,13 @@ func CheckDeployable(composeYAML, env string) error {
 	if len(res.Errors) == 0 {
 		return nil
 	}
-	e := res.Errors[0]
-	if e.Line > 0 {
-		return fmt.Errorf("compose.yaml line %d: %s", e.Line, e.Message)
-	}
-	return errors.New(e.Message)
+	return errors.New(res.Errors[0].Text())
 }
 
 // validate is Validate without the size check and semaphore.
 func validate(ctx context.Context, name, workDir, compose, env string, withLint bool) Result {
 	res := Result{Errors: []Issue{}, Warnings: []Issue{}, Services: []string{}, Images: []string{}}
-	vars, envIssues := ParseEnv(env)
+	vars, envIssues := parseEnvHome(env)
 	for _, is := range envIssues {
 		is.Code = CodeEnv
 		res.Errors = append(res.Errors, is)
@@ -105,7 +103,13 @@ func validate(ctx context.Context, name, workDir, compose, env string, withLint 
 		return res
 	}
 
+	hostErrs, hostWarnings := runnerVariables(t, env, vars)
 	project, err := load(ctx, name, workDir, compose, vars)
+	if err != nil && len(hostErrs) > 0 {
+		// A blank ${HOME} may be all that is wrong with it.
+		res.Errors = append(res.Errors, hostErrs...)
+		return res
+	}
 	if err != nil {
 		res.Errors = append(res.Errors, loaderIssue(t, err)...)
 		return res
@@ -116,9 +120,15 @@ func validate(ctx context.Context, name, workDir, compose, env string, withLint 
 		res.Errors = append(res.Errors, errs...)
 		return res
 	}
+	if hostErrs = append(hostErrs, homePaths(t, project, vars)...); len(hostErrs) > 0 {
+		sortIssues(hostErrs)
+		res.Errors = append(res.Errors, hostErrs...)
+		return res
+	}
 	if withLint {
+		res.Warnings = append(res.Warnings, hostWarnings...)
 		res.Warnings = append(res.Warnings, missingVariables(t, vars)...)
-		res.Warnings = append(res.Warnings, lint(t, project, name, workDir)...)
+		res.Warnings = append(res.Warnings, lint(t, project, name, workDir, absHome(vars))...)
 		sortIssues(res.Warnings)
 	}
 	if t.err != nil {
@@ -294,11 +304,12 @@ func missingVariables(t *tree, vars map[string]string) []Issue {
 			sort.Strings(names)
 			for _, k := range names {
 				v := found[k]
-				if _, ok := vars[k]; ok || seen[k] || v.Required || v.DefaultValue != "" || k == "COMPOSE_PROJECT_NAME" {
+				if _, ok := vars[k]; ok || seen[k] || v.Required || v.DefaultValue != "" || k == "COMPOSE_PROJECT_NAME" ||
+					slices.Contains(runnerVars, k) {
 					continue
 				}
 				seen[k] = true
-				out = append(out, Issue{Line: n.Line, Column: n.Column, Code: "missing-variable",
+				out = append(out, Issue{Line: n.Line, Column: n.Column, Code: CodeMissingVar,
 					Message: fmt.Sprintf("${%s} is not set in .env: it becomes an empty string", k)})
 			}
 		}
@@ -352,4 +363,8 @@ func ServiceNames(compose string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func sortedKeys[M ~map[string]V, V any](m M) []string {
+	return slices.Sorted(maps.Keys(m))
 }

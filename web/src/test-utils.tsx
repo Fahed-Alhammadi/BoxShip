@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { render } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render } from "@testing-library/react";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 
@@ -11,6 +11,16 @@ export function renderWithProviders(ui: ReactElement, route = "/") {
       <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+/** Fetches every query on screen again, like coming back to the browser tab. */
+export async function refetchAll() {
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  focusManager.setFocused(undefined);
 }
 
 export type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
@@ -50,4 +60,35 @@ export function stubPasskeys(impl: { get?: CredentialCall; create?: CredentialCa
 
 export function unstubPasskeys() {
   Reflect.deleteProperty(navigator, "credentials");
+}
+
+/** An EventSource stand-in: records what was opened and lets tests push messages and breaks. */
+export class FakeEventSource {
+  static instances: FakeEventSource[] = [];
+  closed = false;
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(public url: string) {
+    FakeEventSource.instances.push(this);
+  }
+  close() {
+    this.closed = true;
+  }
+  receive(v: unknown) {
+    this.onmessage?.({ data: JSON.stringify(v) });
+  }
+  fail() {
+    this.onerror?.();
+  }
+  static last(): FakeEventSource {
+    return FakeEventSource.instances[FakeEventSource.instances.length - 1];
+  }
+}
+
+/** Shows or hides the test's browser tab. */
+export function setVisibility(state: "visible" | "hidden") {
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+  Object.defineProperty(document, "hidden", { configurable: true, value: state === "hidden" });
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
 }

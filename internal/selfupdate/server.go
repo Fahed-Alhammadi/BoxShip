@@ -181,18 +181,6 @@ func (o *Orchestrator) CheckServerUpdate(ctx context.Context, digest string) err
 	return nil
 }
 
-// UpdateServer starts a server self-update to digest: it pulls the image
-// by digest (if not downloaded yet), checks it, backs the database up
-// (unless ServerUpdateOptions.SkipBackup),
-// keeps the current image as boxship-rollback:server, hands the job
-// over and starts the updater helper on the local engine. The helper
-// restarts BoxShip; Collect (in the new or restored server) finishes
-// the job. Any failure before the hand-over finishes the job as failed
-// with nothing changed.
-func (o *Orchestrator) UpdateServer(ctx context.Context, j *updates.JobHandle, digest string) error {
-	return o.UpdateServerWith(ctx, j, digest, ServerUpdateOptions{})
-}
-
 // ServerUpdateOptions are the admin's choices for one server update.
 type ServerUpdateOptions struct {
 	// SkipBackup leaves out the pre-update database backup. The image
@@ -200,7 +188,13 @@ type ServerUpdateOptions struct {
 	SkipBackup bool
 }
 
-// UpdateServerWith is UpdateServer with the admin's choices.
+// UpdateServerWith starts a server self-update to digest: it pulls the image
+// by digest (if not downloaded yet), checks it, backs the database up
+// (unless opts.SkipBackup), keeps the current image as
+// boxship-rollback:server, hands the job over and starts the updater helper
+// on the local engine. The helper restarts BoxShip; Collect (in the new or
+// restored server) finishes the job. Any failure before the hand-over
+// finishes the job as failed with nothing changed.
 func (o *Orchestrator) UpdateServerWith(ctx context.Context, j *updates.JobHandle, digest string, opts ServerUpdateOptions) error {
 	fail := func(err error) error {
 		j.Log(updates.LevelError, "%s", err.Error())
@@ -453,11 +447,12 @@ var (
 // dropUnkept removes the previous BoxShip image of a finished update at
 // once when the previous image is not kept (Settings → Server), once the
 // updater container (which runs from that image) is gone: the pin, the
-// image itself (its repo digest alone would keep it) and the record. The
-// image prev, the record the update replaced, kept goes too. When the
-// image cannot go yet, the record stays and the hourly sweep tries again.
+// image itself (its repo digest alone would keep it) and the record. When
+// the image cannot go yet, the record stays and the hourly sweep tries
+// again. The image that prev, the record the update replaced, kept goes in
+// any case: nothing names it any more.
 func (o *Orchestrator) dropUnkept(ctx context.Context, api docker.API, hostID, kind string, prev *store.RollbackRow) {
-	if api == nil || o.cfg.Store == nil || o.cfg.Settings().UpdatesKeepRollback() > 0 {
+	if api == nil || o.cfg.Store == nil {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
@@ -466,6 +461,17 @@ func (o *Orchestrator) dropUnkept(ctx context.Context, api docker.API, hostID, k
 		if !errors.Is(err, store.ErrNotFound) {
 			o.cfg.Logger.Warn("read the BoxShip rollback record", "host", hostID, "err", err)
 		}
+		return
+	}
+	if prev != nil {
+		dctx, cancel := context.WithTimeout(ctx, dropAttemptTimeout)
+		err := updates.DropEarlier(dctx, api, prev, rec)
+		cancel()
+		if err != nil {
+			o.cfg.Logger.Info("an earlier BoxShip image stays", "host", hostID, "image", prev.OldImageID, "err", err)
+		}
+	}
+	if o.cfg.Settings().UpdatesKeepRollback() > 0 {
 		return
 	}
 	// The engine can be slow to let the image go right after the updater
@@ -487,11 +493,6 @@ func (o *Orchestrator) dropUnkept(ctx context.Context, api docker.API, hostID, k
 	defer cancel()
 	if err := o.cfg.Store.DeleteRollback(ctx, rec.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 		o.cfg.Logger.Warn("delete BoxShip rollback record", "host", hostID, "err", err)
-	}
-	if prev != nil && prev.OldImageID != rec.NewImageID {
-		if err := updates.DropRollback(ctx, api, *prev); err != nil {
-			o.cfg.Logger.Info("an earlier BoxShip image stays", "host", hostID, "image", prev.OldImageID, "err", err)
-		}
 	}
 	o.cfg.Logger.Info("the previous BoxShip image is not kept and was removed", "host", hostID, "image", rec.OldImageID)
 }

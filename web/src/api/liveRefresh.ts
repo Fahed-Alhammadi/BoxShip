@@ -1,44 +1,46 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { onChange } from "./client";
+import { cancelRefresh, hostFamilies, refreshSoon, type Refresh } from "./refresh";
+
+/** The queries that a successful change at `path` (without /api) may have touched. */
+export function refreshesFor(path: string): Refresh[] {
+  const [area, id] = path.split("?")[0].split("/").filter(Boolean);
+  const hosts: Refresh[] = [{ key: ["hosts"] }, { key: ["updates", "summary"] }, { key: ["metrics", "summary"] }];
+  switch (area) {
+    // Sign-in and the account pages keep their own state.
+    case "auth":
+    case "account":
+      return [];
+    case "hosts":
+      if (!id) return hosts;
+      return [...hostFamilies(decodeURIComponent(id)), ...hosts, { key: ["host-access"] }];
+    case "users":
+    case "teams":
+      return [{ key: ["users"] }, { key: ["teams"] }, { key: ["host-access"] }];
+    case "registries":
+      return [{ key: ["registries"] }];
+    case "settings":
+      return [{ key: ["settings"] }, { key: ["templates"] }, { key: ["updates"] }, { key: ["metrics"] }];
+    case "templates":
+      return [{ key: ["templates"] }];
+    case "metrics":
+      return [{ key: ["metrics"] }];
+    default:
+      // /updates, /agents, /system: BoxShip's own updates, checks of every host, backups.
+      return [{ key: ["updates"] }, { key: ["system"] }, { key: ["hosts"] }];
+  }
+}
 
 /**
- * Query families that show engine state (lists, counts, update status).
- * After any change made through the API they are fetched again, so a
- * prune, a removal or an update shows at once, in every place on screen,
- * without a reload. Only queries in use are fetched again.
+ * Refreshes what is on screen shortly after each change made in this tab, so
+ * it shows at once also while the live stream is cut. The live stream says
+ * the same about changes made elsewhere; both share one merging queue.
+ * Returns a function that stops it.
  */
-export const LIVE_FAMILIES = new Set([
-  "overview",
-  "containers",
-  "images",
-  "volumes",
-  "networks",
-  "stacks",
-  "updates",
-  "disk-usage",
-  "hosts",
-]);
-
-/** Paths whose success changes nothing on screen (sign-in, settings forms keep their own state). */
-const QUIET = /^\/(auth|account)\//;
-
-/**
- * Refreshes the live query families shortly after each change (one
- * refresh for a burst, e.g. a bulk action). Returns a function that stops it.
- */
-export function startLiveRefresh(queryClient: QueryClient, delayMs = 150): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  onChange((_method, path) => {
-    if (QUIET.test(path)) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      void queryClient.invalidateQueries({
-        predicate: (q) => typeof q.queryKey[0] === "string" && LIVE_FAMILIES.has(q.queryKey[0]),
-      });
-    }, delayMs);
-  });
+export function startLiveRefresh(queryClient: QueryClient, delayMs?: number): () => void {
+  onChange((_method, path) => refreshSoon(queryClient, refreshesFor(path), delayMs));
   return () => {
-    clearTimeout(timer);
     onChange(null);
+    cancelRefresh(queryClient);
   };
 }

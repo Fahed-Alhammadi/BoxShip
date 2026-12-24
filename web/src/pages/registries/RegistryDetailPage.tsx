@@ -20,20 +20,23 @@ import type {
   RegistryKind,
   RegistryTestResult,
 } from "../../api/types";
+import { FieldsChanged } from "../../components/ChangedMeanwhile";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { SettingsHeader, settingsPage } from "../../components/SettingsList";
-import { Badge, Button, ErrorBanner, inputClass, Loading } from "../../components/ui";
+import { NotFound } from "../../components/LoadFailed";
+import { ActionPanel, FormSection, PanelFoot, SettingsHeader, settingsPage, SettingsState } from "../../components/SettingsList";
+import { Badge, Button, ErrorBanner, inputClass, LineSkeleton } from "../../components/ui";
+import { useFormDraft } from "../../components/useFormDraft";
+import { useUnsavedGuard } from "../../components/useUnsavedGuard";
+import { toast } from "../../toast";
 import {
   errorMessage,
   Field,
-  Section,
   Switch,
   useAdminId,
 } from "../users/shared";
-import { KindTile } from "./RegistriesPage";
 
 const PARENT = { to: "/settings/registries", label: "Registries" };
-const REAUTH = "Enter the password again to change the address or user name.";
+const REAUTH = "Enter the password again to change the address or username.";
 const SHARED_HINT =
   "All users can pull with this login. They never see the password.";
 
@@ -48,14 +51,22 @@ function normAddress(kind: RegistryKind, s: string): string {
     .toLowerCase();
 }
 
-interface FormState {
+/** The fields the server knows; the password is only ever sent. */
+type FormState = {
   name: string;
   kind: RegistryKind;
   address: string;
   username: string;
-  password: string;
   shared: boolean;
-}
+};
+
+const LABELS: Record<keyof FormState, string> = {
+  name: "Name",
+  kind: "Kind",
+  address: "Address",
+  username: "Username",
+  shared: "Shared",
+};
 
 function fromRegistry(r: Registry): FormState {
   return {
@@ -63,7 +74,6 @@ function fromRegistry(r: Registry): FormState {
     kind: r.kind,
     address: r.address,
     username: r.username,
-    password: "",
     shared: r.shared,
   };
 }
@@ -73,7 +83,6 @@ const EMPTY: FormState = {
   kind: "dockerhub",
   address: "",
   username: "",
-  password: "",
   shared: false,
 };
 
@@ -84,7 +93,6 @@ const EMPTY: FormState = {
 export function RegistryDetailPage() {
   const { registryId } = useParams();
   const adminId = useAdminId();
-  const title = registryId ? "Registry" : "Add registry";
   const registries = useRegistries(adminId !== null && !!registryId);
   const list = Array.isArray(registries.data) ? registries.data : [];
   const reg = registryId
@@ -100,28 +108,32 @@ export function RegistryDetailPage() {
     );
   } else if (!registryId) {
     body = <RegistryForm />;
-  } else if (registries.error) {
-    body = <ErrorBanner>{registries.error.message}</ErrorBanner>;
-  } else if (registries.isPending) {
-    body = <Loading />;
   } else if (!reg) {
-    body = (
-      <p className="text-sm text-muted">
-        This registry does not exist (any more).
-      </p>
-    );
+    if (registries.data || registries.error)
+      return <NotFound q={registries.data ? undefined : registries} kind="registry" as="h1" back={PARENT} all="All registries" />;
+    body = null; // on its way
   } else {
-    body = <RegistryForm key={`${reg.id}-${reg.updatedAt}`} registry={reg} />;
+    body = <RegistryForm key={reg.id} registry={reg} />;
   }
 
   return (
     <section className={settingsPage.wide}>
       <SettingsHeader
-        title={title}
+        title={
+          !registryId ? "Add registry" : reg ? reg.name : adminId !== null && registries.isPending ? <LineSkeleton className="w-40" /> : "Registry"
+        }
         parent={PARENT}
-        description={reg ? `${reg.name} · ${reg.address}` : undefined}
+        description={
+          reg && (
+            <>
+              {kindLabel(reg.kind)} · <span className="font-mono text-code">{reg.address}</span>
+            </>
+          )
+        }
         badges={reg?.shared && <Badge tone="ok">Shared</Badge>}
       />
+      {/* A failed refresh never takes a half-filled form away. */}
+      {adminId !== null && registryId && <SettingsState query={registries} rows={8} />}
       {body}
     </section>
   );
@@ -130,21 +142,39 @@ export function RegistryDetailPage() {
 function RegistryForm({ registry }: { registry?: Registry }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [form, setForm] = useState<FormState>(
+  // Only what this admin changes, over the server's current values.
+  const draft = useFormDraft<FormState>(
     registry ? fromRegistry(registry) : EMPTY,
   );
+  const [password, setPasswordText] = useState("");
+  const form = { ...draft.value, password };
+  // The saved login the typed password was meant for: it must not end up at
+  // another registry because someone else changed the address meanwhile.
+  const login = registry ? `${registry.address}\n${registry.username}` : "";
+  const [passwordFor, setPasswordFor] = useState(login);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{
     message: string;
     field?: string;
   } | null>(null);
-  const [saved, setSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fixed = REGISTRY_KINDS.find((k) => k.kind === form.kind)?.address ?? "";
   const set = (patch: Partial<FormState>) => {
-    setForm((f) => ({ ...f, ...patch }));
-    setSaved(false);
+    draft.set(patch);
   };
+  const setPassword = (v: string) => {
+    if (password === "") setPasswordFor(login);
+    setPasswordText(v);
+  };
+  const guard = useUnsavedGuard(
+    draft.dirty || password !== "",
+    registry ? "this registry" : "the new registry",
+  );
+  const loginMoved = password !== "" && passwordFor !== login;
+  // While the own save runs, its values may arrive through a refetch first.
+  const conflicts = busy ? [] : draft.conflicts.map((k) => LABELS[k]);
+  if (!busy && loginMoved)
+    conflicts.push("The login the typed password belongs to");
 
   const moved =
     !!registry &&
@@ -159,7 +189,7 @@ function RegistryForm({ registry }: { registry?: Registry }) {
           message: "Enter the registry address (host or host:port).",
         }
       : !form.username
-        ? { field: "username", message: "Enter the user name." }
+        ? { field: "username", message: "Enter the username." }
         : needsPassword && !form.password
           ? {
               field: "password",
@@ -181,7 +211,7 @@ function RegistryForm({ registry }: { registry?: Registry }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy || clientError) return;
+    if (busy || clientError || conflicts.length > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -195,6 +225,7 @@ function RegistryForm({ registry }: { registry?: Registry }) {
           shared: form.shared,
         });
         await queryClient.invalidateQueries({ queryKey: registriesKey });
+        guard.release();
         void navigate(`/settings/registries/${created.id}`, { replace: true });
         return;
       }
@@ -209,11 +240,17 @@ function RegistryForm({ registry }: { registry?: Registry }) {
       if (form.username !== registry.username) patch.username = form.username;
       if (form.password) patch.password = form.password;
       if (Object.keys(patch).length > 0) {
-        await updateRegistry(registry.id, patch);
-        await queryClient.invalidateQueries({ queryKey: registriesKey });
+        const now = await updateRegistry(registry.id, patch);
+        draft.saved(draft.value, fromRegistry(now));
+        // A password typed while saving stays for the next save.
+        setPasswordText((p) => (p === password ? "" : p));
+        setPasswordFor(`${now.address}\n${now.username}`);
+        queryClient.setQueryData<Registry[]>(registriesKey, (old) =>
+          old?.map((r) => (r.id === now.id ? now : r)),
+        );
+        void queryClient.invalidateQueries({ queryKey: registriesKey });
       }
-      setForm((f) => ({ ...f, password: "" }));
-      setSaved(true);
+      toast("Registry saved.");
     } catch (err) {
       setError({
         message: errorMessage(err),
@@ -230,6 +267,7 @@ function RegistryForm({ registry }: { registry?: Registry }) {
     setBusy(true);
     try {
       await deleteRegistry(registry.id);
+      guard.release();
       await queryClient.invalidateQueries({ queryKey: registriesKey });
       void navigate("/settings/registries");
     } catch (err) {
@@ -267,90 +305,107 @@ function RegistryForm({ registry }: { registry?: Registry }) {
   ];
   // Why Save is disabled, once the admin started typing.
   const touched = registry
-    ? JSON.stringify(form) !== JSON.stringify(fromRegistry(registry))
+    ? draft.dirty || password !== ""
     : form.username !== "";
 
   return (
-    <div className="space-y-4">
-      <form noValidate onSubmit={submit} className="space-y-4">
-        <Section
+    <div className="space-y-6">
+      {guard.dialog}
+      <form noValidate onSubmit={submit}>
+        <FormSection
           title={registry ? "Login" : "New login"}
           description="The address, the account and who may use it."
+          foot={
+            <PanelFoot show={!registry || touched || busy} note={clientError && touched && clientError.message !== REAUTH ? clientError.message : registry ? undefined : null}>
+              {registry && (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    draft.reset();
+                    setPasswordText("");
+                    setError(null);
+                  }}
+                >
+                  Discard
+                </Button>
+              )}
+              <Button type="submit" variant="primary" disabled={busy || !!clientError || conflicts.length > 0}>
+                {busy ? "Saving…" : registry ? "Save" : "Add registry"}
+              </Button>
+            </PanelFoot>
+          }
         >
-          {registry ? (
-            <div className="flex items-center gap-3">
-              <KindTile kind={registry.kind} />
-              <span className="text-sm">{kindLabel(registry.kind)}</span>
-            </div>
-          ) : (
-            <label className="block space-y-1">
-              <span className="block text-sm font-medium">Kind</span>
-              <select
-                className={`${inputClass} w-full`}
-                value={form.kind}
-                onChange={(e) => changeKind(e.target.value as RegistryKind)}
-              >
-                {REGISTRY_KINDS.map((k) => (
-                  <option key={k.kind} value={k.kind}>
-                    {k.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {form.kind === "v2" ? (
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            {!registry && (
+              <label className="block space-y-1 sm:col-span-2 sm:w-[calc(50%-0.5rem)]">
+                <span className="block text-sm font-medium">Kind</span>
+                <select
+                  className={`${inputClass} w-full`}
+                  value={form.kind}
+                  onChange={(e) => changeKind(e.target.value as RegistryKind)}
+                >
+                  {REGISTRY_KINDS.map((k) => (
+                    <option key={k.kind} value={k.kind}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {form.kind === "v2" ? (
+              <Field
+                label="Address"
+                value={form.address}
+                onChange={(v) => set({ address: v })}
+                mono
+                hint="host or host:port, e.g. registry.example.com:5000 (https:// is optional)."
+                error={fieldError("address")}
+              />
+            ) : (
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Address</p>
+                <p className="control flex items-center rounded-md border border-line bg-surface-2">
+                  <code className="font-mono text-code">{fixed}</code>
+                </p>
+              </div>
+            )}
             <Field
-              label="Address"
-              value={form.address}
-              onChange={(v) => set({ address: v })}
-              mono
-              hint="host or host:port, e.g. registry.example.com:5000 (https:// is optional)."
-              error={fieldError("address")}
+              label="Name"
+              value={form.name}
+              onChange={(v) => set({ name: v })}
+              error={fieldError("name")}
             />
-          ) : (
-            <div className="space-y-1">
-              <p className="text-sm font-medium">Address</p>
-              <p className="flex h-8 items-center rounded-md border border-line bg-surface-2 px-2.5 text-sm">
-                <code className="font-mono">{fixed}</code>
-              </p>
-            </div>
-          )}
-          <Field
-            label="Name"
-            value={form.name}
-            onChange={(v) => set({ name: v })}
-            error={fieldError("name")}
-          />
-          <Field
-            label="User name"
-            value={form.username}
-            onChange={(v) => set({ username: v })}
-            autoComplete="off"
-            error={fieldError("username")}
-          />
-          <Field
-            label="Password"
-            type="password"
-            autoComplete="new-password"
-            value={form.password}
-            onChange={(v) => set({ password: v })}
-            hint={
-              registry
-                ? moved
-                  ? undefined
-                  : "Leave empty to keep the saved password."
-                : form.kind === "ghcr"
-                  ? "A personal access token with the read:packages scope."
-                  : "The password or an access token."
-            }
-            error={
-              error?.field === "password"
-                ? error.message
-                : registry && moved && !form.password
-                  ? REAUTH
-                  : null
-            }
-          />
+            <Field
+              label="Username"
+              value={form.username}
+              onChange={(v) => set({ username: v })}
+              autoComplete="off"
+              error={fieldError("username")}
+            />
+            <Field
+              label="Password"
+              type="password"
+              autoComplete="new-password"
+              value={form.password}
+              onChange={setPassword}
+              hint={
+                registry
+                  ? moved
+                    ? undefined
+                    : "Leave empty to keep the saved password."
+                  : form.kind === "ghcr"
+                    ? "A personal access token with the read:packages scope."
+                    : "The password or an access token."
+              }
+              error={
+                error?.field === "password"
+                  ? error.message
+                  : registry && moved && !form.password
+                    ? REAUTH
+                    : null
+              }
+            />
+          </div>
           <Switch
             label="Shared"
             checked={form.shared}
@@ -360,44 +415,28 @@ function RegistryForm({ registry }: { registry?: Registry }) {
           {error && !shownFields.includes(error.field ?? "") && (
             <ErrorBanner>{error.message}</ErrorBanner>
           )}
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
-            {saved && (
-              <p role="status" className="mr-auto text-sm text-ok">
-                Saved.
-              </p>
-            )}
-            {clientError && touched && clientError.message !== REAUTH && (
-              <span className="text-xs text-muted">{clientError.message}</span>
-            )}
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={busy || !!clientError}
-            >
-              {busy ? "Saving…" : registry ? "Save" : "Add registry"}
-            </Button>
-          </div>
-        </Section>
+          <FieldsChanged
+            fields={conflicts}
+            onTheirs={() => {
+              draft.takeTheirs();
+              if (loginMoved) setPasswordText("");
+            }}
+            onMine={() => {
+              draft.keepMine();
+              setPasswordFor(login);
+            }}
+          />
+        </FormSection>
       </form>
 
       <TestSection request={testRequest} />
 
       {registry && (
-        <Section
-          title="Delete"
-          tone="danger"
-          description={`Pulls, builds and stack deploys from ${registry.address} become anonymous.`}
-        >
-          <div className="flex justify-end">
-            <Button
-              variant="danger"
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete registry
-            </Button>
-          </div>
-        </Section>
+        <ActionPanel title="Delete registry" description={`Pulls, builds and stack deploys from ${registry.address} become anonymous.`}>
+          <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
+            Delete registry
+          </Button>
+        </ActionPanel>
       )}
       {confirmDelete && registry && (
         <ConfirmDialog
@@ -452,7 +491,7 @@ function TestSection({
   }
 
   return (
-    <Section
+    <FormSection
       title="Test"
       description="The Docker engine of the chosen host signs in with this login."
     >
@@ -461,7 +500,7 @@ function TestSection({
           {hosts.isPending ? "Loading hosts…" : "No host is online."}
         </p>
       ) : (
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex items-end gap-2 sm:max-w-md">
           <label className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="text-sm font-medium">Host</span>
             <select
@@ -495,6 +534,6 @@ function TestSection({
           {result.message}
         </p>
       )}
-    </Section>
+    </FormSection>
   );
 }

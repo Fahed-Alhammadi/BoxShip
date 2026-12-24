@@ -194,7 +194,11 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Limiter.Reset(key)
 
-	token, csrf, err := s.Sessions.Create(r.Context(), user.ID)
+	token, csrf, err := s.Sessions.CreateForPassword(r.Context(), user)
+	if errors.Is(err, auth.ErrPasswordChanged) {
+		writeError(w, http.StatusUnauthorized, msgBadLogin)
+		return
+	}
 	if err != nil {
 		s.Logger.Error("login: create session", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")

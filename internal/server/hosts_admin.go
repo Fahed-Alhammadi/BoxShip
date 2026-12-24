@@ -294,6 +294,7 @@ func (s *server) handleRemoveHost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.diskMu.Lock()
 	delete(s.diskCache, id)
+	delete(s.diskGen, id)
 	s.diskMu.Unlock()
 	s.Logger.Info("host removed", "host", id)
 	w.WriteHeader(http.StatusNoContent)

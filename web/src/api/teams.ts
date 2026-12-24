@@ -1,6 +1,7 @@
 // Teams API (admin only).
 import { useQuery } from "@tanstack/react-query";
 import { api, send } from "./client";
+import { useLivePoll } from "./live";
 import type { UserRef } from "./users";
 
 export interface Team {
@@ -35,7 +36,7 @@ export function teamNameError(name: string): string | null {
 }
 
 export function useTeams(enabled = true) {
-  return useQuery({ queryKey: teamsKey, enabled, queryFn: () => api.get<Team[]>("/teams") });
+  return useQuery({ queryKey: teamsKey, enabled, refetchInterval: useLivePoll(60_000, 5 * 60_000), queryFn: () => api.get<Team[]>("/teams") });
 }
 
 /** `/teams/<id><suffix>?expectName=<name>[&extra]` */

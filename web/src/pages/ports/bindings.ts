@@ -93,8 +93,3 @@ export function internalPorts(list: Lists): InternalPort[] {
   }
   return out.sort((a, b) => a.container.name.localeCompare(b.container.name) || a.containerPort - b.containerPort);
 }
-
-/** "0.0.0.0:8080 → 3000/tcp", or "5432/tcp · internal only". */
-export function bindingText(b: Binding): string {
-  return `${formatAddress(b.addresses[0])}:${b.hostPort} → ${b.containerPort}/${b.proto}`;
-}

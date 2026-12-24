@@ -97,18 +97,18 @@ describe("Settings", () => {
     expect(screen.queryByRole("link", { name: /Branding/ })).not.toBeInTheDocument();
   });
 
-  it("shows the BoxShip maintenance row to admins only, before About (Milestone 6)", async () => {
+  it("shows the Maintenance row to admins only, before About (Milestone 6)", async () => {
     renderAt("/settings");
-    const row = await screen.findByRole("link", { name: /BoxShip maintenance/ });
+    const row = await within(await screen.findByRole("main")).findByRole("link", { name: /Maintenance/ });
     expect(row).toHaveAttribute("href", "/settings/updates");
     const links = within(screen.getByRole("main")).getAllByRole("link").map((l) => l.getAttribute("href"));
     expect(links.indexOf("/settings/updates")).toBe(links.indexOf("/settings/about") - 1);
   });
 
-  it("hides the BoxShip maintenance row from non-admins", async () => {
+  it("hides the Maintenance row from non-admins", async () => {
     renderAt("/settings", false);
     expect(await screen.findByRole("link", { name: "About BoxShip" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /BoxShip maintenance/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Maintenance/ })).not.toBeInTheDocument();
   });
 
   it("shows the Registries row to non-admins too", async () => {

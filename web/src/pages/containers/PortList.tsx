@@ -16,7 +16,7 @@ export function PortList({ ports, address }: { ports: Port[]; address: string })
   return (
     <div className="flex max-w-[14rem] flex-wrap items-center gap-1 3xl:max-w-none">
       {unique.slice(0, PORTS_SHOWN).map((p) => (
-        <PortChip key={formatPort(p)} port={p} address={address} />
+        <PortChip key={formatPort(p)} port={p} address={address} short />
       ))}
       {rest.length > 0 && (
         <span className="text-xs text-muted" title={rest.map(formatPort).join("\n")}>

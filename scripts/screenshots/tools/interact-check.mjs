@@ -6,7 +6,7 @@ const out = process.argv[2] ?? "check";
 const c = await login();
 const cs = await c.get("/hosts/local/containers?all=1");
 const nc = (cs.containers ?? cs).find((x) => x.name === "nextcloud").id;
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
 const mk = async (scheme = "light", auth = true) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: scheme });
   if (auth) { const n = c.cookie.split("=")[0]; await ctx.addCookies([{ name: n, value: c.cookie.slice(n.length + 1), url: BASE }]); }

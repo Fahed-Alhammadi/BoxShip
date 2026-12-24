@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -266,8 +267,13 @@ func TestSecEventsRequestAndErrors(t *testing.T) {
 	}
 	api := hostileClients(t, h)["pipe"]
 	ctx := secCtx(t)
-	events, errc := api.Events(ctx, EventFilter{Types: []string{"container"}, Containers: []string{"web"}, Since: time.Unix(7, 0)})
+	var opened atomic.Int32
+	events, errc := api.Events(ctx, EventFilter{Types: []string{"container"}, Containers: []string{"web"}, Since: time.Unix(7, 0),
+		Actions: []string{"die"}, Opened: func() { opened.Add(1) }})
 	ev := <-events
+	if opened.Load() != 1 {
+		t.Fatalf("opened %d times before the first event", opened.Load())
+	}
 	if ev.Action != "die" || ev.ActorName != "web" || ev.ActorID != "abc" || !ev.Time.Equal(time.Unix(5, 0)) {
 		t.Fatalf("event %+v", ev)
 	}
@@ -275,10 +281,10 @@ func TestSecEventsRequestAndErrors(t *testing.T) {
 		t.Fatalf("end %v", err)
 	}
 	if !strings.HasPrefix(gotQuery, "/v1.47/events?") || !strings.Contains(gotQuery, "since=7") ||
-		!strings.Contains(gotQuery, "filters=%7B%22container%22%3A%7B%22web%22%3Atrue%7D%2C%22type%22%3A%7B%22container%22%3Atrue%7D%7D") {
+		!strings.Contains(gotQuery, "filters=%7B%22container%22%3A%7B%22web%22%3Atrue%7D%2C%22event%22%3A%7B%22die%22%3Atrue%7D%2C%22type%22%3A%7B%22container%22%3Atrue%7D%7D") {
 		t.Fatalf("query %s", gotQuery)
 	}
-	_, errc = api.Events(ctx, EventFilter{Since: time.Unix(1, 0)})
+	_, errc = api.Events(ctx, EventFilter{Since: time.Unix(1, 0), Opened: func() { t.Error("opened although the engine refused") }})
 	if err := <-errc; !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "bad ts") {
 		t.Fatalf("error %v", err)
 	}
@@ -367,3 +373,37 @@ func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 type failWriter struct{}
 
 func (failWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+// The version and info texts of a hostile engine are kept for each host and
+// sent to browsers: they are cut and made printable.
+func TestHostileEngineInfoTextsAreCut(t *testing.T) {
+	long := `9.9\u0000\u001b[31m` + strings.Repeat("v", 1<<20)
+	eachHostile(t, func(c net.Conn, req *http.Request) {
+		body := `{"Version":"` + long + `","Os":"` + long + `","Arch":"` + long + `","ApiVersion":"` + long + `"}`
+		if strings.HasSuffix(req.URL.Path, "/info") {
+			body = `{"ID":"` + long + `","Name":"` + long + `","ServerVersion":"` + long + `","OperatingSystem":"` + long + `","OSType":"` + long +
+				`","KernelVersion":"` + long + `","Architecture":"` + long + `","Driver":"` + long + `","DockerRootDir":"/` + long + `"}`
+		}
+		io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"+body)
+	}, func(t *testing.T, api API) {
+		e, err := api.Ping(secCtx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := api.Info(secCtx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.DockerRootDir != "" {
+			t.Errorf("root dir of %d bytes kept", len(h.DockerRootDir))
+		}
+		for name, s := range map[string]string{
+			"version": e.Version, "os": e.OS, "arch": e.Arch, "id": h.ID, "name": h.Name, "server version": h.ServerVersion, "operating system": h.OS,
+			"os type": h.OSType, "kernel": h.KernelVersion, "architecture": h.Arch, "driver": h.StorageDriver, "api version": h.APIVersion,
+		} {
+			if len(s) != MaxInfoTextBytes || !strings.HasPrefix(s, "9.9[31mv") {
+				t.Errorf("%s: %d bytes, %.20q", name, len(s), s)
+			}
+		}
+	})
+}

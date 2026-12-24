@@ -45,29 +45,24 @@ export function Logo({ size = 28, className = "" }: { size?: number; className?:
 
 /**
  * The full BoxShip logo, height px tall: the normal file in light mode and
- * the white one in dark mode (follows data-theme, also inside previews).
+ * the white one in dark mode (follows data-theme, also inside previews). On
+ * the navy shell (`on="shell"`) it is always the white one.
  */
-export function Wordmark({ height = 64, className = "" }: { height?: number; className?: string }) {
+export function Wordmark({ height = 64, on = "page", className = "" }: { height?: number; on?: "page" | "shell"; className?: string }) {
   const width = Math.round(height * WORDMARK_ASPECT);
-  const img = "h-auto max-w-full object-contain";
+  const img = (src: string, show: string) => (
+    <img src={src} alt="" width={width} height={height} className={`h-auto max-w-full object-contain ${show}`} draggable={false} />
+  );
   return (
     <span className={`inline-block ${className}`} data-testid="boxship-wordmark">
-      <img
-        src={WORDMARK_SRC.light}
-        alt=""
-        width={width}
-        height={height}
-        className={`${img} block dark:hidden`}
-        draggable={false}
-      />
-      <img
-        src={WORDMARK_SRC.dark}
-        alt=""
-        width={width}
-        height={height}
-        className={`${img} hidden dark:block`}
-        draggable={false}
-      />
+      {on === "shell" ? (
+        img(WORDMARK_SRC.dark, "block")
+      ) : (
+        <>
+          {img(WORDMARK_SRC.light, "block dark:hidden")}
+          {img(WORDMARK_SRC.dark, "hidden dark:block")}
+        </>
+      )}
     </span>
   );
 }

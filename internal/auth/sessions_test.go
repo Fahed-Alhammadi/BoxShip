@@ -46,7 +46,7 @@ func TestSessionCreateValidateRevoke(t *testing.T) {
 	if len(tok) != 43 || len(csrf) != 43 {
 		t.Fatalf("token/csrf lengths %d/%d, want 43 (32 bytes base64url)", len(tok), len(csrf))
 	}
-	sess, u, err := e.s.Validate(ctx, tok)
+	sess, u, _, err := e.s.ValidateSlide(ctx, tok)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestSessionCreateValidateRevoke(t *testing.T) {
 	if err := e.s.Revoke(ctx, tok); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.s.Validate(ctx, tok); !errors.Is(err, ErrInvalidSession) {
+	if _, _, _, err := e.s.ValidateSlide(ctx, tok); !errors.Is(err, ErrInvalidSession) {
 		t.Fatalf("after revoke: %v", err)
 	}
 }
@@ -64,7 +64,7 @@ func TestSessionCreateValidateRevoke(t *testing.T) {
 func TestSessionRejectsGarbage(t *testing.T) {
 	e := newSessEnv(t)
 	for _, tok := range []string{"", "nope", "!!!"} {
-		if _, _, err := e.s.Validate(context.Background(), tok); !errors.Is(err, ErrInvalidSession) {
+		if _, _, _, err := e.s.ValidateSlide(context.Background(), tok); !errors.Is(err, ErrInvalidSession) {
 			t.Errorf("%q: %v", tok, err)
 		}
 	}
@@ -75,7 +75,7 @@ func TestSessionExpires(t *testing.T) {
 	ctx := context.Background()
 	tok, _, _ := e.s.Create(ctx, e.user.ID)
 	*e.now = e.now.Add(8 * 24 * time.Hour)
-	if _, _, err := e.s.Validate(ctx, tok); !errors.Is(err, ErrInvalidSession) {
+	if _, _, _, err := e.s.ValidateSlide(ctx, tok); !errors.Is(err, ErrInvalidSession) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -85,7 +85,7 @@ func TestSessionExpiresExactlyAtBoundary(t *testing.T) {
 	ctx := context.Background()
 	tok, _, _ := e.s.Create(ctx, e.user.ID)
 	*e.now = e.now.Add(7 * 24 * time.Hour)
-	if _, _, err := e.s.Validate(ctx, tok); !errors.Is(err, ErrInvalidSession) {
+	if _, _, _, err := e.s.ValidateSlide(ctx, tok); !errors.Is(err, ErrInvalidSession) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -95,11 +95,11 @@ func TestSessionSlides(t *testing.T) {
 	ctx := context.Background()
 	tok, _, _ := e.s.Create(ctx, e.user.ID)
 	*e.now = e.now.Add(6 * 24 * time.Hour)
-	if _, _, err := e.s.Validate(ctx, tok); err != nil {
+	if _, _, _, err := e.s.ValidateSlide(ctx, tok); err != nil {
 		t.Fatal(err)
 	}
 	*e.now = e.now.Add(6 * 24 * time.Hour)
-	if _, _, err := e.s.Validate(ctx, tok); err != nil {
+	if _, _, _, err := e.s.ValidateSlide(ctx, tok); err != nil {
 		t.Fatalf("slid session expired: %v", err)
 	}
 }
@@ -111,7 +111,7 @@ func TestSessionDoesNotSlideWithinAMinute(t *testing.T) {
 	h := sha256.Sum256([]byte(tok))
 	before, _ := e.st.SessionByTokenHash(ctx, h[:])
 	*e.now = e.now.Add(30 * time.Second)
-	if _, _, err := e.s.Validate(ctx, tok); err != nil {
+	if _, _, _, err := e.s.ValidateSlide(ctx, tok); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := e.st.SessionByTokenHash(ctx, h[:])
@@ -161,7 +161,7 @@ func TestSessionTTLFuncChangesNewExpiry(t *testing.T) {
 		t.Fatalf("CurrentTTL %v", e.s.CurrentTTL())
 	}
 	// The existing session keeps its expiry until it slides…
-	sess, _, err := e.s.Validate(ctx, tok)
+	sess, _, _, err := e.s.ValidateSlide(ctx, tok)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestSessionTTLFuncChangesNewExpiry(t *testing.T) {
 	}
 	// New sessions get the new length too.
 	tok2, _, _ := e.s.Create(ctx, e.user.ID)
-	sess2, _, _ := e.s.Validate(ctx, tok2)
+	sess2, _, _, _ := e.s.ValidateSlide(ctx, tok2)
 	if !sess2.ExpiresAt.Equal(e.now.Add(time.Hour)) {
 		t.Fatalf("new session expiry %v", sess2.ExpiresAt)
 	}
@@ -187,5 +187,51 @@ func TestSessionTTLFuncChangesNewExpiry(t *testing.T) {
 	e.s.TTL = nil
 	if e.s.CurrentTTL() != 7*24*time.Hour {
 		t.Fatalf("default %v", e.s.CurrentTTL())
+	}
+}
+
+// Check says whether a session is alive and never extends it.
+func TestSessionCheckDoesNotExtend(t *testing.T) {
+	e := newSessEnv(t)
+	ctx := context.Background()
+	tok, _, err := e.s.Create(ctx, e.user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := e.st.SessionByTokenHash(ctx, hashToken(tok))
+	*e.now = e.now.Add(6 * 24 * time.Hour)
+	if u, err := e.s.Check(ctx, tok); err != nil || u.ID != e.user.ID {
+		t.Fatalf("%+v %v", u, err)
+	}
+	after, _ := e.st.SessionByTokenHash(ctx, hashToken(tok))
+	if !after.ExpiresAt.Equal(before.ExpiresAt) || !after.LastSeenAt.Equal(before.LastSeenAt) {
+		t.Fatalf("moved from %+v to %+v", before, after)
+	}
+	*e.now = e.now.Add(2 * 24 * time.Hour)
+	if _, err := e.s.Check(ctx, tok); !errors.Is(err, ErrInvalidSession) {
+		t.Fatalf("expired: %v", err)
+	}
+	// A failed read is not an ended session.
+	e.st.Close()
+	if _, err := e.s.Check(ctx, tok); err == nil || errors.Is(err, ErrInvalidSession) {
+		t.Fatalf("closed database: %v", err)
+	}
+}
+
+func TestCreateForPassword(t *testing.T) {
+	e := newSessEnv(t)
+	ctx := context.Background()
+	tok, _, err := e.s.CreateForPassword(ctx, e.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Check(ctx, tok); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetPassword(ctx, e.user.ID, "new hash", false); err != nil {
+		t.Fatal(err)
+	}
+	if tok, _, err := e.s.CreateForPassword(ctx, e.user); !errors.Is(err, ErrPasswordChanged) || tok != "" {
+		t.Fatalf("after the change: %q %v", tok, err)
 	}
 }

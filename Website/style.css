@@ -30,7 +30,6 @@
   --line: #dce3ed;
   --line-strong: #c7d1de;
   --accent: #205ec6;
-  --accent-ink: #ffffff;
   --accent-hover: #1d4ed8;
   /* The button that acts: one royal blue in both themes */
   --primary: #2563eb;
@@ -38,8 +37,6 @@
   --warn: #b45309;
   --warn-bg: #fff7e6;
   --box-run: #2563eb;
-  --box-update: #d97706;
-  --box-bad: #dc2626;
 
   /* Code panels are dark in both themes */
   --code-bg: #0b1220;
@@ -67,14 +64,11 @@
     --line: #263449;
     --line-strong: #34465f;
     --accent: #65aaff;
-    --accent-ink: #0b1220;
     --accent-hover: #93c5fd;
     --primary-hover: #3b74f0;
     --warn: #fbbf24;
     --warn-bg: #2a2110;
     --box-run: #3b82f6;
-    --box-update: #f59e0b;
-    --box-bad: #f87171;
     --code-bg: #080d18;
     color-scheme: dark;
   }

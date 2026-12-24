@@ -31,7 +31,7 @@ func TestUnsupportedRunner(t *testing.T) {
 	errs = append(errs, rmErr)
 	for i, err := range errs {
 		var ue *UnsupportedError
-		if !errors.As(err, &ue) || err.Error() != "add the stacks mount" || !errors.Is(err, ErrUnavailable) || !IsUnavailable(err) {
+		if !errors.As(err, &ue) || err.Error() != "add the stacks mount" || !errors.Is(err, ErrUnavailable) {
 			t.Errorf("call %d: %v", i, err)
 		}
 	}
@@ -40,9 +40,6 @@ func TestUnsupportedRunner(t *testing.T) {
 	}
 	if info, _ := Unsupported("").Info(ctx); info.Reason == "" {
 		t.Error("empty reason")
-	}
-	if !IsUnavailable(fmt.Errorf("wrapped: %w", ErrNotSupported)) || IsUnavailable(ErrBusy) || IsUnavailable(nil) {
-		t.Error("IsUnavailable")
 	}
 }
 

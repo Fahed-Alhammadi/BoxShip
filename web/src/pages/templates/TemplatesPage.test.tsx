@@ -58,12 +58,11 @@ describe("TemplatesPage", () => {
     expect(screen.getByRole("link", { name: /WordPress/ })).toBeInTheDocument();
     await user.click(within(screen.getByRole("group", { name: "Filter by type" })).getByRole("button", { name: "All" }));
 
-    const cats = screen.getByRole("group", { name: "Filter by category" });
-    await user.click(within(cats).getByRole("button", { name: "Database" }));
-    expect(within(cats).getByRole("button", { name: "Database" })).toHaveAttribute("aria-pressed", "true");
+    const cats = screen.getByRole("combobox", { name: "Filter by category" });
+    await user.selectOptions(cats, "Database");
     expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(screen.getByRole("link", { name: /Redis/ })).toBeInTheDocument();
-    await user.click(within(cats).getByRole("button", { name: "Database" }));
+    await user.selectOptions(cats, "All categories");
     expect(screen.getAllByRole("link")).toHaveLength(3);
 
     await user.type(screen.getByLabelText("Search templates"), "nothing like this");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatNumber, formatPercent, formatRate, formatValue, niceStep, niceTicks, percentOf, timeTicks } from "./scale";
+import { formatNumber, formatPercent, formatRate, formatValue, niceStep, niceTicks, percentOf, timeTicks, placeLabels } from "./scale";
 
 const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
@@ -87,5 +87,22 @@ describe("formatters", () => {
     expect(percentOf(9, 8)).toBe(100);
     expect(percentOf(1, 0)).toBeNull();
     expect(percentOf(null, 8)).toBeNull();
+  });
+});
+
+describe("placeLabels", () => {
+  const at = (...p: number[]) => p.map((x) => ({ at: x, text: "02:00 AM" }));
+  const W = 8 * 7.2;
+
+  it("keeps labels inside and leaves out one that would touch the one before it", () => {
+    const wide = placeLabels(at(0.12, 0.53, 0.95), 286);
+    expect(wide).toHaveLength(3);
+    expect(wide[2].left).toBeCloseTo(286 - W);
+    // The last one is pushed in from the edge, into the one before it.
+    expect(placeLabels(at(0.12, 0.45, 0.78, 0.97), 286)).toHaveLength(3);
+    for (const p of [at(0.12, 0.53, 0.95), at(0.02, 0.27, 0.52, 0.77, 0.99), at(0.5, 0.6)]) {
+      const out = placeLabels(p, 286);
+      out.slice(1).forEach((l, i) => expect(l.left - out[i].left).toBeGreaterThanOrEqual(W + 8));
+    }
   });
 });

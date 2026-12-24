@@ -29,8 +29,8 @@ func TestRollbacksReplaceAndExpire(t *testing.T) {
 	if err != nil || id2 == id1 {
 		t.Fatalf("replace: %d %v", id2, err)
 	}
-	if _, err := s.RollbackByID(ctx, id1); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("old record still there: %v", err)
+	if all, err := s.Rollbacks(ctx, "local"); err != nil || len(all) != 1 || all[0].ID != id2 {
+		t.Fatalf("old record still there: %+v %v", all, err)
 	}
 	// Stack services are separate records.
 	for _, svc := range []string{"app", "db"} {

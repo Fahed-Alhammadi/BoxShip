@@ -2,7 +2,8 @@ import { useId, useState } from "react";
 import { rangeSeconds, useContainerHistory, useMetricsSummary } from "../../api/metrics";
 import type { MetricsRange } from "../../api/types";
 import { formatBytes } from "../../format";
-import { LazyTimeSeriesChart } from "../charts/LazyTimeSeriesChart";
+import { ChartSkeleton, LazyTimeSeriesChart } from "../charts/LazyTimeSeriesChart";
+import { NotRefreshed, panelClass } from "../ui";
 import { clampRange, HistoryOffNote, RangePicker, useRetentionHours } from "./common";
 
 /** Values of one field across points (missing → null). */
@@ -49,12 +50,19 @@ export function ContainerHistory({ hostId, name }: { hostId: string; name: strin
 
   let body;
   if (q.isPending) {
-    body = <p className="text-sm text-muted">Loading history…</p>;
+    body = (
+      <div role="status" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <span className="sr-only">Loading history…</span>
+        {["CPU", "Memory", "Network", "Block I/O"].map((t) => (
+          <ChartSkeleton key={t} title={t} />
+        ))}
+      </div>
+    );
   } else if (q.error && !q.data) {
     body = <p className="text-sm text-muted">History is not available: {q.error.message}</p>;
   } else if (points.length < 2) {
     body = enabled ? (
-      <p className="rounded-lg border border-dashed border-line-strong px-3 py-8 text-center text-sm text-muted">
+      <p className={`${panelClass} px-4 py-8 text-center text-sm text-muted`}>
         No history yet. BoxShip samples running containers {everyText(interval)}; the charts appear after two samples.
       </p>
     ) : (
@@ -65,7 +73,8 @@ export function ContainerHistory({ hostId, name }: { hostId: string; name: strin
     body = (
       <div className="space-y-3">
         {!enabled && <HistoryOffNote />}
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <NotRefreshed error={q.error} at={q.dataUpdatedAt} />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <LazyTimeSeriesChart {...common} title="CPU" unit="percent" detail="100 % = one full CPU" series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]} />
           <LazyTimeSeriesChart
             {...common}

@@ -31,6 +31,20 @@ func (s *Store) CreateSession(ctx context.Context, sess Session) error {
 	return nil
 }
 
+// CreateSessionForPassword is CreateSession on the condition that the user
+// still has passwordHash, in one statement; else ErrNotFound and no session.
+func (s *Store) CreateSessionForPassword(ctx context.Context, sess Session, passwordHash string) error {
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, last_seen_at, created_at)
+		 SELECT ?, id, ?, ?, ?, ? FROM users WHERE id = ? AND password_hash = ?`,
+		sess.TokenHash, sess.CSRFToken, formatTime(sess.ExpiresAt), formatTime(sess.LastSeenAt), formatTime(sess.CreatedAt),
+		sess.UserID, passwordHash)
+	if err != nil {
+		return fmt.Errorf("create session: %w", err)
+	}
+	return oneRow(res)
+}
+
 // SessionByTokenHash returns the session or ErrNotFound.
 func (s *Store) SessionByTokenHash(ctx context.Context, hash []byte) (Session, error) {
 	var sess Session

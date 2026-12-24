@@ -49,15 +49,22 @@ func nameArgs(name string, sub ...string) []string {
 
 // cliEnv is the child's whole environment: nothing of this process's own
 // (BOXSHIP_JOIN_TOKEN, BOXSHIP_ADMIN_*…) reaches it. configDir is the per-run
-// DOCKER_CONFIG, also used as HOME.
-func cliEnv(path, configDir, dockerHost string) []string {
-	return []string{
+// DOCKER_CONFIG. home is the HOME the stack's .env sets ("" = none): compose
+// expands "~" from its own HOME, and its environment wins over .env, so a
+// HOME of BoxShip's would put a stack's data into a folder nobody named.
+// Without one, "~" and ${HOME} are refused before the run
+// (compose.CheckDeployable); the CLI itself needs only DOCKER_CONFIG.
+func cliEnv(path, configDir, dockerHost, home string) []string {
+	env := []string{
 		"PATH=" + path,
-		"HOME=" + configDir,
 		"DOCKER_CONFIG=" + configDir,
 		"DOCKER_HOST=" + dockerHost,
 		"DOCKER_CLI_HINTS=false",
 	}
+	if home != "" {
+		env = append(env, "HOME="+home)
+	}
+	return env
 }
 
 // Output relay limits of one run.

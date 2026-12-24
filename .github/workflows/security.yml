@@ -1,6 +1,8 @@
 # Dependency audit: govulncheck for the Go code (only vulnerabilities the code can actually reach) and npm audit
 # for the web UI. Runs on every push to main and every pull request, and weekly (Monday) for new advisories; the
 # weekly run opens one issue when it finds something. Release checklist: this workflow must be green before tagging.
+# The docker, docker-compose and docker-buildx programs in the image come ready-built from the docker:*-cli image. Job
+# image-tools reports what is known about them, but never fails: only a newer upstream build can fix them.
 name: Security audit
 
 on:
@@ -59,3 +61,41 @@ jobs:
           open="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')"
           if [ "$open" != "0" ]; then echo "An audit issue is already open"; exit 0; fi
           gh issue create --title "$title" --body "The weekly dependency audit (govulncheck / npm audit) found a vulnerability: $RUN_URL"
+
+  # Report only (warnings and the job summary), so it can't block a release or open an issue. In binary mode govulncheck
+  # can't always tell whether the vulnerable code is reachable, and it also lists flaws of the Docker daemon, which these
+  # programs only talk to. When a newer docker:*-cli has fewer findings, rebuild and release the image.
+  image-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check the Docker command line programs of the image
+        run: |
+          image="$(sed -n 's/^FROM \(docker:[^ ]*\) AS dockercli$/\1/p' Dockerfile)"
+          if [ -z "$image" ]; then echo "::warning::No dockercli stage found in the Dockerfile"; exit 0; fi
+          dir="$RUNNER_TEMP/image-tools"
+          mkdir -p "$dir"
+          GOBIN="$dir" go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          id="$(docker create "$image")"
+          for file in bin/docker libexec/docker/cli-plugins/docker-compose libexec/docker/cli-plugins/docker-buildx; do
+            name="$(basename "$file")"
+            docker cp -q "$id:/usr/local/$file" "$dir/$name"
+            code=0
+            "$dir/govulncheck" -mode binary "$dir/$name" > "$dir/$name.txt" 2>&1 || code=$?
+            case "$code" in
+              0) result="nothing known" ;;
+              3) result="known vulnerabilities" ;;
+              *) result="could not be checked (exit code $code)" ;;
+            esac
+            if [ "$code" != "0" ]; then echo "::warning::$name from $image: $result"; fi
+            { echo "### $name from $image: $result"; echo '```text'; cat "$dir/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+          docker rm "$id" > /dev/null

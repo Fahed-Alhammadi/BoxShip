@@ -170,7 +170,7 @@ func TestLocalDeployArgvEnvAndLogins(t *testing.T) {
 		for _, kv := range env {
 			keys = append(keys, strings.SplitN(kv, "=", 2)[0])
 		}
-		if !slices.Equal(keys, []string{"DOCKER_CLI_HINTS", "DOCKER_CONFIG", "DOCKER_HOST", "HOME", "PATH"}) {
+		if !slices.Equal(keys, []string{"DOCKER_CLI_HINTS", "DOCKER_CONFIG", "DOCKER_HOST", "PATH"}) {
 			t.Errorf("env keys %v", keys)
 		}
 		cfgDir := ""
@@ -179,7 +179,7 @@ func TestLocalDeployArgvEnvAndLogins(t *testing.T) {
 				cfgDir = v
 			}
 		}
-		if !slices.Contains(c.Env, "HOME="+cfgDir) || !slices.Contains(c.Env, "DOCKER_HOST=unix:///var/run/docker.sock") ||
+		if !slices.Contains(c.Env, "DOCKER_HOST=unix:///var/run/docker.sock") ||
 			!slices.Contains(c.Env, "DOCKER_CLI_HINTS=false") || filepath.Dir(cfgDir) != e.tmp {
 			t.Errorf("env %v", c.Env)
 		}
@@ -223,6 +223,53 @@ func TestLocalDeployArgvEnvAndLogins(t *testing.T) {
 	}
 	if !strings.Contains(logs, `"stack":"web"`) || !strings.Contains(logs, `"command":"up"`) || !strings.Contains(logs, `"exit":0`) {
 		t.Errorf("logs %s", logs)
+	}
+}
+
+// "~" and ${HOME}: compose gets the HOME of the stack's .env, the same on
+// every deploy, and nothing runs when there is none.
+func TestLocalDeployHome(t *testing.T) {
+	t.Parallel()
+	e := b1NewEnv(t, nil)
+	c := "services:\n  app:\n    image: nginx\n    volumes:\n      - ~/config:/config\n"
+	for range 2 {
+		if err := e.r.Deploy(context.Background(), "web", DeployRequest{Compose: c, Env: "HOME=/home/user\n"}, Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := e.opCalls()
+	if len(calls) != 2 {
+		t.Fatalf("%d calls", len(calls))
+	}
+	for _, call := range calls {
+		if !slices.Contains(call.Env, "HOME=/home/user") {
+			t.Errorf("env %v", call.Env)
+		}
+		if slices.Contains(call.Env, "DOCKER_CONFIG=/home/user") {
+			t.Errorf("DOCKER_CONFIG must stay the run's own folder: %v", call.Env)
+		}
+	}
+	err := e.r.Deploy(context.Background(), "web", DeployRequest{Compose: c}, Discard)
+	if err == nil || !strings.Contains(err.Error(), "compose.yaml line 5") || !strings.Contains(err.Error(), "HOME=/home/you") {
+		t.Errorf("without HOME: %v", err)
+	}
+	if n := len(e.opCalls()); n != 2 {
+		t.Errorf("compose ran although the stack was refused (%d calls)", n)
+	}
+}
+
+// A page closed during the check must not tell everyone that the host
+// cannot run stacks.
+func TestLocalInfoCallerGone(t *testing.T) {
+	t.Parallel()
+	e := b1NewEnv(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if in, err := e.r.Info(ctx); err != nil || !in.Enabled {
+		t.Fatalf("info %+v %v", in, err)
+	}
+	if err := e.r.Deploy(context.Background(), "web", DeployRequest{Compose: testCompose}, Discard); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -586,7 +633,7 @@ func TestLocalInfo(t *testing.T) {
 			}
 			// Operations refuse with the reason.
 			err = e.r.Deploy(context.Background(), "web", DeployRequest{Compose: testCompose}, Discard)
-			if !IsUnavailable(err) || err.Error() != in.Reason {
+			if !errors.Is(err, ErrUnavailable) || err.Error() != in.Reason {
 				t.Errorf("deploy: %v", err)
 			}
 		})

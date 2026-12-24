@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { b4Target } from "../../components/updates/b4Fixtures";
+import { b4Target } from "../../components/updates/updatesFixtures";
 import { changeText, checkResultText, workloadsOf } from "./updateUnits";
 
 const grafana = b4Target({

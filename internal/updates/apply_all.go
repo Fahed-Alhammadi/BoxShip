@@ -246,11 +246,13 @@ func (u *Updater) updateAll(ctx context.Context, j *JobHandle, r AllRequest) (Jo
 		if err == nil {
 			continue
 		}
-		if r.KeepGoing {
+		if r.KeepGoing && !u.leftOpen(j) {
 			j.Log(LevelError, "%s %s: %s", it.Kind, it.Target, err)
 			failed = append(failed, it.Target)
 			continue
 		}
+		// After an item that could not be put back the job stops in any
+		// case: recovery repairs it as soon as the job has ended.
 		for k := i + 1; k < len(items); k++ {
 			j.SetItem(k, JobSkipped, nil)
 		}

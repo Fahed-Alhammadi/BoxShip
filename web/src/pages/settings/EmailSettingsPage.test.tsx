@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import type { EmailSettings } from "../../api/email";
 import { AuthProvider } from "../../auth/AuthProvider";
+import { ToastArea } from "../../components/ToastArea";
 import { EmailSettingsPage } from "./EmailSettingsPage";
-import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
+import { jsonResponse, mockFetch, refetchAll, renderWithProviders } from "../../test-utils";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -34,9 +35,11 @@ function renderPage(opts: {
   put?: (body: Sent) => Response;
   test?: (body: Sent) => Response;
   isAdmin?: boolean;
+  /** What another admin saved meanwhile. */
+  others?: Partial<EmailSettings>;
 }) {
-  const settings = opts.settings ?? saved;
   const fetchFn = mockFetch((url, init) => {
+    const settings = { ...(opts.settings ?? saved), ...opts.others };
     if (url === "/api/auth/me") {
       return jsonResponse(200, {
         user: { id: 1, username: "admin", email: "admin@example.com", isAdmin: opts.isAdmin ?? true },
@@ -58,6 +61,7 @@ function renderPage(opts: {
       <Routes>
         <Route path="/settings/email" element={<EmailSettingsPage />} />
       </Routes>
+      <ToastArea />
     </AuthProvider>,
     "/settings/email",
   );
@@ -70,12 +74,8 @@ function puts(fetchFn: ReturnType<typeof mockFetch>): Sent[] {
     .map(([, i]) => JSON.parse(String(i!.body)) as Sent);
 }
 
-/** The saved settings as Save sends them when the password is untouched. */
-const unchanged: Sent = { ...saved };
-delete unchanged.hasPassword;
-
 describe("EmailSettingsPage", () => {
-  it("loads the settings; Save is disabled until something changes", async () => {
+  it("loads the settings; the save bar shows only after a change", async () => {
     renderPage({});
     expect(await screen.findByLabelText("Server address")).toHaveValue("smtp.example.com");
     expect(screen.getByLabelText("Port")).toHaveValue(587);
@@ -97,7 +97,7 @@ describe("EmailSettingsPage", () => {
     for (const title of ["Mail server", "Links", "Notifications", "Send test email"]) {
       expect(screen.getByRole("group", { name: title })).toBeInTheDocument();
     }
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("saves without the password when it was not touched", async () => {
@@ -113,10 +113,10 @@ describe("EmailSettingsPage", () => {
 
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const [sent] = puts(fetchFn);
-    expect(sent).toEqual({ ...unchanged, port: 465, security: "tls", notifyUpdateSucceeded: true });
+    expect(sent).toEqual({ port: 465, security: "tls", notifyUpdateSucceeded: true });
     expect(sent).not.toHaveProperty("password");
     expect(sent).not.toHaveProperty("hasPassword");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("replaces or clears the saved password only when asked", async () => {
@@ -124,21 +124,21 @@ describe("EmailSettingsPage", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Replace" }));
     // Nothing typed yet: nothing to save.
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("New password"), "relay secret");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
-    expect(puts(fetchFn)[0]).toEqual({ ...unchanged, password: "relay secret" });
+    expect(puts(fetchFn)[0]).toEqual({ password: "relay secret" });
 
     // Back to "A password is saved"; Clear sends the empty password.
     await user.click(await screen.findByRole("button", { name: "Clear" }));
     expect(screen.getByText("The saved password is removed when you save.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep the saved password" }));
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(puts(fetchFn)).toHaveLength(2));
-    expect(puts(fetchFn)[1]).toEqual({ ...unchanged, password: "" });
+    expect(puts(fetchFn)[1]).toEqual({ password: "" });
   });
 
   it("offers a plain password field when none is saved", async () => {
@@ -147,7 +147,7 @@ describe("EmailSettingsPage", () => {
     await user.type(await screen.findByLabelText("Password"), "relay secret");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(puts(fetchFn)).toHaveLength(1));
-    expect(puts(fetchFn)[0]).toEqual({ ...unchanged, password: "relay secret" });
+    expect(puts(fetchFn)[0]).toEqual({ password: "relay secret" });
   });
 
   it("checks the port and minutes before sending, and shows the server's field error", async () => {
@@ -199,7 +199,7 @@ describe("EmailSettingsPage", () => {
     await user.type(screen.getByLabelText("From name"), " alerts");
     expect(send).toBeDisabled();
     expect(within(section).getByText("Save your changes first: the test uses the saved settings.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
     expect(send).toBeEnabled();
   });
 
@@ -223,5 +223,22 @@ describe("EmailSettingsPage", () => {
     const fetchFn = renderPage({ isAdmin: false });
     expect(await screen.findByText("Only administrators can change email settings.")).toBeInTheDocument();
     expect(fetchFn.mock.calls.some(([u]) => String(u) === "/api/settings/email")).toBe(false);
+  });
+
+  it("follows another admin's change and asks before a typed password goes to another server", async () => {
+    const opts: Parameters<typeof renderPage>[0] = {};
+    const fetchFn = renderPage(opts);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Replace" }));
+    await user.type(screen.getByLabelText("New password"), "relay secret");
+    opts.others = { host: "mail.other.example", fromName: "Ops" };
+    await refetchAll();
+    expect(screen.getByLabelText("Server address")).toHaveValue("mail.other.example");
+    expect(screen.getByLabelText("From name")).toHaveValue("Ops");
+    expect(screen.getByLabelText("New password")).toHaveValue("relay secret");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Keep mine" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(puts(fetchFn)).toEqual([{ password: "relay secret" }]));
   });
 });

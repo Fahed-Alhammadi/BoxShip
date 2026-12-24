@@ -2,8 +2,9 @@
 // and Adopt (Milestone 4, area B2). Types: types.ts.
 
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, api, getCsrfToken, send } from "./client";
+import { ApiError, api, reportChange, request, send } from "./client";
 import { hostPath } from "./hosts";
+import { useLivePoll } from "./live";
 import type {
   AdoptPreview,
   ComposeIssue,
@@ -27,6 +28,8 @@ export function stackNameError(name: string): string | null {
 
 export const stacksKey = (hostId: string) => ["stacks", hostId];
 export const stackKey = (hostId: string, name: string) => ["stacks", hostId, "stack", name];
+/** Outside the "stacks" family: reading a preview starts helper containers, so nothing may refresh it by itself. */
+export const adoptPreviewKey = (hostId: string, project: string) => ["adopt-preview", hostId, project];
 export const externalKey = (hostId: string, project: string) => ["stacks", hostId, "external", project];
 
 const stacksPath = (hostId: string) => `${hostPath(hostId)}/stacks`;
@@ -34,11 +37,14 @@ const stackPath = (hostId: string, name: string) => `${stacksPath(hostId)}/${enc
 const externalPath = (hostId: string, project: string) =>
   `${hostPath(hostId)}/external-stacks/${encodeURIComponent(project)}`;
 
+const useStacksPoll = (hostId: string) => useLivePoll(15_000, 60_000, hostId);
+
 export function useStacks(hostId: string, enabled = true) {
   return useQuery({
     queryKey: stacksKey(hostId),
     queryFn: () => api.get<StacksResponse>(stacksPath(hostId)),
     enabled,
+    refetchInterval: useStacksPoll(hostId),
   });
 }
 
@@ -47,6 +53,7 @@ export function useStack(hostId: string, name: string | undefined) {
     queryKey: stackKey(hostId, name ?? ""),
     queryFn: () => api.get<Stack>(stackPath(hostId, name!)),
     enabled: !!name,
+    refetchInterval: useStacksPoll(hostId),
   });
 }
 
@@ -54,6 +61,7 @@ export function useExternalStack(hostId: string, project: string) {
   return useQuery({
     queryKey: externalKey(hostId, project),
     queryFn: () => api.get<ExternalStackDetail>(externalPath(hostId, project)),
+    refetchInterval: useStacksPoll(hostId),
   });
 }
 
@@ -69,21 +77,7 @@ export class StackSaveError extends ApiError {
 
 /** A JSON save that keeps the "errors" list of a 400 answer (send() drops it). */
 async function saveJSON<T>(method: string, path: string, body: unknown): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch("/api" + path, {
-      method,
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Requested-With": "boxship",
-        "X-CSRF-Token": getCsrfToken(),
-      },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError(0, "cannot reach the server");
-  }
+  const res = await request(method, path, { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
   if (res.ok) return (await res.json()) as T;
   let message = `request failed (${res.status})`;
   let issues: ComposeIssue[] = [];
@@ -107,6 +101,7 @@ export const stackApi = {
       body: JSON.stringify(body),
       headers: { "Content-Type": "application/json" },
       signal,
+      readOnly: true,
     }).then((r) => r.json() as Promise<ValidateResult>),
   create: (hostId: string, body: { name: string; compose: string; env: string; adopt?: boolean }) =>
     saveJSON<Stack>("POST", stacksPath(hostId), body),
@@ -117,8 +112,11 @@ export const stackApi = {
   removeExternal: (hostId: string, project: string, volumes: boolean) =>
     api.del<ExternalResult>(`${externalPath(hostId, project)}${volumes ? "?volumes=1" : ""}`),
   adoptPreview: (hostId: string, project: string) =>
-    api.post<AdoptPreview>(`${externalPath(hostId, project)}/adopt-preview`),
+    api.post<AdoptPreview>(`${externalPath(hostId, project)}/adopt-preview`, undefined, { readOnly: true }),
 };
+
+const LOST_CONNECTION =
+  "The connection ended before the result arrived. The operation may still be running on the host: check the state of the stack in a moment.";
 
 /** A stack operation that the host reported as failed (final "error" line). */
 export class StackOpError extends Error {
@@ -162,7 +160,10 @@ export async function runStackOp(
   onLine: (line: StackLine) => void,
 ): Promise<StackLine> {
   const [method, path, body] = opRequest(hostId, name, op, opts);
-  const res = await send(method, path, body ? { body, headers: { "Content-Type": "application/json" } } : {});
+  const res = await send(method, path, {
+    streamed: true,
+    ...(body ? { body, headers: { "Content-Type": "application/json" } } : {}),
+  });
   if (!res.body) throw new StackOpError("the server sent no output");
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -195,13 +196,35 @@ export async function runStackOp(
         const last = handle(buffered);
         if (last) return last;
         throw new StackOpError(
-          "the connection ended before the result arrived; the operation may still be running: reload the stack",
+          LOST_CONNECTION,
         );
       }
     }
   } finally {
     reader.cancel().catch(() => {});
+    // The change is there when the operation ends, not when its output starts.
+    reportChange(method, path);
   }
+}
+
+/**
+ * Wraps the onLine of runStackOp so that the page knows what is still to be
+ * said when it fails: a final "error" line is in the output already, while a
+ * lost connection or a refused request has shown nothing yet.
+ */
+export function trackStackOp(onLine: (line: StackLine) => void) {
+  let sawErrorLine = false;
+  return {
+    onLine: (line: StackLine) => {
+      if (line.type === "error") sawErrorLine = true;
+      onLine(line);
+    },
+    failureMessage: (err: unknown): string | null => {
+      if (sawErrorLine) return null;
+      if (err instanceof ApiError || err instanceof StackOpError) return err.message;
+      return LOST_CONNECTION; // the browser's own error for a cut stream
+    },
+  };
 }
 
 /** Maps a stack line to the progress log's line shape. */

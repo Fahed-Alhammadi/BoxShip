@@ -21,6 +21,7 @@ import (
 	"github.com/fahed-alhammadi/boxship/internal/hosts"
 	"github.com/fahed-alhammadi/boxship/internal/stacks"
 	"github.com/fahed-alhammadi/boxship/internal/store"
+	"github.com/fahed-alhammadi/boxship/internal/updates"
 	"github.com/fahed-alhammadi/boxship/internal/validate"
 )
 
@@ -167,7 +168,7 @@ func (s *server) handleStackValidate(w http.ResponseWriter, r *http.Request) {
 		name = "stack"
 	}
 	res := s.validateStack(r.Context(), h.ID, name, body.Compose, body.Env)
-	s.stackGPUWarnings(r.Context(), h, api, body.Compose, body.Env, &res)
+	s.stackGPUWarnings(r.Context(), h, api, body.Compose, &res)
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -462,6 +463,27 @@ type stackPrepareError struct{ err error }
 func (e *stackPrepareError) Error() string { return e.err.Error() }
 func (e *stackPrepareError) Unwrap() error { return e.err }
 
+// Is tells the update engine that no container was touched.
+func (e *stackPrepareError) Is(target error) bool { return target == updates.ErrDeployRefused }
+
+// checkStack opens the .env of op's saved stack and validates its files as
+// they are now: a stack deployed by an earlier version may be refused
+// today. Refusals are *stackPrepareError.
+func (s *server) checkStack(ctx context.Context, op stackOp) (env string, res compose.Result, err error) {
+	env, err = s.openStackEnv(op.row)
+	if err != nil {
+		return "", res, &stackPrepareError{err}
+	}
+	res = s.validateStack(ctx, op.h.ID, op.row.Name, op.row.Compose, env)
+	if len(res.Errors) > 0 {
+		return "", res, &stackPrepareError{&StackError{Status: http.StatusBadRequest, Message: stackInvalidMessage + ": " + res.Errors[0].Text(), Issues: res.Errors}}
+	}
+	if !op.info.StackHome && compose.UsesHome(op.row.Compose, env) {
+		return "", res, &stackPrepareError{&StackError{Status: http.StatusConflict, Message: stacks.ErrOldHome.Error()}}
+	}
+	return env, res, nil
+}
+
 // redeployStack deploys op's saved stack again as u: it opens the .env,
 // validates the compose file, picks u's registry logins and runs the
 // deploy (pull first when pull), writing compose output to out. The deploy
@@ -483,13 +505,9 @@ func (s *server) redeployStackNoPull(ctx context.Context, op stackOp, u store.Us
 }
 
 func (s *server) redeployStackMode(ctx context.Context, op stackOp, u store.User, pull, noPull bool, out stacks.LineWriter) error {
-	env, err := s.openStackEnv(op.row)
+	env, res, err := s.checkStack(ctx, op)
 	if err != nil {
-		return &stackPrepareError{err}
-	}
-	res := s.validateStack(ctx, op.h.ID, op.row.Name, op.row.Compose, env)
-	if len(res.Errors) > 0 {
-		return &stackPrepareError{&StackError{Status: http.StatusBadRequest, Message: stackInvalidMessage, Issues: res.Errors}}
+		return err
 	}
 	auths, err := s.credentialsFor(ctx, u, res.Images)
 	if err != nil {

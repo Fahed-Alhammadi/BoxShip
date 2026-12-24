@@ -190,6 +190,24 @@ describe("ConsolePanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(`could not be run (exit code ${code})`);
   });
 
+  it("keeps what it showed when the container stops, and opens nothing by itself when it starts again", async () => {
+    const panel = (running: boolean) => <ConsolePanel hostId="local" containerId="abc" running={running} />;
+    const { rerender } = render(panel(true));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
+    act(() => MockWebSocket.instances[0].open());
+    rerender(panel(false));
+    act(() => MockWebSocket.instances[0].receive(JSON.stringify({ type: "exit", code: 137 })));
+    expect(screen.getByRole("status")).toHaveTextContent("The container stopped. Exited with code 137");
+    expect(screen.getByRole("button", { name: "Reconnect" })).toBeDisabled();
+    expect(xterm.instances[0].disposed).toBe(false);
+    rerender(panel(true));
+    expect(MockWebSocket.instances).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Reconnect" }));
+    await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
+  });
+
   it("shows no hint for an ordinary exit", async () => {
     renderWithProviders(<ConsolePanel hostId="local" containerId="abc" running />);
     const user = userEvent.setup();

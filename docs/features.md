@@ -7,14 +7,16 @@ Everything BoxShip does, by area. What it does not do is under [Known limitation
 - The Docker engine of the server itself, and any number of remote hosts through agents
 - Agents connect out to the server over one WebSocket: no open port and no published Docker socket on the remote host
 - Agents are paired with a token that works once, then prove themselves with their own key
-- An overview for each host: containers, images, published ports, waiting updates, resources and recent activity
+- An overview for each host: CPU, memory, disk and network live, what needs attention, its stacks, waiting updates and recent activity
+- Pages that change by themselves, whoever made the change: you, another user, the `docker` command or another host
+- A notice when the server cannot be reached, with the time of the last known state
 - Search over the pages and containers of every online host with `Ctrl K` or `⌘ K`
 
 ## Containers
 
 - Start, stop, restart, pause, remove, create, and edit in a form
-- Live logs with search, a console in the browser, live stats and their history, processes, inspect
-- List grouped by project, with search, filters, sorting, and CPU and memory in each row
+- Live logs with search that connect again after a break, a console in the browser, live stats and their history, processes, inspect
+- List grouped by stack, with search, filters, sorting, and CPU and memory in each row
 - Several rows started, stopped, restarted or removed together
 - Published ports as links that open the app
 - Environment values hidden until you ask for them
@@ -32,6 +34,7 @@ Everything BoxShip does, by area. What it does not do is under [Known limitation
 - Write `compose.yaml` and `.env` in the browser, with errors and warnings at their line as you type
 - Deploy, pull, stop, start, restart and remove, with the output live
 - See projects started by hand, and adopt them under the same name
+- A question before unsaved changes are lost, and a choice when somebody else changed the same file
 - 14 built-in app templates (container or stack), and your own list in the v2/v3 app-template JSON format
 - `.env` files stored encrypted
 
@@ -41,6 +44,7 @@ Everything BoxShip does, by area. What it does not do is under [Known limitation
 - A review of what restarts and in which order. Update runs exactly that list
 - The new version has to stay up or turn healthy. If it does not, the same old container is started again
 - Roll back by hand for 7 days, or as long as you set
+- An update cut off by a restart or a lost connection is put back when the host answers again
 - Automatic updates for the containers and stacks you choose, off by default
 - Progress and results on the page as they happen, and a history with the image before and after
 - BoxShip and its agents update the same way, with a copy of the database first that you can download, delete or skip
@@ -67,8 +71,8 @@ Everything BoxShip does, by area. What it does not do is under [Known limitation
 ## Look
 
 - Light and dark, following your device or your choice
-- A colour for each kind of resource: containers blue, stacks violet, images magenta, networks and ports teal, volumes ochre
-- Status badges carry a symbol, so they never rest on colour alone
+- Dense lists on a wide screen, two lines per row on a phone
+- Every state has a word beside its colour
 
 ## Running it
 

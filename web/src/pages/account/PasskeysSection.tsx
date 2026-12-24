@@ -5,7 +5,7 @@
 import { formatDay } from "../../format";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Plus } from "lucide-react";
 import { ApiError } from "../../api/client";
 import {
   beginPasskey,
@@ -24,7 +24,8 @@ import {
   type PasskeyRegistration,
 } from "../../api/passkeys";
 import { FormSection } from "../../components/SettingsList";
-import { Button, ErrorBanner, Loading } from "../../components/ui";
+import { Button, ErrorBanner, NotRefreshed, SkeletonLines } from "../../components/ui";
+import { toast } from "../../toast";
 import { FormDialog } from "../users/shared";
 import { CodeField, Field } from "./Field";
 
@@ -240,7 +241,6 @@ export function PasskeysSection({ twoFactor }: { twoFactor: boolean }) {
   const queryClient = useQueryClient();
   const passkeys = usePasskeys();
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [unsupported] = useState(passkeysUnsupportedReason);
 
   // A server without passkeys answers 404: no section at all.
@@ -251,25 +251,43 @@ export function PasskeysSection({ twoFactor }: { twoFactor: boolean }) {
 
   function done(message: string) {
     setDialog(null);
-    setNotice(message);
+    toast(message);
     void queryClient.invalidateQueries({ queryKey: passkeysKey });
   }
 
   return (
     <FormSection
+      flush
       title="Passkeys"
       description="A passkey signs you in with this device's screen lock, your phone or a security key. Signing in with one needs no password or code."
+      actions={
+        !unsupported &&
+        !full && (
+          <Button disabled={!passkeys.data} onClick={() => setDialog({ kind: "add" })}>
+            <Plus aria-hidden="true" />
+            Add a passkey
+          </Button>
+        )
+      }
     >
-      {passkeys.error && <ErrorBanner>{passkeys.error.message}</ErrorBanner>}
-      {passkeys.isPending && <Loading />}
-      {passkeys.data && list.length === 0 && <p className="text-sm text-muted">No passkeys yet.</p>}
+      {passkeys.error && (
+        <div className="p-4">
+          {passkeys.data ? (
+            <NotRefreshed error={passkeys.error} at={passkeys.dataUpdatedAt} />
+          ) : (
+            <ErrorBanner>{passkeys.error.message}</ErrorBanner>
+          )}
+        </div>
+      )}
+      {passkeys.isPending && <SkeletonLines rows={1} />}
+      {passkeys.data && list.length === 0 && <p className="px-4 py-3 text-sm text-muted">No passkeys yet.</p>}
       {list.length > 0 && (
-        <ul aria-label="Your passkeys" className="divide-y divide-line overflow-hidden rounded-md border border-line">
+        <ul aria-label="Your passkeys" className="divide-y divide-line">
           {list.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+            <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
               <KeyRound aria-hidden="true" className="size-4 shrink-0 text-muted" />
               <div className="min-w-0 flex-1 basis-40">
-                <p className="font-medium break-words">{p.name}</p>
+                <p className="text-sm font-medium break-words">{p.name}</p>
                 <p className="text-xs text-muted">
                   Added {formatDay(p.createdAt)} · {p.lastUsedAt ? `Last used ${formatDay(p.lastUsedAt)}` : "Never used"}
                 </p>
@@ -290,27 +308,9 @@ export function PasskeysSection({ twoFactor }: { twoFactor: boolean }) {
           ))}
         </ul>
       )}
-      {unsupported ? (
-        <p className="text-sm text-muted">{unsupported}</p>
-      ) : full ? (
-        <p className="text-sm text-muted">
-          You have {MAX_PASSKEYS} passkeys, the most an account can have. Remove one to add another.
-        </p>
-      ) : (
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          {notice && (
-            <span role="status" className="mr-auto text-sm text-ok">
-              {notice}
-            </span>
-          )}
-          <Button variant="primary" disabled={!passkeys.data} onClick={() => setDialog({ kind: "add" })}>
-            Add a passkey
-          </Button>
-        </div>
-      )}
-      {(unsupported || full) && notice && (
-        <p role="status" className="text-sm text-ok">
-          {notice}
+      {(unsupported || full) && (
+        <p className="border-t border-line px-4 py-3 text-sm text-muted">
+          {unsupported || `You have ${MAX_PASSKEYS} passkeys, the most an account can have. Remove one to add another.`}
         </p>
       )}
 

@@ -3,8 +3,23 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { matchesTemplate, refreshTemplates, templateCategories, templatesKey, useTemplates } from "../../api/templates";
 import { AuthContext } from "../../auth/context";
-import { RefreshCw } from "lucide-react";
-import { Badge, Button, ErrorBanner, PageHeader, SearchField, Segmented, Loading } from "../../components/ui";
+import { LayoutTemplate, RefreshCw } from "lucide-react";
+import { useLive } from "../../api/live";
+import { HostAwayContext } from "../../components/hostAway";
+import { LoadFailed } from "../../components/LoadFailed";
+import {
+  Button,
+  EmptyState,
+  ErrorBanner,
+  FilterSelect,
+  NotRefreshed,
+  PageHeader,
+  panelClass,
+  Pill,
+  SearchField,
+  Segmented,
+  Skeleton,
+} from "../../components/ui";
 import { TemplateIconTile, TypeBadge } from "./TemplateTile";
 
 type TypeFilter = "all" | "container" | "stack";
@@ -15,6 +30,8 @@ const TYPE_OPTIONS = [
   { id: "stack", label: "Stacks" },
 ] as const satisfies readonly { id: TypeFilter; label: string }[];
 
+const grid = "grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4";
+
 /** The app-template catalogue for a host: search, category and type filters, cards. */
 export function TemplatesPage() {
   const { hostId = "" } = useParams();
@@ -23,7 +40,7 @@ export function TemplatesPage() {
   const qc = useQueryClient();
   const list = useTemplates();
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<string | null>(null);
+  const [category, setCategory] = useState("all");
   const [type, setType] = useState<TypeFilter>("all");
   const refresh = useMutation({
     mutationFn: refreshTemplates,
@@ -37,59 +54,41 @@ export function TemplatesPage() {
     (t) =>
       matchesTemplate(t, needle) &&
       (type === "all" || t.type === type) &&
-      (!category || (t.categories ?? []).some((c) => c.toLowerCase() === category.toLowerCase())),
+      (category === "all" || (t.categories ?? []).some((c) => c.toLowerCase() === category)),
   );
   const base = `/hosts/${encodeURIComponent(hostId)}/templates`;
   const source = list.data?.source;
 
-  const chip = (label: string, active: boolean, onClick: () => void) => (
-    <button
-      key={label}
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`h-9 cursor-pointer rounded-md border px-3 text-xs lg:h-7 lg:px-2.5 font-medium transition-colors ${
-        active ? "border-accent/40 bg-accent/10 text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-fg"
-      }`}
-    >
-      {label}
-    </button>
-  );
+  const { state } = useLive();
+  const none = list.isSuccess && shown.length === 0;
 
   return (
     <section className="space-y-4">
       <PageHeader
-        title="App templates"
-        description="Start an app from a ready-made setup. Containers open the create form to review; stacks are saved for you to review before deploying."
+        title="Templates"
+        description="Ready-made setups. You review each one before anything runs."
         actions={
           isAdmin &&
           source?.url && (
-            <Button onClick={() => refresh.mutate()} disabled={refresh.isPending}>
-              <RefreshCw aria-hidden="true" />
+            <Button onClick={() => refresh.mutate()} disabled={refresh.isPending || state === "offline"}>
+              <RefreshCw aria-hidden="true" className={refresh.isPending ? "animate-spin motion-reduce:animate-none" : undefined} />
               {refresh.isPending ? "Refreshing…" : "Refresh list"}
             </Button>
           )
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <SearchField label="Search templates" placeholder="Search apps…" value={search} onChange={setSearch} />
-        <Segmented
-          label="Filter by type"
-          options={TYPE_OPTIONS}
-          value={type}
-          onChange={setType}
-        />
-      </div>
-      {categories.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by category">
-          {categories.map((c) =>
-            chip(c, category?.toLowerCase() === c.toLowerCase(), () => setCategory(category === c ? null : c)),
-          )}
-        </div>
+      {list.data ? (
+        <NotRefreshed error={list.error} at={list.dataUpdatedAt} />
+      ) : (
+        list.error && (
+          <HostAwayContext value="">
+            <div className={panelClass}>
+              <LoadFailed q={list} what="templates" />
+            </div>
+          </HostAwayContext>
+        )
       )}
-
-      {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {refresh.error && <ErrorBanner onDismiss={() => refresh.reset()}>{refresh.error.message}</ErrorBanner>}
       {isAdmin && source?.url.includes("?") && (
         <div role="note" className="rounded-md border border-warn/40 bg-warn-bg px-3 py-2 text-sm text-warn">
@@ -105,34 +104,66 @@ export function TemplatesPage() {
         </div>
       )}
 
-      {list.isPending && <Loading />}
-      <ul className="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {shown.map((t) => (
-          <li key={t.id} className="min-w-0">
-            <Link
-              to={`${base}/${encodeURIComponent(t.id)}`}
-              className="flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-5 shadow-xs transition-colors hover:border-accent/50 hover:bg-surface-2"
-            >
-              <span className="flex min-w-0 items-start gap-3">
-                <TemplateIconTile template={t} />
-                <span className="min-w-0 flex-1 space-y-1">
-                  <span className="block truncate font-medium text-fg">{t.title}</span>
-                  <span className="flex flex-wrap items-center gap-1.5">
+      {!(list.error && !list.data) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField label="Search templates" placeholder="Search apps…" value={search} onChange={setSearch} />
+          <Segmented label="Filter by type" options={TYPE_OPTIONS} value={type} onChange={setType} />
+          {categories.length > 0 && (
+            <FilterSelect
+              label="Filter by category"
+              options={[{ id: "all", label: "All categories" }, ...categories.map((c) => ({ id: c.toLowerCase(), label: c }))]}
+              value={category}
+              onChange={setCategory}
+            />
+          )}
+        </div>
+      )}
+
+      {list.isPending && (
+        <div role="status" className={grid}>
+          <span className="sr-only">Loading…</span>
+          {Array.from({ length: 12 }, (_, i) => (
+            <div key={i} className={`${panelClass} h-[7.25rem] space-y-4 p-4`}>
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-3 w-full" />
+              <Skeleton className="h-3 w-3/4" />
+            </div>
+          ))}
+        </div>
+      )}
+      {shown.length > 0 && (
+        <ul className={grid}>
+          {shown.map((t) => (
+            <li key={t.id} className="min-w-0">
+              <Link
+                to={`${base}/${encodeURIComponent(t.id)}`}
+                className={`flex h-full flex-col gap-2.5 p-4 transition-colors hover:border-accent/60 hover:bg-surface-2/60 ${panelClass}`}
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <TemplateIconTile template={t} />
+                  <span className="min-w-0 flex-1 truncate font-medium text-fg" title={t.title}>
+                    {t.title}
+                  </span>
+                  <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                    {t.administratorOnly && <Pill>Admins only</Pill>}
                     <TypeBadge template={t} />
-                    {t.administratorOnly && <Badge tone="idle">Admins only</Badge>}
                   </span>
                 </span>
-              </span>
-              <span className="line-clamp-2 min-h-10 text-sm text-muted">{t.description}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {list.isSuccess && shown.length === 0 && (
-        <p className="rounded-lg border border-dashed border-line-strong py-10 text-center text-sm text-muted">No templates match.</p>
+                <span className="line-clamp-2 min-h-10 text-sm text-muted" title={t.description}>
+                  {t.description}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {none && (
+        <section className={panelClass}>
+          <EmptyState icon={<LayoutTemplate />}>No templates match.</EmptyState>
+        </section>
       )}
       {list.data && (
-        <p className="text-xs text-muted">
+        <p className="px-1 text-xs text-muted">
           {list.data.source.url
             ? `Built-in templates and the list at ${list.data.source.url}.`
             : "Built-in templates."}

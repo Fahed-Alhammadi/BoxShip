@@ -361,3 +361,53 @@ func TestLoginBusyWhenVerifySlotsFull(t *testing.T) {
 		t.Fatalf("code %d, Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
 }
+
+// API answers are never cached (some hold secrets); the UI's files may be
+// (auth-access-9).
+func TestAPIAnswersAreNotCached(t *testing.T) {
+	h := newTestHandler(t, func(d *Deps) {
+		d.UI = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
+	})
+	rec := login(h, "admin", testPassword, nil)
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("login: %q", got)
+	}
+	if got := do(h, "GET", "/api/auth/me", "", nil, sessionCookie(t, rec)).Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("me: %q", got)
+	}
+	if got := do(h, "GET", "/assets/app.js", "", nil).Header().Get("Cache-Control"); got != "" {
+		t.Fatalf("UI file: %q", got)
+	}
+}
+
+// A password reset while a sign-in with the old password is being checked
+// leaves no session behind (auth-access-7). The write lock held here stops
+// the sign-in at the point where it stores its session.
+func TestLoginDuringPasswordReset(t *testing.T) {
+	e := newAccessEnv(t, nil)
+	ctx := context.Background()
+	conn, err := e.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	code := make(chan int, 1)
+	go func() { code <- login(e.h, "bob", testPassword, nil).Code }()
+	time.Sleep(1500 * time.Millisecond) // the password check is over
+	for _, q := range []string{`UPDATE users SET password_hash = 'changed' WHERE username = 'bob'`,
+		`DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = 'bob')`, `COMMIT`} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := <-code; got != http.StatusUnauthorized {
+		t.Fatalf("sign-in with the old password: %d", got)
+	}
+	var n int
+	if err := e.db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE user_id = ?`, e.bobID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d sessions left, %v", n, err)
+	}
+}

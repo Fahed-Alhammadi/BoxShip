@@ -1,23 +1,20 @@
 // Shared pieces of the update UI: chips, job labels and the "start a job,
 // then show its dialog" state. Tokens only (light and dark come from them).
 import { formatDate } from "../../format";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { type ComponentType, type ReactNode } from "react";
 import { Check, CircleAlert, CircleSlash, Minus, Undo2, type LucideProps } from "lucide-react";
 import { ApiError } from "../../api/client";
-import type { UpdateJob, UpdateJobItem, UpdateJobKind, UpdateStatus } from "../../api/types";
-import type { Tone } from "../ui";
+import { displayRef, shortDigest } from "../../api/updates";
+import type { StackRollback, UpdateJob, UpdateJobItem, UpdateJobKind, UpdateStatus } from "../../api/types";
+import { Pill, type Tone } from "../ui";
 
 /** Accent pill for "update available" (Badge has no accent tone). */
 export function AccentPill({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-md bg-accent/12 px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap text-accent ${className}`}
-    >
-      <span aria-hidden="true" className="text-xs leading-none">
-        ↑
-      </span>
+    <Pill tone="accent" className={className}>
+      <span aria-hidden="true">↑</span>
       {children}
-    </span>
+    </Pill>
   );
 }
 
@@ -31,28 +28,14 @@ export const statusLook: Record<UpdateStatus, { label: string; tone?: Tone; glyp
   current: { label: "Up to date", tone: "ok", glyph: "✓" },
 };
 
-const chipTone: Record<Tone | "accent" | "muted", string> = {
-  accent: "border border-transparent bg-accent/12 text-accent",
-  ok: "border border-line text-fg [&>span:first-child]:text-ok",
-  warn: "border border-transparent bg-warn-bg text-warn",
-  bad: "border border-transparent bg-bad-bg text-bad",
-  idle: "border border-line text-muted",
-  muted: "border border-line text-muted",
-};
-
 /** A status chip of a check (the host Updates table and the list badges). */
 export function StatusChip({ status, label }: { status: UpdateStatus; label?: string }) {
   const look = statusLook[status];
-  const tone = status === "available" || status === "pulled" ? "accent" : status === "ignored" ? "muted" : look.tone!;
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 text-xs leading-5 font-medium whitespace-nowrap ${chipTone[tone]}`}
-    >
-      <span aria-hidden="true" className="text-xs leading-none">
-        {look.glyph}
-      </span>
+    <Pill tone={look.tone ?? "accent"}>
+      <span aria-hidden="true">{look.glyph}</span>
       {label ?? look.label}
-    </span>
+    </Pill>
   );
 }
 
@@ -71,6 +54,7 @@ export function jobTitle(j: Pick<UpdateJob, "kind" | "target"> & Partial<Pick<Up
     server: "Update BoxShip",
     agent: `Update agent ${j.target}`.trim(),
     "agents-all": "Update all agents",
+    "edit-container": `Edit ${j.target}`,
   };
   return titles[j.kind] ?? j.target;
 }
@@ -103,15 +87,33 @@ export function actionError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** The job whose dialog is open, plus a starter that opens it on 202. */
-export function useJobDialog() {
-  const [jobId, setJobId] = useState<string | null>(null);
-  return { jobId, open: setJobId, close: () => setJobId(null) };
-}
-
 /** "Kept until …" rollback detail. */
 export function KeptUntil({ expires }: { expires: string }) {
   const until = formatDate(expires);
   if (until === "—") return null;
   return <>The previous image is kept until {until}.</>;
+}
+
+/** The body of the Roll back dialog of a stack: exactly which services go back, and to what. */
+export function StackRollbackText({ rollback }: { rollback: StackRollback }) {
+  const one = rollback.services.length === 1;
+  return (
+    <>
+      <p>
+        The last update of this stack ({formatDate(rollback.at)}) is undone.{" "}
+        {one ? "This service goes" : "These services go"} back to the previous image, and the stack is deployed again:
+      </p>
+      <ul className="list-disc pl-5" aria-label="Services that go back">
+        {rollback.services.map((s) => (
+          <li key={s.service}>
+            <span className="font-medium text-fg">{s.service}</span>{" "}
+            <span className="font-mono text-code">
+              {displayRef(s.imageRef)}: {shortDigest(s.fromImageId)} → {shortDigest(s.toImageId)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p>Every other service stays as it is. Data in volumes is not rolled back.</p>
+    </>
+  );
 }

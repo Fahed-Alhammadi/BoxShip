@@ -21,24 +21,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Template } from "../../api/types";
+import { Pill } from "../../components/ui";
 
 // Shared pieces of the template pages. Logos named by templates are never
-// loaded (no request to third parties): each template gets a tile in the
-// brand colours with a symbol for what the app is.
-
-// Flat tiles in the brand navy and the accent blue (tokens only).
-const tileTones = [
-  "bg-nav-bg text-nav-fg",
-  "bg-primary text-primary-fg",
-  "bg-nav-bg-2 text-nav-rail",
-  "bg-accent/12 text-accent",
-];
-
-function hash(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return h;
-}
+// loaded (no request to third parties): each template gets a navy tile, like
+// the menu, with a symbol for what the app is.
 
 // A word in the title that names a well-known kind of app; checked before the categories.
 const byTitle: [RegExp, LucideIcon][] = [
@@ -86,22 +73,18 @@ export function TemplateIconTile({
   template: Pick<Template, "title" | "type" | "categories">;
   size?: "md" | "lg";
 }) {
-  const dims = size === "lg" ? "size-14 rounded-xl [&_svg]:size-7" : "size-10 rounded-lg [&_svg]:size-5";
+  const dims = size === "lg" ? "size-12 rounded-lg [&_svg]:size-6" : "size-9 rounded-md [&_svg]:size-5";
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center ${dims} ${tileTones[hash(template.title) % tileTones.length]}`}
+      className={`inline-flex shrink-0 items-center justify-center bg-shell text-shell-accent ${dims}`}
     >
       {createElement(templateIcon(template))}
     </span>
   );
 }
 
-/** Container or Stack: a plain label (the status pills' glyphs mean states, not kinds). */
+/** Container or Stack: a plain label (the dots of a Badge mean states, not kinds). */
 export function TypeBadge({ template }: { template: Template }) {
-  return (
-    <span className="inline-flex items-center rounded-md border border-line px-1.5 py-0.5 text-xs leading-4 font-medium whitespace-nowrap text-muted">
-      {template.type === "stack" ? "Stack" : "Container"}
-    </span>
-  );
+  return <Pill>{template.type === "stack" ? "Stack" : "Container"}</Pill>;
 }

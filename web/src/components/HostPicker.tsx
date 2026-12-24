@@ -27,10 +27,10 @@ interface Props {
   disabled?: boolean;
 }
 
-/** Checkbox list of hosts, with a warning next to hosts that run BoxShip. */
+/** Checkbox list of hosts, with a warning next to hosts that run BoxShip. It fills the panel it stands in. */
 export function HostPicker({ hosts, selected, onChange, label, disabled }: Props) {
   const baseId = useId();
-  if (hosts.length === 0) return <p className="text-sm text-muted">No hosts yet.</p>;
+  if (hosts.length === 0) return <p className="px-4 py-3 text-sm text-muted">No hosts yet.</p>;
 
   const toggle = (id: string, on: boolean) => {
     const next = on ? [...selected, id] : selected.filter((s) => s !== id);
@@ -39,19 +39,18 @@ export function HostPicker({ hosts, selected, onChange, label, disabled }: Props
   };
 
   return (
-    <fieldset aria-label={label} className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+    <fieldset aria-label={label} className="divide-y divide-line">
       {hosts.map((h) => {
         const id = `${baseId}-${h.id}`;
         const warn = runsBoxShip(h, hosts);
         const checked = selected.includes(h.id);
         return (
-          <div key={h.id} className="px-4 py-3">
+          <div key={h.id} className="px-4 py-2.5 text-sm hover:bg-surface-2">
             <label htmlFor={id} className="flex cursor-pointer items-center gap-3">
               <input
                 id={id}
                 type="checkbox"
-                className="h-4 w-4"
-                style={{ accentColor: "var(--accent)" }}
+                className="size-4"
                 checked={checked}
                 disabled={disabled}
                 aria-describedby={warn ? `${id}-warn` : undefined}

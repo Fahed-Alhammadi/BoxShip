@@ -3,6 +3,7 @@
 // them back (hasPassword).
 import { useQuery } from "@tanstack/react-query";
 import { api, send } from "./client";
+import { useLivePoll } from "./live";
 import type { Registry, RegistryKind, RegistryTestResult } from "./types";
 
 export const registriesKey = ["registries"] as const;
@@ -12,6 +13,7 @@ export function useRegistries(enabled = true) {
   return useQuery({
     queryKey: registriesKey,
     enabled,
+    refetchInterval: useLivePoll(60_000, 5 * 60_000),
     queryFn: () => api.get<Registry[]>("/registries"),
   });
 }
@@ -84,7 +86,7 @@ export function deleteRegistry(id: number) {
 }
 
 export function testRegistry(req: RegistryTestRequest) {
-  return api.post<RegistryTestResult>("/registries/test", req);
+  return api.post<RegistryTestResult>("/registries/test", req, { readOnly: true });
 }
 
 /** Docker Hub's other names, which docker treats as docker.io. */

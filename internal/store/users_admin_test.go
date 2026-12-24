@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-func TestCreateUserMustChange(t *testing.T) {
+func TestCreateUserWithProfileMustChange(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)
-	u, err := s.CreateUserMustChange(ctx, "Carol", "hash", false)
+	u, err := s.CreateUserWithProfile(ctx, "Carol", "hash", false, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestCreateUserMustChange(t *testing.T) {
 	if err != nil || !got.MustChangePassword || got.Username != "Carol" {
 		t.Fatalf("stored %+v %v", got, err)
 	}
-	if _, err := s.CreateUserMustChange(ctx, "carol", "hash", true); !errors.Is(err, ErrConflict) {
+	if _, err := s.CreateUserWithProfile(ctx, "carol", "hash", true, "", "", ""); !errors.Is(err, ErrConflict) {
 		t.Fatalf("duplicate (case-insensitive): %v", err)
 	}
 }
@@ -67,25 +67,26 @@ func TestListUsersWithTeamsAndHosts(t *testing.T) {
 	}
 }
 
-func TestRenameUser(t *testing.T) {
+func TestUpdateUserRenames(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)
+	rename := func(id int64, name string) error { return s.UpdateUser(ctx, id, &name, nil) }
 	a := mustUser(t, s, "a", true)
 	mustUser(t, s, "b", false)
-	if err := s.RenameUser(ctx, a.ID, "A2"); err != nil {
+	if err := rename(a.ID, "A2"); err != nil {
 		t.Fatal(err)
 	}
 	if u, _ := s.UserByID(ctx, a.ID); u.Username != "A2" {
 		t.Fatalf("name %q", u.Username)
 	}
-	if err := s.RenameUser(ctx, a.ID, "B"); !errors.Is(err, ErrConflict) {
+	if err := rename(a.ID, "B"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("taken: %v", err)
 	}
 	// Changing only the case of one's own name is fine.
-	if err := s.RenameUser(ctx, a.ID, "a2"); err != nil {
+	if err := rename(a.ID, "a2"); err != nil {
 		t.Fatalf("case change: %v", err)
 	}
-	if err := s.RenameUser(ctx, 999, "x"); !errors.Is(err, ErrNotFound) {
+	if err := rename(999, "x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
 }

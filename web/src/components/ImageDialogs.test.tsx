@@ -37,7 +37,7 @@ describe("ImportDialog", () => {
     await user.upload(screen.getByLabelText("Image archive"), new File(["gz"], "app.tar.gz"));
     await user.click(screen.getByRole("button", { name: "Import" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("upload larger than 1 MB");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Upload larger than 1 MB");
     const init = (fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/gzip");
   });
@@ -80,7 +80,7 @@ describe("PullDialog", () => {
     const user = userEvent.setup();
     await user.type(screen.getByRole("textbox", { name: "Image reference" }), "nope");
     await user.click(screen.getByRole("button", { name: "Pull" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("manifest unknown");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Manifest unknown");
     await screen.findByRole("button", { name: "Pull" });
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });

@@ -82,9 +82,10 @@ choose **Hosts → Add host** and copy the two files it shows you.
 
 ### See everything that runs
 
-<img src="docs/assets/containers.png" alt="The list of containers, grouped by project. Each row has its state, image, published ports, CPU and memory, and one has a blue Update mark" width="100%">
+<img src="docs/assets/containers.png" alt="The list of containers, grouped by stack. Each row has its state, image, published ports, CPU and memory, and two have a blue Update mark" width="100%">
 
 - Containers, images, networks, volumes, published ports and activity of each host
+- Pages change by themselves, also when somebody else or the `docker` command did it
 - Live logs, a console and stats in the browser
 - Start, stop or remove several containers at once
 - Search over all hosts with `Ctrl K`
@@ -172,9 +173,9 @@ made before an update are listed under **Maintenance**, to download or delete. G
 | | |
 | --- | --- |
 | **One host at a glance** | **GPUs** |
-| ![Host overview with the number of containers, images, ports and waiting updates, and the CPU, memory and disk of the host](screenshots/web/03-host-overview.png) | ![An NVIDIA card with its load, temperature, memory, power and fan, and charts below](screenshots/web/60-gpus.png) |
+| ![Host overview with CPU, memory, disk and network and their last hour, the stacks as boxes, waiting updates and recent activity](screenshots/web/03-host-overview.png) | ![An NVIDIA card with its load, temperature, fan, memory and power, and charts below](screenshots/web/60-gpus.png) |
 | **Live logs** | **An update while it runs** |
-| ![The log of a container with a search field and new lines arriving at the bottom](screenshots/web/06-live-logs.png) | ![A window with a progress bar at the first of three steps, downloading the new image](screenshots/web/59-update-progress.png) |
+| ![The log of a container with a search field and Follow switched on](screenshots/web/06-live-logs.png) | ![A window with a progress bar at the first of three steps, downloading the new image](screenshots/web/59-update-progress.png) |
 | **App templates** | **Add another host** |
 | ![Tiles of ready-made apps such as Nginx, Uptime Kuma and Nextcloud](screenshots/web/38-templates.png) | ![A window with the two files to copy to the new host](screenshots/web/23-add-host.png) |
 | **Users and teams** | **Dark** |
@@ -182,7 +183,7 @@ made before an update are listed under **Maintenance**, to download or delete. G
 
 </details>
 
-The pictures come from BoxShip 1.21.1 with sample data.
+The pictures come from BoxShip 1.22.0 with sample data.
 
 ## Development
 

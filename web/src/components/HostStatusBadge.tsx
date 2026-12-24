@@ -9,6 +9,11 @@ const look: Record<HostStatus, { tone: Tone; label: string }> = {
   refused: { tone: "bad", label: "Refused" },
 };
 
+/** "Online", "Unreachable", …: the status as a word. */
+export function hostStatusLabel(status: HostStatus): string {
+  return look[status]?.label ?? status;
+}
+
 /** The host's status as a badge: Online, Unreachable, Offline, Pending or Refused. `chip` puts it on a soft fill. */
 export function HostStatusBadge({ status, chip = false }: { status: HostStatus; chip?: boolean }) {
   const l = look[status] ?? { tone: "idle" as Tone, label: status };

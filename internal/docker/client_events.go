@@ -33,6 +33,9 @@ func (s *sdkClient) Events(ctx context.Context, f EventFilter) (<-chan Event, <-
 			return
 		}
 		defer body.Close()
+		if f.Opened != nil {
+			f.Opened()
+		}
 		dec := newBoundedDecoder(body)
 		for {
 			var m events.Message
@@ -65,7 +68,7 @@ func (s *sdkClient) openEvents(ctx context.Context, f EventFilter) (io.ReadClose
 
 	q := url.Values{}
 	filters := map[string]map[string]bool{}
-	for term, vals := range map[string][]string{"type": f.Types, "container": f.Containers} {
+	for term, vals := range map[string][]string{"type": f.Types, "event": f.Actions, "container": f.Containers} {
 		for _, v := range vals {
 			if filters[term] == nil {
 				filters[term] = map[string]bool{}

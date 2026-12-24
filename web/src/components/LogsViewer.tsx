@@ -1,28 +1,22 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { retryDelay, WS_ACCESS_ENDED, WS_NORMAL } from "../api/backoff";
 import { api } from "../api/client";
 import type { Container } from "../api/types";
 import { Download, X } from "lucide-react";
-import { Button, IconButton, SearchField, inputClass } from "./ui";
+import { Badge, Button, FilterToggle, IconButton, SearchField, inputClass, panelClass } from "./ui";
+import { useFillHeight } from "./useFillHeight";
+import { addLines, linesAfter, resetBuffer, splitLines, type LogBuffer } from "./logBuffer";
 
-export const MAX_LOG_LINES = 10000;
 const TAILS = [100, 500, 1000, 5000];
 const FLUSH_MS = 100;
+/** After a reconnect: how long without new text, and at most, the lines sent again are collected. */
+const CATCH_UP_QUIET_MS = 300;
+const CATCH_UP_MAX_MS = 1500;
 const LINE_HEIGHT = 20; // px; rows never wrap, so the height is fixed
 const OVERSCAN = 20;
 const DEFAULT_VIEWPORT = 600;
 
-type Status = "connecting" | "live" | "loaded" | "disconnected" | "error";
-
-interface Line {
-  id: number; // stable, increasing: used as the React key
-  text: string;
-}
-
-/** The single log buffer, mutated in place; a version counter tells React when it changed. */
-interface LogBuffer {
-  lines: Line[];
-  nextId: number;
-}
+type Status = "connecting" | "live" | "loaded" | "ended" | "disconnected" | "error";
 
 interface Props {
   hostId: string;
@@ -39,14 +33,16 @@ export function LogsViewer({ hostId, container, onClose, inline = false }: Props
   const [timestamps, setTimestamps] = useState(false);
   const [tail, setTail] = useState(500);
   const [search, setSearch] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const reconnectRef = useRef<() => void>(() => {});
   const [status, setStatus] = useState<Status>("connecting");
   const [version, setVersion] = useState(0);
-  const [buf] = useState<LogBuffer>(() => ({ lines: [], nextId: 0 }));
+  const [buf] = useState<LogBuffer>(() => ({ lines: [], nextId: 0, trimmed: 0 }));
+
+  const fill = useFillHeight<HTMLElement>();
 
   const pattern = useMemo(() => (search ? new RegExp(escapeRegExp(search), "i") : null), [search]);
   const matches = useMemo(
-    () => (pattern ? buf.lines.filter((l) => pattern.test(l.text)).length : 0),
+    () => (pattern ? buf.lines.filter((l) => !l.note && pattern.test(l.text)).length : 0),
     // `version` signals that buf.lines changed in place
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pattern, buf, version],
@@ -57,7 +53,7 @@ export function LogsViewer({ hostId, container, onClose, inline = false }: Props
   }
 
   function download() {
-    const blob = new Blob([buf.lines.map((l) => l.text).join("\n") + "\n"], { type: "text/plain" });
+    const blob = new Blob([buf.lines.filter((l) => !l.note).map((l) => l.text).join("\n") + "\n"], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -66,36 +62,36 @@ export function LogsViewer({ hostId, container, onClose, inline = false }: Props
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const count = buf.lines.length;
   return (
     <aside
+      ref={inline ? fill : undefined}
       aria-label={`Logs for ${container.name}`}
       onKeyDown={onKeyDown}
       className={
         inline
-          ? "flex h-[calc(100vh-19rem)] min-h-96 flex-col overflow-hidden rounded-lg border border-line bg-surface"
+          ? `flex min-h-96 flex-col overflow-hidden ${panelClass}`
           : "fixed inset-y-0 right-0 z-40 flex w-full max-w-3xl flex-col border-l border-line bg-surface shadow-pop"
       }
     >
       {!inline && (
-        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-          <h2 className="truncate text-sm font-semibold">
-            Logs: <span className="font-mono">{container.name}</span>
-          </h2>
+        <div className="flex items-center justify-between gap-2 border-b border-line py-1.5 pr-2 pl-4">
+          <h2 className="truncate text-base font-semibold">Logs: {container.name}</h2>
           <IconButton label="Close logs" onClick={() => onClose?.()}>
             <X aria-hidden="true" />
           </IconButton>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface-2 px-4 py-2 text-sm">
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" className="accent-[var(--accent)]" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
+        <SearchField label="Search logs" placeholder="Search logs…" value={search} onChange={setSearch} className="w-full sm:w-auto sm:max-w-64 sm:min-w-36 sm:flex-1" />
+        {search && <span className="figures text-xs text-muted max-sm:w-full">{matches} matching</span>}
+        <FilterToggle checked={follow} onChange={(e) => setFollow(e.target.checked)}>
           Follow
-        </label>
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" className="accent-[var(--accent)]" checked={timestamps} onChange={(e) => setTimestamps(e.target.checked)} />
+        </FilterToggle>
+        <FilterToggle checked={timestamps} onChange={(e) => setTimestamps(e.target.checked)}>
           Timestamps
-        </label>
-        <label className="flex items-center gap-1.5">
+        </FilterToggle>
+        <label className="flex items-center gap-2 text-sm">
           Tail
           <select className={inputClass} value={tail} onChange={(e) => setTail(Number(e.target.value))}>
             {TAILS.map((t) => (
@@ -105,28 +101,25 @@ export function LogsViewer({ hostId, container, onClose, inline = false }: Props
             ))}
           </select>
         </label>
-        <SearchField label="Search logs" placeholder="Search logs…" value={search} onChange={setSearch} className="w-52" />
-        {search && <span className="text-muted">{matches} matching</span>}
-        <Button onClick={download} disabled={buf.lines.length === 0}>
-          <Download aria-hidden="true" />
-          Download .log
-        </Button>
-        <span role="status" className="ml-auto flex items-center gap-2 text-xs text-muted">
-          {status === "connecting" && "Connecting…"}
-          {status === "live" && "Live"}
-          {status === "loaded" && `${buf.lines.length} lines`}
-          {status === "error" && "Failed to load logs"}
-          {status === "disconnected" && (
-            <>
-              Disconnected
-              <Button onClick={() => setAttempt((n) => n + 1)}>Reconnect</Button>
-            </>
-          )}
-        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <span role="status" className="flex items-center gap-2 text-xs text-muted">
+            {status === "connecting" && "Connecting…"}
+            {status === "live" && <Badge tone="ok">Live</Badge>}
+            {status === "loaded" && `${count} lines`}
+            {status === "error" && <Badge tone="bad">Failed to load logs</Badge>}
+            {status === "ended" && "Ended, goes on when there is more"}
+            {status === "disconnected" && <Badge tone="warn">Disconnected, trying again</Badge>}
+          </span>
+          {(status === "ended" || status === "disconnected") && <Button onClick={() => reconnectRef.current()}>Reconnect</Button>}
+          <Button onClick={download} disabled={count === 0} title="Download .log">
+            <Download aria-hidden="true" />
+            <span className="max-sm:sr-only">Download .log</span>
+          </Button>
+        </div>
       </div>
       <LogStream
         // Changing any connection parameter remounts the stream, which clears the buffer.
-        key={`${hostId}/${container.id}/${follow}/${timestamps}/${tail}/${attempt}`}
+        key={`${hostId}/${container.id}/${follow}/${timestamps}/${tail}`}
         hostId={hostId}
         containerId={container.id}
         follow={follow}
@@ -135,8 +128,10 @@ export function LogsViewer({ hostId, container, onClose, inline = false }: Props
         pattern={pattern}
         buf={buf}
         version={version}
+        reconnectRef={reconnectRef}
         onStatus={setStatus}
         onChange={() => setVersion((v) => v + 1)}
+        quiet={status === "live" || status === "loaded" || status === "ended"}
       />
     </aside>
   );
@@ -151,8 +146,12 @@ interface StreamProps {
   pattern: RegExp | null;
   buf: LogBuffer;
   version: number;
+  /** Set by the stream: opens it again at once. */
+  reconnectRef: RefObject<() => void>;
   onStatus: (s: Status) => void;
   onChange: () => void;
+  /** The logs were read: when there are none, say so. */
+  quiet: boolean;
 }
 
 function logsPath(p: StreamProps): string {
@@ -166,25 +165,12 @@ export function logsWebSocketUrl(path: string): string {
   return `${scheme}//${location.host}/api${path}`;
 }
 
-function resetBuffer(buf: LogBuffer): void {
-  buf.lines.length = 0;
-}
-
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Appends text to the buffer, splitting on newlines; returns the unfinished tail. */
-function appendText(buf: LogBuffer, partial: string, text: string): string {
-  const parts = (partial + text).split("\n");
-  const rest = parts.pop() ?? "";
-  for (const p of parts) buf.lines.push({ id: buf.nextId++, text: p.endsWith("\r") ? p.slice(0, -1) : p });
-  if (buf.lines.length > MAX_LOG_LINES) buf.lines.splice(0, buf.lines.length - MAX_LOG_LINES);
-  return rest;
-}
-
 function LogStream(props: StreamProps) {
-  const { buf, pattern, version, onStatus, onChange } = props;
+  const { buf, pattern, version, reconnectRef, onStatus, onChange } = props;
   const paneRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(true); // scrolled to the bottom: follow new lines
   const [scrollTop, setScrollTop] = useState(0);
@@ -192,23 +178,17 @@ function LogStream(props: StreamProps) {
 
   useEffect(() => {
     let partial = "";
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let flush: ReturnType<typeof setTimeout> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
 
-    const finish = () => {
-      if (partial) {
-        appendText(buf, "", partial + "\n");
-        partial = "";
-      }
-      clearTimeout(timer);
-      timer = undefined;
+    const changed = () => {
+      clearTimeout(flush);
+      flush = undefined;
       onChange();
     };
     const schedule = () => {
-      timer ??= setTimeout(() => {
-        timer = undefined;
-        onChange();
-      }, FLUSH_MS);
+      flush ??= setTimeout(changed, FLUSH_MS);
     };
 
     resetBuffer(buf);
@@ -221,8 +201,9 @@ function LogStream(props: StreamProps) {
         .text(path)
         .then((text) => {
           if (closed) return;
-          partial = appendText(buf, "", text);
-          finish();
+          const { lines, rest } = splitLines("", text);
+          addLines(buf, rest ? [...lines, rest] : lines);
+          changed();
           onStatus("loaded");
         })
         .catch(() => {
@@ -230,38 +211,137 @@ function LogStream(props: StreamProps) {
         });
       return () => {
         closed = true;
-        clearTimeout(timer);
+        clearTimeout(flush);
       };
     }
 
-    const ws = new WebSocket(logsWebSocketUrl(path));
-    ws.onopen = () => onStatus("live");
-    ws.onmessage = (ev: MessageEvent) => {
-      if (typeof ev.data !== "string") return;
-      partial = appendText(buf, partial, ev.data);
-      schedule();
+    let ws: WebSocket | null = null;
+    let attempt = 0;
+    let cutLine = false; // the last line in the buffer is only the start of one
+    // `text` is the same line, longer or sent again: it takes the place of the cut one.
+    const replaceCut = (text: string) => {
+      if (cutLine && text.startsWith(buf.lines.at(-1)?.text ?? "")) buf.lines.pop();
+      cutLine = false;
     };
-    ws.onclose = () => {
-      if (closed) return;
-      finish();
-      onStatus("disconnected");
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let latest: ReturnType<typeof setTimeout> | undefined;
+    const connect = () => {
+      clearTimeout(retry);
+      clearTimeout(quiet);
+      clearTimeout(latest);
+      partial = "";
+      // After a reconnect the last lines arrive once more: they are collected
+      // first, and only what the buffer does not have is added.
+      let again: string[] | null = buf.lines.length > 0 ? [] : null;
+      const catchUp = () => {
+        clearTimeout(quiet);
+        clearTimeout(latest);
+        if (!again) return;
+        const got = again;
+        again = null;
+        if (got.length === 0) {
+          // Only an unfinished line, or nothing, was sent again. The cut line waits for the rest of its text.
+          cutLine &&= partial !== "";
+          return;
+        }
+        if (cutLine) buf.lines.pop();
+        cutLine = false;
+        const own = buf.lines.filter((l) => !l.note).map((l) => l.text);
+        const fresh = linesAfter(own, got);
+        if (fresh?.length === 0) return;
+        attempt = 0;
+        addLines(buf, [fresh ? "Reconnected" : "Reconnected. Some lines in between may be missing."], true);
+        addLines(buf, fresh ?? got);
+        changed();
+      };
+      const socket = new WebSocket(logsWebSocketUrl(path));
+      ws = socket;
+      const caughtUp = () => {
+        if (closed || ws !== socket) return; // the buffer belongs to another connection now
+        catchUp();
+        onStatus("live");
+      };
+      socket.onopen = () => {
+        if (!again) return onStatus("live");
+        latest = setTimeout(caughtUp, CATCH_UP_MAX_MS);
+        quiet = setTimeout(caughtUp, CATCH_UP_QUIET_MS);
+      };
+      socket.onmessage = (ev: MessageEvent) => {
+        if (closed || ws !== socket || typeof ev.data !== "string") return;
+        const { lines, rest } = splitLines(partial, ev.data);
+        partial = rest;
+        if (again) {
+          again.push(...lines);
+          clearTimeout(quiet);
+          quiet = setTimeout(caughtUp, CATCH_UP_QUIET_MS);
+          return;
+        }
+        if (lines.length > 0) {
+          attempt = 0;
+          replaceCut(lines[0]);
+        }
+        addLines(buf, lines);
+        schedule();
+      };
+      socket.onclose = (ev?: CloseEvent) => {
+        if (closed || ws !== socket) return;
+        const ended = ev?.code === WS_NORMAL;
+        if (again && !ended) {
+          // Cut off while the last lines were sent again: the next try sends them once more.
+          again = null;
+          partial = "";
+        }
+        catchUp();
+        if (partial) {
+          replaceCut(partial);
+          addLines(buf, [partial]);
+          partial = "";
+          cutLine = true;
+        }
+        changed();
+        onStatus(ended ? "ended" : "disconnected");
+        // A stopped container closes the stream as well: it is asked again
+        // every now and then, so its logs go on when it starts.
+        if (ev?.code !== WS_ACCESS_ENDED) retry = setTimeout(connect, retryDelay(attempt++));
+      };
     };
+    reconnectRef.current = () => {
+      attempt = 0;
+      const old = ws;
+      ws = null;
+      old?.close();
+      onStatus("connecting");
+      connect();
+    };
+    connect();
     return () => {
       closed = true;
-      clearTimeout(timer);
-      ws.close();
+      clearTimeout(flush);
+      clearTimeout(retry);
+      clearTimeout(quiet);
+      clearTimeout(latest);
+      ws?.close();
     };
     // props is read once per mount: the parent remounts this component via `key`
     // whenever a connection parameter changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Lines dropped from the front of the buffer up to the last render.
+  const trimmed = useRef(buf.trimmed);
   useLayoutEffect(() => {
     const el = paneRef.current;
     if (!el) return;
     if (el.clientHeight) setViewport(el.clientHeight);
+    const dropped = buf.trimmed - trimmed.current;
+    trimmed.current = buf.trimmed;
     if (stuck) el.scrollTop = el.scrollHeight;
-  }, [version, stuck]);
+    else if (dropped > 0) {
+      // Rows are placed by their index: move along, so the text being read stays put.
+      el.scrollTop = Math.max(0, el.scrollTop - dropped * LINE_HEIGHT);
+      setScrollTop(el.scrollTop);
+    }
+  }, [version, stuck, buf]);
 
   function onScroll() {
     const el = paneRef.current;
@@ -283,17 +363,18 @@ function LogStream(props: StreamProps) {
       tabIndex={0}
       role="log"
       aria-label="Log output"
-      className="flex-1 overflow-auto bg-bg font-mono text-code"
+      className="min-h-0 flex-1 overflow-auto bg-bg py-1.5 font-mono text-code focus-visible:-outline-offset-2"
     >
+      {total === 0 && props.quiet && <p className="px-4 py-2 font-sans text-sm text-muted">No log lines.</p>}
       <div className="relative min-w-full" style={{ height: total * LINE_HEIGHT, width: "max-content" }}>
         {buf.lines.slice(first, last).map((l, n) => (
           <div
             key={l.id}
             data-line=""
-            className="absolute left-0 px-3 whitespace-pre"
+            className={`absolute left-0 px-4 whitespace-pre ${l.note ? "text-muted italic" : ""}`}
             style={{ top: (first + n) * LINE_HEIGHT, height: LINE_HEIGHT, lineHeight: `${LINE_HEIGHT}px` }}
           >
-            {highlight(l.text, pattern)}
+            {l.note ? `— ${l.text} —` : highlight(l.text, pattern)}
           </div>
         ))}
       </div>

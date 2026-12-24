@@ -1,17 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { ToastArea } from "../../components/ToastArea";
 import { ContainerFormPage } from "./ContainerFormPage";
 import { emptySpec, type ContainerSpec } from "../../api/spec";
-import { jsonResponse, mockFetch, renderWithProviders, type Handler } from "../../test-utils";
+import { jsonResponse, mockFetch, refetchAll, renderWithProviders, type Handler } from "../../test-utils";
 
 afterEach(() => vi.unstubAllGlobals());
+
+const hosts = [{ id: "local", name: "Local", kind: "local", status: "online", error: "", engine: {} }];
 
 function renderAt(route: string, handler: Handler) {
   const fetchFn = mockFetch((url, init) => {
     if (url === "/api/hosts/local/networks") return jsonResponse(404, { error: "not found" });
+    if (url === "/api/hosts") return jsonResponse(200, hosts);
     return handler(url, init);
   });
   renderWithProviders(
@@ -95,6 +99,35 @@ describe("ContainerFormPage create", () => {
       resources: { memoryBytes: 536870912, memoryReservationBytes: 0, nanoCpus: 1_500_000_000, cpuShares: 0, pidsLimit: 0 },
     };
     expect(posted(fetchFn, "/api/hosts/local/containers")).toEqual({ spec: expected, pull: "missing", start: true });
+  });
+
+  it("does not pull the user back from the page they went to while the image was downloading", async () => {
+    let release = () => {};
+    mockFetch((_url, init) =>
+      init.method === "POST"
+        ? new Promise<Response>((r) => (release = () => r(jsonResponse(201, { id: "abc123", warnings: [] }))))
+        : jsonResponse(404, { error: "not found" }),
+    );
+    renderWithProviders(
+      <>
+        <Link to="/elsewhere">Elsewhere</Link>
+        <ToastArea />
+        <Routes>
+          <Route path="/hosts/:hostId/containers/new" element={<ContainerFormPage mode="create" />} />
+          <Route path="/hosts/:hostId/containers/:id" element={<p>detail page</p>} />
+          <Route path="/elsewhere" element={<p>another page</p>} />
+        </Routes>
+      </>,
+      "/hosts/local/containers/new",
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Image"), "nginx");
+    await user.click(screen.getByRole("button", { name: "Create container" }));
+    await user.click(screen.getByRole("link", { name: "Elsewhere" }));
+    release();
+    expect(await screen.findByText(/Created the container/)).toBeInTheDocument();
+    expect(screen.getByText("another page")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/hosts/local/containers/abc123");
   });
 
   it("shows the server's field error under the right input", async () => {
@@ -184,7 +217,7 @@ describe("ContainerFormPage edit and duplicate", () => {
     const user = userEvent.setup();
     expect(await screen.findByLabelText("Image")).toHaveValue("nginx:1.26");
     expect(screen.getByLabelText("Name")).toHaveValue("web");
-    expect(screen.getByRole("note")).toHaveTextContent("Compose project shop");
+    expect(screen.getByRole("note")).toHaveTextContent("belongs to the stack shop");
     expect(within(screen.getByRole("group", { name: "Port 1" })).getByLabelText("Host port")).toHaveValue("8080");
     expect(screen.queryByLabelText("Start the container after creating it")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Resources/ }));
@@ -414,5 +447,144 @@ describe("ContainerFormPage prefilled from an app template", () => {
     renderWithState({ templateSpec: { image: 42 } });
     expect(await screen.findByLabelText("Image")).toHaveValue("");
     expect(screen.queryByText(/Prefilled from/)).not.toBeInTheDocument();
+  });
+});
+
+describe("ContainerFormPage on a bad connection", () => {
+  const spec = { ...emptySpec(), image: "nginx:1", name: "web" };
+
+  it("does not read the container again when the network comes back", async () => {
+    let down = false;
+    const fetchFn = renderAt("/hosts/local/containers/web/edit", (url) =>
+      url.endsWith("/spec") ? (down ? jsonResponse(503, { error: "offline" }) : jsonResponse(200, spec)) : jsonResponse(404, { error: "not found" }),
+    );
+    const image = await screen.findByLabelText("Image");
+    fireEvent.change(image, { target: { value: "nginx:2" } });
+    down = true;
+    await act(async () => {
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.getByLabelText("Image")).toHaveValue("nginx:2");
+    expect(fetchFn.mock.calls.filter(([u]) => String(u).endsWith("/spec"))).toHaveLength(1);
+  });
+
+  it("keeps the form when a later read fails", async () => {
+    let down = false;
+    mockFetch((url) =>
+      url.endsWith("/spec") && !down ? jsonResponse(200, spec) : jsonResponse(404, { error: "no such container" }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/hosts/local/containers/web/edit"]}>
+          <Routes>
+            <Route path="/hosts/:hostId/containers/:id/edit" element={<ContainerFormPage mode="edit" />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.change(await screen.findByLabelText("Image"), { target: { value: "nginx:2" } });
+    down = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["container-spec"] });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(client.getQueryState(["container-spec", "local", "web"])?.status).toBe("error");
+    expect(screen.getByLabelText("Image")).toHaveValue("nginx:2");
+  });
+});
+
+describe("ContainerFormPage with unsaved changes", () => {
+  function renderWithLink(route: string, handler: Handler) {
+    const fetchFn = mockFetch((url, init) => (url === "/api/hosts" ? jsonResponse(200, hosts) : handler(url, init)));
+    renderWithProviders(
+      <>
+        <Link to="/elsewhere">Elsewhere</Link>
+        <Routes>
+          <Route path="/hosts/:hostId/containers" element={<p>the list</p>} />
+          <Route path="/hosts/:hostId/containers/new" element={<ContainerFormPage mode="create" />} />
+          <Route path="/hosts/:hostId/containers/:id/edit" element={<ContainerFormPage mode="edit" />} />
+          <Route path="/hosts/:hostId/containers/:id" element={<p>detail page</p>} />
+          <Route path="/elsewhere" element={<p>another page</p>} />
+        </Routes>
+      </>,
+      route,
+    );
+    return fetchFn;
+  }
+  const spec = { ...emptySpec(), image: "nginx:1", name: "web" };
+  const edit = (url: string, init: RequestInit) =>
+    url.endsWith("/spec")
+      ? jsonResponse(200, spec)
+      : init.method === "POST"
+        ? jsonResponse(200, { id: "new1", warnings: [] })
+        : jsonResponse(404, { error: "not found" });
+
+  it("asks before they are lost, also by Cancel", async () => {
+    renderWithLink("/hosts/local/containers/web/edit", edit);
+    fireEvent.change(await screen.findByLabelText("Image"), { target: { value: "nginx:2" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    for (const link of ["Elsewhere", "Cancel"]) {
+      await userEvent.click(screen.getByRole("link", { name: link }));
+      await userEvent.click(within(screen.getByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Stay" }));
+      expect(screen.getByLabelText("Image")).toHaveValue("nginx:2");
+    }
+    await userEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    await userEvent.click(screen.getByRole("button", { name: "Leave" }));
+    expect(screen.getByText("another page")).toBeInTheDocument();
+  });
+
+  it("does not ask when nothing was changed, or a change was taken back", async () => {
+    renderWithLink("/hosts/local/containers/web/edit", edit);
+    const image = await screen.findByLabelText("Image");
+    fireEvent.change(image, { target: { value: "nginx:2" } });
+    fireEvent.change(image, { target: { value: "nginx:1" } });
+    await userEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    expect(screen.getByText("another page")).toBeInTheDocument();
+  });
+
+  it("opens the container after saving without asking", async () => {
+    renderWithLink("/hosts/local/containers/web/edit", edit);
+    fireEvent.change(await screen.findByLabelText("Image"), { target: { value: "nginx:2" } });
+    await userEvent.click(screen.getByRole("button", { name: "Save and recreate" }));
+    expect(await screen.findByText("detail page")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the form but does not send it while the host is away", async () => {
+    mockFetch((url) => (url === "/api/hosts" ? jsonResponse(200, [{ ...hosts[0], status: "offline" }]) : jsonResponse(404, { error: "not found" })));
+    renderWithProviders(
+      <Routes>
+        <Route path="/hosts/:hostId/containers/new" element={<ContainerFormPage mode="create" />} />
+      </Routes>,
+      "/hosts/local/containers/new",
+    );
+    fireEvent.change(screen.getByLabelText("Image"), { target: { value: "nginx" } });
+    const send = screen.getByRole("button", { name: "Create container" });
+    await waitFor(() => expect(send).toBeDisabled());
+    expect(send).toHaveAttribute("title", "The host is not connected");
+    expect(screen.getByLabelText("Image")).toHaveValue("nginx");
+  });
+});
+
+describe("ContainerFormPage when the container is replaced meanwhile", () => {
+  it("keeps the typed values, says so and leads to the new one", async () => {
+    const row = (id: string) => ({ id, name: "web", image: "nginx", state: "running", status: "Up", created: "", composeProject: "", ports: null, labels: null });
+    let list = [row("abc")];
+    renderAt("/hosts/local/containers/abc/edit", (url) =>
+      url.endsWith("/spec") ? jsonResponse(200, existing) : url.includes("/containers?") ? jsonResponse(200, list) : jsonResponse(404, { error: "not found" }),
+    );
+    const user = userEvent.setup();
+    const name = await screen.findByLabelText("Name");
+    await user.type(name, "-2");
+    expect(screen.queryByText(/while you were editing/)).not.toBeInTheDocument();
+    list = [row("def")];
+    await refetchAll();
+    expect(await screen.findByText(/web was replaced by a new container while you were editing/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Edit the new container" })).toHaveAttribute("href", "/hosts/local/containers/def/edit");
+    expect(name).toHaveValue("web-2");
+    expect(screen.getByRole("button", { name: "Save and recreate" })).toBeDisabled();
   });
 });

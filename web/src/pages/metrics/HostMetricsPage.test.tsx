@@ -58,19 +58,22 @@ function setup(o: Opts = {}) {
 describe("HostMetricsPage", () => {
   it("updates the live tiles from the socket and closes it on unmount", async () => {
     const { unmount } = setup();
-    expect(await screen.findByRole("heading", { name: "Metrics" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Resources" })).toBeInTheDocument();
     await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
     const ws = MockWebSocket.last();
     expect(ws.url).toMatch(/\/api\/hosts\/h1\/metrics\/live$/);
     expect(screen.getByRole("status")).toHaveTextContent("Connecting to live values…");
     act(() => ws.receive({ type: "sample", source: "host", ...hostPoint(T0, { cpu: 12.5, swapUsed: 512 * 1024 ** 2 }) }));
     expect(screen.getByRole("status")).toHaveTextContent("Live");
-    const cpu = screen.getByRole("heading", { name: "CPU", level: 3 }).closest("section")!;
+    const strip = screen.getByRole("region", { name: "Live values" });
+    const figure = (name: string) => within(strip).getByText(name).closest("div")!;
+    const cpu = figure("CPU");
     expect(cpu).toHaveTextContent("13 %");
     expect(cpu).toHaveTextContent("Load 0.5 (1 min)");
-    expect(screen.getByRole("heading", { name: "Memory", level: 3 }).closest("section")).toHaveTextContent("6.0 GiB");
-    expect(screen.getByRole("heading", { name: "Swap", level: 3 }).closest("section")).toHaveTextContent("512 MiB");
-    expect(screen.getByRole("heading", { name: "Running", level: 3 }).closest("section")).toHaveTextContent("3 containers");
+    expect(figure("Memory")).toHaveTextContent("6.0 GiB");
+    expect(screen.getByRole("meter", { name: "Swap" }).getAttribute("aria-valuetext")).toContain("512 MiB");
+    expect(strip).toHaveTextContent("3 containers running");
+    expect(figure("Disk")).toHaveTextContent("95 %");
     // Disk: the live value for the Docker data root, the helper's result for the other file systems.
     await screen.findByRole("meter", { name: "Docker data (/var/lib/docker)" });
     expect(screen.getByRole("meter", { name: "Docker data (/var/lib/docker)" })).toHaveAttribute("aria-valuenow", "95");
@@ -130,7 +133,8 @@ describe("HostMetricsPage", () => {
     act(() => MockWebSocket.last().receive({ type: "sample", source: "container", notes: ["network needs the mount"], ...hostPoint(T0, { netRx: null, netTx: null }) }));
     expect(screen.getByText("network needs the mount")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("container view");
-    expect(screen.getByText("Not measured on this host")).toBeInTheDocument();
+    const network = within(screen.getByRole("region", { name: "Live values" })).getByText("Network").closest("div");
+    expect(network).toHaveTextContent("Not measured");
   });
 
   it("does not open a live socket for an offline host but still shows history", async () => {

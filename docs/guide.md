@@ -11,6 +11,7 @@ design. To install it, see [Installing](guides/install.md); for the daily jobs, 
 - [Stacks](#stacks)
 - [App templates](#app-templates)
 - [Registries](#registries)
+- [Live pages](#live-pages)
 - [Selecting several items](#selecting-several-items)
 - [Metrics](#metrics)
 - [GPU](#gpu)
@@ -66,7 +67,7 @@ host's **Host settings** page, so an unexpected enrolment is easy to see.
   remove the agent's container on that host (`docker compose down` in its folder).
 - **Versions:** an agent with another tunnel protocol or major version is refused, and the host card
   says "update the agent"; other version differences only show a warning. Update an agent from
-  **Settings → BoxShip maintenance**, or like the server: `docker compose pull && docker
+  **Settings → Maintenance**, or like the server: `docker compose pull && docker
   compose up -d` in its folder.
 - **`BOXSHIP_SERVER_CA`**: if your server's HTTPS certificate is not publicly trusted (your own CA), put
   the CA certificate in the agent's `./data` folder and set `BOXSHIP_SERVER_CA=/data/ca.pem`.
@@ -127,9 +128,19 @@ the line to add; everything else keeps working.
   runs compose.
 - Interpolation uses only the stack's `.env`: `${BOXSHIP_ADMIN_PASSWORD}` in a compose file becomes empty,
   never the server's value. Keep passwords in `.env`; it is stored encrypted.
+- **Home folders:** `~` and `${HOME}` in a compose file need the line `HOME=/home/you` in the stack's `.env`
+  (your home folder on that host). Without it BoxShip refuses the file, in the editor and again on the host:
+  write the full path instead. Up to version 1.21 they pointed to a new temporary folder under `/tmp` on
+  every deploy, so copy your files from there first (the container's mounts show the folder).
+  An image update of such a stack is refused as well, before anything is downloaded.
+  `${DOCKER_CONFIG}` is always refused, and `${PATH}` and `${DOCKER_HOST}` are BoxShip's own values.
 - One operation runs per stack at a time, and at most two per host. A deploy keeps running if you
   leave the page and stops after the stack operation timeout in Settings → Server. The output is
   shown live; the last error is kept on the stack.
+
+**On the stack's page**, **Deploy**, **Stop**, **Start** and **Restart** are at the top, and **Remove** is in
+the menu beside them. **Save** and **Save and deploy** appear when you change a file; **Deploy** waits until
+the changes are saved. The output shows above the files.
 
 **Remove** runs `docker compose down` (optionally with the named volumes), deletes `compose.yaml`
 and `.env` from the stack folder and the stack's record. **Data folders are kept**: anything else in
@@ -140,7 +151,9 @@ offline, its stack's record can still be removed; the containers stay.
 `com.docker.compose.project` label of their containers. You can start, stop or remove them (through
 the Docker API, so this works with any agent version). **Adopt** reads the project's compose files
 and `.env` from the host with a short-lived, read-only helper container, turns relative paths into
-absolute ones so the data stays where it is, and shows the result for review. If the files cannot
+absolute ones so the data stays where it is, and shows the result for review. An `env_file` (other than
+`.env`), a `label_file` or a build folder outside the stacks folder gets a warning: compose runs inside
+BoxShip's container and cannot read it, so copy it into the stack's folder. If the files cannot
 be read (or BoxShip does not run in a container on that host) it rebuilds a compose file from
 the running containers, which you check before deploying. Adopt keeps the project name, so compose
 takes over the existing containers instead of starting a second copy; some may be recreated if
@@ -155,7 +168,7 @@ really running.
 
 ## App templates
 
-The **Templates** tab of each host lists ready-made apps. BoxShip ships a small
+The **Templates** page of each host lists ready-made apps. BoxShip ships a small
 built-in list (web servers, monitoring, a password manager, Git, databases, WordPress, Nextcloud, and the
 author's own SubGen, Cloudy and PassAuth)
 with safe defaults: databases listen on `127.0.0.1` only, sign-ups are off where the app has a
@@ -197,11 +210,34 @@ switch, and apps whose first visitor becomes the administrator say so.
   never contacts a registry. A registry over plain HTTP needs the engine's `insecure-registries`
   setting (except on `127.0.0.1`).
 
+## Live pages
+
+Pages change by themselves. When you, another user, the `docker` command or another host starts, stops,
+creates or removes something, open pages show it within about two seconds, also changes to stacks,
+updates, users and settings. The top bar says how things stand:
+
+| Word | Meaning |
+| --- | --- |
+| **Live** | Changes arrive as they happen |
+| **Connecting**, **Reconnecting** | The live connection is not open (yet). The page refreshes on a timer until it is |
+| **Offline** | The BoxShip server does not answer. The page keeps the last known state, says from when it is, and tries again |
+
+- A tab in the background closes its connection after a few seconds and catches up when you come back.
+- While you edit something, a change by somebody else never replaces your text: a banner shows it, and
+  you choose which version to keep. Leaving with unsaved changes asks first.
+- When BoxShip itself was updated, a notice offers **Reload**. The page never reloads by itself, except
+  after an update you started on that page.
+- Some things are read again only on request: the storage table of the overview (**Measure again**), the
+  files of a volume (**Refresh**), and GPU support.
+- Buttons that need a host are off while that host or the server is away.
+
+What this needs from a reverse proxy is under [Behind a reverse proxy](#behind-a-reverse-proxy).
+
 ## Selecting several items
 
 The Containers, Images, Networks, Volumes and Stacks lists have a box at the start of each row
 and one in the header that ticks every row shown (a search or filter narrows what "all" means).
-With rows ticked, a bar above the list shows the actions that fit them:
+With rows ticked, a bar with the actions that fit them takes the place of the search field:
 
 | List | Actions |
 | --- | --- |
@@ -241,11 +277,11 @@ own database. Nothing is sent anywhere.
 It gives BoxShip a read-only view of the host's `/proc`, which is where the host's network
 counters live (a container only sees its own network). Without it, CPU, load and memory come from
 the container's own `/proc`, which shows the whole host on a standard Docker engine, and the
-network tiles say which line to add. On Docker Desktop the numbers are those of Docker's VM; under
+network figures say which line to add. On Docker Desktop the numbers are those of Docker's VM; under
 LXC or other systems that virtualise `/proc`, the mount gives the real host values. The mount is
 read-only and needs no capabilities.
 
-**Live and history.** The Resources page refreshes its tiles every 2 seconds while it is open (one
+**Live and history.** The Resources page refreshes its figures every 2 seconds while it is open (one
 shared reader per host, whoever watches). History is one sample per host and per running container
 every 60 seconds, kept for 24 hours; container history is kept by container **name**, so it
 survives edits and updates. The charts offer 1 h, 6 h and 24 h, and 72 h and 7 days when the
@@ -272,7 +308,7 @@ and which GPUs the host has.
   `nvidia-smi` into it. The helper runs as `nobody`, without network, capabilities or mounts, and
   is removed after each reading. Nothing runs while nobody has the page open, and no history is
   kept. A value a GPU does not report (a card without a fan, for example) is shown as "Not
-  reported". Below the cards, charts show the readings since you opened the page (up to an hour);
+  reported". Below them, charts show the readings since you opened the page (up to an hour);
   they are kept in the page only and start again when you reload. An agent host needs an agent of BoxShip 1.11 or later (older images cannot run
   `nvidia-smi`). The readings are for the whole GPU, not per container.
 - **Requests:** the container form has a **GPU** section: None, All GPUs, a number of GPUs, or
@@ -352,8 +388,8 @@ administrator sets to **Automatic**, and those only at the scheduled check. **Ch
 checks:** it never updates anything. When it ends, the page says what it found.
 
 The Updates pages change as things happen: when a check or an update starts or ends (also one
-started by the schedule or by someone else), the page shows it at once, with the update's progress,
-without reloading.
+started by the schedule or by someone else), the page shows it at once, with the update's progress
+([Live pages](#live-pages)).
 
 **The host's Updates page** lists workloads: a standalone container or a stack is one row, and a
 stack opens to show its services. **Needs attention** lists the ones with an update or a failed
@@ -363,8 +399,8 @@ per-image check button and **Ignore** are in each row's details.
 
 **What is checked.** Every running container and every container of a BoxShip stack, on every
 online host: two minutes after start, then every 6 hours (Settings → Server → **Image updates**),
-and whenever someone clicks **Check now** on a host's **Updates** tab (administrators can check all
-hosts at once in Settings → BoxShip maintenance). Containers that use the same image are checked
+and whenever someone clicks **Check now** on a host's **Updates** page (administrators can check all
+hosts at once in Settings → Maintenance). Containers that use the same image are checked
 once. A check asks the registry which image the tag points to now (its digest) and compares it with
 the image the container runs. Results: **Update** (a newer image exists), **Up to date**,
 **Update (downloaded)** (a newer image is already on the host; updating recreates the container with it),
@@ -409,14 +445,20 @@ job continues if you close the dialog or the page.
 - **Roll back:** the previous image is kept for 7 days. Administrators change this in Settings →
   Server → Image updates: **Keep the previous version after an update** (1-90 days), or switch it
   off to delete the old image as soon as an update has succeeded (no rollback then). **Roll back** on the container or stack page brings it back the same way and hides that
-  newer version from the update badges (**Show again** undoes it).
+  newer version from the update badges (**Show again** undoes it). On a stack it undoes the **last update only**: the dialog
+  lists exactly which services go back and to which image. Services on the same image tag go back together. After that, or
+  after **Keep this version**, an earlier update of the stack is offered if its images are still kept.
+- **Interrupted updates:** if BoxShip stops, or the connection to a host drops, in the middle of an update or of saving a
+  container's settings, BoxShip looks at the host again as soon as it answers. A container that was stopped is started again, a
+  half-replaced one is put back, and the job in the history says what was done. It never undoes a newer change; when it cannot
+  be sure, it changes nothing and the job gives the commands to finish by hand.
 - **Stacks** update only the services that have a newer image: their images are pulled and
   re-tagged, then the stack is deployed again without pulling, and compose recreates exactly those
   services. If one of them fails, every service goes back to its old image. A stack with changes
   that are not deployed yet cannot be updated (the update would deploy them too). External Compose
   projects are updated container by container, and their compose labels are kept, so a later
   `docker compose up -d` changes nothing.
-- **Review N workloads** on a host's Updates page (or **Review** on one row) shows the list as the
+- **Review N workloads** at the top of a host's Updates page (or **Review** on one row) shows the list as the
   server plans it: which workloads restart, in which order, and which stack services change.
   **Update** runs exactly that list, one at a time, and stops at the first failure. If something
   changed since you opened the review (a new update, a different image), BoxShip asks you to review
@@ -437,7 +479,7 @@ job continues if you close the dialog or the page.
 - **Data is never rolled back.** Volumes and host folders are not touched by an update or a
   rollback; if a new version changed its data, rolling back the image does not undo that.
 - Anyone with access to a host can update and roll back its containers and stacks. BoxShip's
-  own containers are updated only through Settings → BoxShip maintenance.
+  own containers are updated only through Settings → Maintenance.
 - **Not supported yet:** maintenance windows, checking image signatures during an update, and
   updating stopped containers that are not part of a stack. A multi-platform image whose index
   changed only for another platform shows "Update" once; updating finds the same image and marks it
@@ -445,7 +487,7 @@ job continues if you close the dialog or the page.
 
 ## Updating BoxShip
 
-**Settings → BoxShip maintenance** (administrators) shows the running version and image.
+**Settings → Maintenance** (administrators) shows the running version and image.
 BoxShip checks its own image like any other; when a new one is out it downloads it in the
 background (Settings → Server, on by default; downloading changes nothing that runs) and reads the
 version from the image. The page then offers "BoxShip X.Y.Z is available" with a link to its
@@ -579,7 +621,7 @@ and applied at once, without a restart. There are no environment variables for t
 
 | Setting | Default | Range |
 |---|---|---|
-| Session length (a session not used for this long ends) | 168 hours (7 days) | 1-720 hours |
+| Session length (a session not used for this long ends; a tab in the background does not count as use) | 168 hours (7 days) | 1-720 hours |
 | Sign in again after (however often a session is used, it ends this long after signing in) | 30 days | 1-365 days |
 | Failed sign-ins allowed per window (then further tries are refused until it ends) | 5 | 3-100 |
 | Failed sign-in window | 15 minutes | 1-1440 minutes |
@@ -664,10 +706,25 @@ location / {
 Caddy and Traefik forward `Host` and WebSocket upgrades by default. Live logs, the console, stats,
 events and the agent connection (`/api/agent/connect`) are WebSockets. Agent connections ping every
 30 seconds; the others send a ping every 25 seconds, so a quiet stream stays open under nginx's
-default `proxy_read_timeout` of 60s (any value of 60s or more is fine). The Updates pages also keep
-one Server-Sent Events stream open (`/api/updates/events`, a comment line every 25 seconds, sent
-with `X-Accel-Buffering: no`). A proxy that buffers it only makes the pages fall back to refreshing
-once a minute.
+default `proxy_read_timeout` of 60s (any value of 60s or more is fine).
+
+Every open BoxShip page also keeps one Server-Sent Events stream open, `/api/updates/events`
+(the name is from when it only carried updates). It is what keeps the pages current without a
+reload: it says when something changed on a host, in Docker, or in BoxShip itself, and the page then
+reads the new state with an ordinary request. It carries no details, only IDs, stack names and host
+states, and only for hosts the user may use.
+
+- It is an ordinary `GET` that never ends, with a small message at least every 25 seconds. The proxy
+  must allow that: a read timeout of 60 seconds or more, and no limit on the length of a response.
+- BoxShip sends `X-Accel-Buffering: no`, so nginx passes messages on at once. In another proxy, turn
+  response buffering and compression off for this path if changes show up late.
+- A proxy that buffers or cuts the stream breaks nothing: the pages refresh on a timer instead, so
+  changes appear later.
+- Use HTTPS with HTTP/2 between the browser and the proxy where you can. Over plain HTTP or HTTP/1.1
+  a browser opens only about six connections to one address, and every visible BoxShip window uses
+  one of them for this stream.
+- One user can have 16 of these streams open, all users together 256. A page beyond that refreshes
+  on a timer.
 
 Image builds and imports upload files: raise the proxy's body limit to match the upload limit in
 Settings → Server (nginx: `client_max_body_size 2g;`, or `0` for no limit; some hosted proxies cap
@@ -784,7 +841,7 @@ its own rate-limit identity.
   host answers "unknown host". Inside a granted host they have full control, and access to a Docker
   host is root on that host. **Access to the host BoxShip itself runs on means control of
   BoxShip** (its container and its data), which the host picker warns about. Removing access
-  ends that user's open consoles and live streams within 30 seconds, and HTTP requests at once.
+  ends that user's open consoles and logs within 30 seconds, and requests and live updates at once.
 - **Two-factor sign-in**. Codes are standard TOTP (30 seconds, 6 digits), so any
   authenticator app works; the server's clock must be right (one step of drift is accepted), and a
   code cannot be used twice. Turning it on needs your password; turning it off or making new

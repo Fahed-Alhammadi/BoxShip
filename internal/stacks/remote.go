@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fahed-alhammadi/boxship/internal/compose"
 	"github.com/fahed-alhammadi/boxship/internal/validate"
 )
 
@@ -153,8 +154,22 @@ func (r remote) Info(ctx context.Context) (Info, error) {
 	return in, nil
 }
 
+// ErrOldHome refuses a stack that an older agent would deploy on an empty
+// temporary folder.
+var ErrOldHome = errors.New("the agent on this host is too old for ~ and ${HOME} in a stack: it would put them in a temporary folder. " +
+	"Update the agent, or write the full path on the host instead, for example /home/you")
+
 // Deploy implements Runner.
 func (r remote) Deploy(ctx context.Context, name string, req DeployRequest, out LineWriter) error {
+	if compose.UsesHome(req.Compose, req.Env) {
+		in, err := r.Info(ctx)
+		if err != nil {
+			return err
+		}
+		if !in.StackHome {
+			return ErrOldHome
+		}
+	}
 	return r.stream(ctx, name, "deploy", req, "deploy", req.Timeout, out)
 }
 

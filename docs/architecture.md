@@ -15,6 +15,7 @@ The same image runs in two modes:
 | **Agent** (`boxship agent`) | Runs on each remote host next to its Docker socket and connects **out** to the server. Holds no users, sessions or settings of its own. |
 | **Tunnel** | One WebSocket from agent to server (`/api/agent/connect`), with [yamux](https://github.com/hashicorp/yamux) streams inside it. |
 | **Stacks runner** | Runs `docker compose` on the host that owns the stack: in the server process for the local host, in the agent for a remote host. |
+| **Live pages** | The server reads the Docker events of each host while a page is open, and tells open pages what changed over one Server-Sent Events stream. |
 | **Metrics** | A collector in the server samples every host and container on a fixed interval and keeps the history in SQLite; a live view polls a watched host every few seconds. |
 | **Updates** | An update checker compares running images with their registries; update jobs pull by digest, recreate and verify, and roll back on failure. |
 | **Self-update** | A short-lived updater container, started from BoxShip's current image, replaces the server or an agent container and restores it if the new version is not healthy. |
@@ -47,6 +48,17 @@ the server accepts only that name (any port) or an IP address, so a server that 
 of an agent pointed at another name cannot pose as the agent here. Without a public address the
 server accepts the name the request arrived for, so such a relay is not stopped.
 
+## How a change reaches an open page
+
+1. While at least one page is open, the server reads the Docker events of every online host through the same connection as
+   everything else, so agents need nothing new. Changes made through BoxShip's own API are announced too.
+2. It merges them to at most one message per host and second and sends it over `GET /api/updates/events`. A message says where
+   something changed (IDs, a stack name, a host's state), never what, and only to users with access to that host.
+3. The page reads the new state with an ordinary request, with the usual access check. If the stream is cut, it refreshes on a
+   timer.
+
+The stream never extends a session. It ends when the session ends and when the server stops.
+
 ## Where data lives
 
 Everything is in the `/data` volume (`./data` on the host):
@@ -71,7 +83,7 @@ back by a deploy.
   optional TOTP two-factor sign-in with recovery codes. The first administrator comes from `.env`, so
   an instance is never reachable unclaimed.
 - **Access:** administrators see every host; other users see the hosts granted to them or their
-  teams, with full control inside them. Open consoles and streams are re-checked every 30 seconds.
+  teams, with full control inside them. Open consoles and logs are re-checked every 30 seconds; live updates end at once.
 - **Agents are untrusted input** for the server: the server never accepts requests from an agent,
   never dials an address an agent supplies, caps every response, and stores host metrics keyed by
   its own clock with per-host limits. A compromised agent host gains nothing beyond its own host;

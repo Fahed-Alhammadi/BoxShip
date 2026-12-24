@@ -91,7 +91,7 @@ describe("NetworksPage", () => {
     renderList();
     const user = userEvent.setup();
     await screen.findByText("app", { selector: "a" });
-    await user.click(screen.getByRole("button", { name: "Prune unused" }));
+    await user.click(screen.getByRole("button", { name: "Prune" }));
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Built-in networks (bridge, host, none) are kept");
     await user.click(within(dialog).getByRole("button", { name: "Prune" }));
@@ -142,5 +142,27 @@ describe("NetworkDetailPage", () => {
     await vi.waitFor(() =>
       expect(posts).toEqual([{ url: "/api/hosts/local/networks/n3/disconnect", body: { container: "c2", force: false } }]),
     );
+  });
+});
+
+describe("NetworksPage create dialog", () => {
+  it("sends one request however often Create is clicked", async () => {
+    const fetchFn = mockFetch((_url, init) => (init.method === "POST" ? new Promise<Response>(() => {}) : jsonResponse(200, [])));
+    renderWithProviders(
+      <Routes>
+        <Route path="/hosts/:hostId/networks" element={<NetworksPage />} />
+      </Routes>,
+      "/hosts/local/networks",
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Create network" }));
+    const dialog = screen.getByRole("dialog", { name: "Create network" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "backend");
+    await user.dblClick(within(dialog).getByRole("button", { name: "Create" }));
+    expect(fetchFn.mock.calls.filter(([, i]) => i?.method === "POST")).toHaveLength(1);
+    expect(within(dialog).getByRole("button", { name: "Creating…" })).toBeDisabled();
+    // The way out still works, although the focused button is off now.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

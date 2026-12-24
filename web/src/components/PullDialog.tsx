@@ -1,55 +1,33 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { imagesKey, pullImage, trackStream } from "../api/images";
 import { registryFor, useRegistries } from "../api/registries";
 import { ProgressLog, useProgress } from "./ProgressLog";
-import { Button, ErrorBanner, inputClass } from "./ui";
+import { Button, ErrorBanner, FormRow, inputClass } from "./ui";
+import { useDialogFocus } from "./useDialogFocus";
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select, textarea, [href], [tabindex]:not([tabindex="-1"])';
+/** The look of a file field: its button like every other button. */
+export const fileInputClass =
+  "block w-full cursor-pointer text-sm text-muted file:mr-3 file:h-10 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-control file:bg-surface file:px-3 file:text-sm file:font-medium file:text-fg hover:file:bg-surface-2 disabled:cursor-not-allowed lg:file:h-8";
 
 /**
  * Modal frame for the image dialogs (pull, import): focus moves in, Tab is
  * trapped, Escape closes, focus returns on close.
  */
 export function DialogFrame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const { ref, onKeyDown } = useDialogFocus<HTMLDivElement>(onClose);
   const titleId = useId();
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    return () => previous?.focus?.();
-  }, []);
-
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onClose();
-      return;
-    }
-    if (e.key !== "Tab") return;
-    const items = ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
-    if (!items || items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]">
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
       >
         <h2 id={titleId} className="mb-3 text-base font-semibold">
           {title}
@@ -96,19 +74,20 @@ export function PullDialog({ hostId, onClose }: { hostId: string; onClose: () =>
   return (
     <DialogFrame title="Pull an image" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
-        <label className="block space-y-1 text-sm">
-          <span className="font-medium">Image reference</span>
-          <input
-            className={`${inputClass} w-full font-mono`}
-            placeholder="nginx:latest or ghcr.io/owner/app:1.0"
-            value={ref}
-            onChange={(e) => setRef(e.target.value)}
-            disabled={running}
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-        <p className="text-xs text-muted">Without a tag, “latest” is pulled.</p>
+        <FormRow label="Image reference" help="Without a tag, “latest” is pulled.">
+          {(f) => (
+            <input
+              {...f}
+              className={`${inputClass} w-full font-mono`}
+              placeholder="nginx:latest or ghcr.io/owner/app:1.0"
+              value={ref}
+              onChange={(e) => setRef(e.target.value)}
+              disabled={running}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          )}
+        </FormRow>
         {login && (
           <p className="text-xs text-muted" aria-live="polite">
             Signs in to {login.address} as <span className="font-medium text-fg break-all">{login.username}</span>

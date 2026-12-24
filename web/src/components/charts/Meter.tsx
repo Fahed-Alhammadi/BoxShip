@@ -41,7 +41,7 @@ export function Meter({ label, value, detail, stale, compact }: Props) {
         aria-valuemax={100}
         aria-valuenow={v ?? undefined}
         aria-valuetext={v === null ? "not measured" : detail ? `${pctText}, ${detail}` : pctText}
-        className={`mt-1 overflow-hidden rounded-full bg-idle-bg ${compact ? "h-1.5" : "h-2"}`}
+        className={`mt-1 overflow-hidden rounded-full bg-idle-bg ${compact ? "h-1" : "h-1.5"}`}
       >
         {tone && v !== null && (
           <div

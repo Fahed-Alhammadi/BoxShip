@@ -37,9 +37,19 @@ var (
 	// ErrUpdatesRunning: a BoxShip update cannot start while other
 	// updates run.
 	ErrUpdatesRunning = errors.New("other updates are running: try again when they end")
+	// ErrRecovering: an interrupted update of the host is being undone.
+	// (errors.Is ErrHostBusy).
+	ErrRecovering error = recoveringError{}
 	// ErrJobNotFound: no such job.
 	ErrJobNotFound = errors.New("job not found")
 )
+
+type recoveringError struct{}
+
+func (recoveringError) Error() string {
+	return "BoxShip is finishing an interrupted update on this host: try again in a moment"
+}
+func (recoveringError) Is(target error) bool { return target == ErrHostBusy }
 
 // JobsConfig configures NewJobs.
 type JobsConfig struct {
@@ -62,8 +72,11 @@ type Jobs struct {
 	mu      sync.Mutex
 	running map[string]*JobHandle // by job ID: running and handed-over jobs
 	hosts   map[string]string     // host ID → running job ID
-	global  string                // the running global job's ID
-	watch   []func(JobEvent)
+	edits   map[string]string     // running container edits: job ID → host ID
+	// recovering: hosts whose running job recovers earlier changes right now.
+	recovering map[string]bool
+	global     string // the running global job's ID
+	watch      []func(JobEvent)
 }
 
 // JobEvent says a job started or ended (Watch).
@@ -105,7 +118,7 @@ func NewJobs(c JobsConfig) *Jobs {
 	if c.Keep <= 0 {
 		c.Keep = KeepJobs
 	}
-	return &Jobs{cfg: c, running: map[string]*JobHandle{}, hosts: map[string]string{}}
+	return &Jobs{cfg: c, running: map[string]*JobHandle{}, hosts: map[string]string{}, edits: map[string]string{}, recovering: map[string]bool{}}
 }
 
 // Init runs at server start: jobs left 'running' by an earlier process
@@ -122,7 +135,26 @@ func (js *Jobs) Init(ctx context.Context) error {
 	if n > 0 {
 		js.cfg.Logger.Warn("update jobs interrupted by the last stop", "count", n)
 	}
-	return js.cfg.Store.PruneJobs(ctx, js.cfg.Keep)
+	return js.Prune(ctx)
+}
+
+// Prune keeps only the newest jobs, and those that still have something to
+// recover (a host that has been offline since).
+func (js *Jobs) Prune(ctx context.Context) error {
+	if js.cfg.Store == nil {
+		return nil
+	}
+	recs, err := js.cfg.Store.JobsToRecover(ctx, js.cfg.Now().Add(-recoverWithin))
+	if err != nil {
+		return fmt.Errorf("jobs to recover: %w", err)
+	}
+	var hold []string
+	for _, rec := range recs {
+		if needsRecovery(rec) {
+			hold = append(hold, rec.ID)
+		}
+	}
+	return js.cfg.Store.PruneJobs(ctx, js.cfg.Keep, hold...)
 }
 
 // Start registers and saves a new running job. hostID is required except
@@ -147,11 +179,15 @@ func (js *Jobs) StartChecked(ctx context.Context, kind JobKind, hostID, target s
 	case js.global != "":
 		js.mu.Unlock()
 		return nil, ErrSelfUpdateBusy
-	case kind.Global() && len(js.hosts) > 0:
+	case kind.Global() && len(js.hosts)+len(js.edits) > 0, kind == JobAgent && js.editsLocked(hostID):
 		js.mu.Unlock()
 		return nil, ErrUpdatesRunning
 	case !kind.Global() && js.hosts[hostID] != "":
+		recovering := strings.HasPrefix(js.hosts[hostID], recoveryLock)
 		js.mu.Unlock()
+		if recovering {
+			return nil, ErrRecovering
+		}
 		return nil, ErrHostBusy
 	}
 	h := &JobHandle{js: js, done: make(chan struct{}), job: Job{
@@ -181,11 +217,95 @@ func (js *Jobs) StartChecked(ctx context.Context, kind JobKind, hostID, target s
 	return h, nil
 }
 
+// editsLocked reports whether a container of hostID is being edited.
+// Caller holds js.mu.
+func (js *Jobs) editsLocked(hostID string) bool {
+	for _, h := range js.edits {
+		if h == hostID {
+			return true
+		}
+	}
+	return false
+}
+
+// startEdit registers and saves an edit of one container. Edits do not take
+// the host's slot (several may run, also beside an update of something
+// else), but a BoxShip update of the server or of the host's agent and the
+// recovery of the host exclude them, both ways.
+func (js *Jobs) startEdit(ctx context.Context, hostID, target string, userID int64) (*JobHandle, error) {
+	js.mu.Lock()
+	holder := js.hosts[hostID]
+	agentUpdate := js.running[holder] != nil && js.running[holder].job.Kind == JobAgent
+	switch {
+	case js.global != "", agentUpdate:
+		js.mu.Unlock()
+		return nil, ErrSelfUpdateBusy
+	case strings.HasPrefix(holder, recoveryLock), js.recovering[hostID]:
+		js.mu.Unlock()
+		return nil, ErrRecovering
+	}
+	h := &JobHandle{js: js, done: make(chan struct{}), job: Job{
+		ID: newJobID(), Kind: JobEditContainer, HostID: hostID, Target: target, Status: JobRunning,
+		Steps: []Step{}, StartedBy: userID, StartedAt: js.cfg.Now().UTC(),
+	}}
+	js.running[h.job.ID] = h
+	js.edits[h.job.ID] = hostID
+	js.mu.Unlock()
+	if err := h.save(ctx); err != nil {
+		js.release(h)
+		return nil, err
+	}
+	return h, nil
+}
+
+// beginRecovery marks hostID while the job that holds its slot recovers what
+// earlier changes left open there: no edit starts meanwhile (startEdit).
+// false when an edit runs, whose half-done state must not be taken for an
+// interrupted one.
+func (js *Jobs) beginRecovery(hostID string) (end func(), ok bool) {
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	if js.editsLocked(hostID) || js.recovering[hostID] {
+		return nil, false
+	}
+	js.recovering[hostID] = true
+	return func() {
+		js.mu.Lock()
+		delete(js.recovering, hostID)
+		js.mu.Unlock()
+	}, true
+}
+
+// discard ends a job that has nothing to tell: its row is deleted.
+func (js *Jobs) discard(h *JobHandle) {
+	if js.cfg.Store != nil {
+		h.saveMu.Lock()
+		ctx, cancel := context.WithTimeout(context.Background(), persistTimeout)
+		err := js.cfg.Store.DeleteJob(ctx, h.job.ID)
+		cancel()
+		h.saveMu.Unlock()
+		if err != nil {
+			js.cfg.Logger.Warn("delete finished edit", "job", h.job.ID, "err", err)
+			h.finish(JobDone, nil, false) // kept, but nothing to recover
+			return
+		}
+	}
+	h.mu.Lock()
+	ended := h.ended
+	h.ended = true
+	h.mu.Unlock()
+	js.release(h)
+	if !ended {
+		close(h.done)
+	}
+}
+
 // release drops h's locks.
 func (js *Jobs) release(h *JobHandle) {
 	js.mu.Lock()
 	defer js.mu.Unlock()
 	delete(js.running, h.job.ID)
+	delete(js.edits, h.job.ID)
 	if js.global == h.job.ID {
 		js.global = ""
 	}
@@ -261,7 +381,9 @@ func (js *Jobs) fromRecords(recs []store.JobRecord) []Job {
 		h := js.running[r.ID]
 		js.mu.Unlock()
 		if h != nil {
-			out = append(out, h.Snapshot())
+			if h.job.Kind != JobEditContainer { // not an update: shown only when it went wrong
+				out = append(out, h.Snapshot())
+			}
 			continue
 		}
 		out = append(out, jobFromRecord(r))
@@ -358,6 +480,11 @@ type JobHandle struct {
 	done chan struct{}
 
 	part, parts int // the stage's current part (Portion); guarded by mu
+
+	// saveMu is held from taking a snapshot until it is saved, so an older
+	// snapshot is never written over a newer one. Taken before mu, never
+	// while holding it.
+	saveMu sync.Mutex
 
 	mu      sync.Mutex
 	job     Job
@@ -597,15 +724,24 @@ func (h *JobHandle) finish(status JobStatus, err error, fromHandOver bool) {
 
 // persist saves the job now, detached from any request.
 func (h *JobHandle) persist() {
+	h.saveMu.Lock() // before the timeout starts: another save may be waiting for the database
+	defer h.saveMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), persistTimeout)
 	defer cancel()
-	if err := h.save(ctx); err != nil {
+	if err := h.saveLocked(ctx); err != nil {
 		h.js.cfg.Logger.Error("save update job", "job", h.job.ID, "err", err)
 	}
 }
 
 // save writes the job to the database.
 func (h *JobHandle) save(ctx context.Context) error {
+	h.saveMu.Lock()
+	defer h.saveMu.Unlock()
+	return h.saveLocked(ctx)
+}
+
+// saveLocked is save for a caller that holds saveMu.
+func (h *JobHandle) saveLocked(ctx context.Context) error {
 	if h.js.cfg.Store == nil {
 		return nil
 	}

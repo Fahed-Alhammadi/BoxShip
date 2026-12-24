@@ -254,9 +254,6 @@ type RepoRef struct {
 	File      string // the compose file's path in the repository
 }
 
-// URL is the repository's address without ".git" or ref.
-func (r RepoRef) URL() string { return "https://" + r.Host + "/" + r.Namespace + "/" + r.Repo }
-
 // TemplateRepo checks a stack template's repository URL
 // ("https://host/<namespace…>/<repo>[.git][#ref]") and stack file path.
 func TemplateRepo(rawURL, stackfile string) (RepoRef, error) {

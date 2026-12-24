@@ -36,7 +36,8 @@ var sensitivePaths = []string{"/etc", "/var/run/docker.sock", "/run/docker.sock"
 // ignores them).
 var swarmOnlyDeploy = []string{"placement", "update_config", "rollback_config", "endpoint_mode"}
 
-func lint(t *tree, p *types.Project, name, workDir string) []Issue {
+// lint: home is the HOME of .env ("" = none), which "~" stands for.
+func lint(t *tree, p *types.Project, name, workDir, home string) []Issue {
 	var out []Issue
 	add := func(code, msg string, at ...string) {
 		line, col := t.locate(at...)
@@ -66,10 +67,11 @@ func lint(t *tree, p *types.Project, name, workDir string) []Issue {
 			add(CodeDevices, sv+": devices gives the container direct access to host devices", at("devices")...)
 		}
 		for i, v := range s.Volumes {
-			if v.Type != types.VolumeTypeBind || !path.IsAbs(v.Source) {
+			src := expandHome(v.Source, home)
+			if v.Type != types.VolumeTypeBind || !path.IsAbs(src) {
 				continue
 			}
-			src := path.Clean(v.Source)
+			src = path.Clean(src)
 			if workDir != "" && (src == workDir || strings.HasPrefix(src, workDir+"/")) {
 				continue
 			}
@@ -83,7 +85,7 @@ func lint(t *tree, p *types.Project, name, workDir string) []Issue {
 			add(CodeContainerName, fmt.Sprintf("%s: container_name %q must be unique on the host and prevents scaling", sv, s.ContainerName), at("container_name")...)
 		}
 		if s.Build != nil && s.Build.Context != "" && !remoteContext(s.Build.Context) {
-			c := s.Build.Context
+			c := expandHome(s.Build.Context, home)
 			outside := false
 			if path.IsAbs(c) {
 				cc := path.Clean(c)
@@ -126,7 +128,7 @@ func lint(t *tree, p *types.Project, name, workDir string) []Issue {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			f := fo.files[k]
+			f := expandHome(fo.files[k], home)
 			if f == "" || !outsideDir(f, workDir) {
 				continue
 			}

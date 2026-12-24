@@ -1,6 +1,7 @@
 // Users API (admin only).
 import { useQuery } from "@tanstack/react-query";
 import { api, send } from "./client";
+import { useLivePoll } from "./live";
 
 /** A user as administrators see it. */
 export interface AdminUser {
@@ -79,7 +80,7 @@ export function generatePassword(length = 20): string {
 }
 
 export function useUsers(enabled = true) {
-  return useQuery({ queryKey: usersKey, enabled, queryFn: () => api.get<AdminUser[]>("/users") });
+  return useQuery({ queryKey: usersKey, enabled, refetchInterval: useLivePoll(60_000, 5 * 60_000), queryFn: () => api.get<AdminUser[]>("/users") });
 }
 
 /**

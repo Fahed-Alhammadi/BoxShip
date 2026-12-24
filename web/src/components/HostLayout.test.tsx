@@ -6,7 +6,7 @@ import type { Host } from "../api/types";
 import { AuthContext, type AuthContextValue } from "../auth/context";
 import { HostLayout } from "./HostLayout";
 import { Layout } from "./Layout";
-import { jsonResponse, mockFetch, renderWithProviders } from "../test-utils";
+import { jsonResponse, mockFetch, refetchAll, renderWithProviders } from "../test-utils";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -38,8 +38,10 @@ function auth(isAdmin: boolean): AuthContextValue {
 /** The host's areas live in the sidebar. */
 const hostNav = () => within(screen.getByRole("navigation", { name: "Host sections" }));
 
-function renderAt(route: string, isAdmin = true) {
-  mockFetch(() => jsonResponse(200, [local, offline, refused]));
+const pending: Host = { ...offline, id: "cccccccccccc", name: "edge", status: "pending", error: "waiting for the agent to connect", agent: {} };
+
+function renderAt(route: string, isAdmin = true, hosts: Host[] = [local, offline, refused, pending]) {
+  mockFetch(() => jsonResponse(200, hosts));
   renderWithProviders(
     <AuthContext.Provider value={auth(isAdmin)}>
       <Routes>
@@ -87,18 +89,20 @@ describe("HostLayout", () => {
       "Hosts",
       "Maintenance",
       "Users & teams",
-      "Settings",
     ]);
+    // Settings stays in view at the bottom of the menu.
+    expect(within(screen.getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     expect(main.getByRole("link", { name: "Maintenance" })).toHaveAttribute("href", "/settings/updates");
   });
 
-  it("shows where you are above the page", async () => {
+  it("shows where you are in the top bar, with a way back to the list", async () => {
     renderAt("/hosts/local/images/abc");
     expect(await screen.findByText("image detail")).toBeInTheDocument();
     const trail = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
     expect(trail.getByRole("link", { name: "Hosts" })).toHaveAttribute("href", "/");
     expect(trail.getByRole("link", { name: "local" })).toHaveAttribute("href", "/hosts/local");
-    expect(trail.getByText("Images")).toHaveAttribute("aria-current", "page");
+    expect(trail.getByRole("link", { name: "Images" })).toHaveAttribute("href", "/hosts/local/images");
+    expect(screen.getByRole("banner")).toContainElement(trail.getByRole("link", { name: "Images" }));
   });
 
   it("marks Resources active on the metrics page, and not Overview", async () => {
@@ -140,7 +144,7 @@ describe("HostLayout", () => {
   it("explains an offline agent with its last-seen time and shows its version warning", async () => {
     renderAt("/hosts/aaaaaaaaaaaa");
     expect(await screen.findByText("Offline")).toBeInTheDocument();
-    expect(screen.getByRole("banner")).toHaveTextContent("Last seen 5 min ago");
+    expect(screen.getByRole("button", { name: /switch host/ })).toHaveTextContent("Last seen 5 min ago");
     expect(screen.getByRole("alert")).toHaveTextContent("Last seen 5 min ago");
     expect(screen.getByRole("note")).toHaveTextContent("newer than the server");
   });
@@ -150,5 +154,40 @@ describe("HostLayout", () => {
     expect(await screen.findByText("Refused")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("update the agent");
     expect(within(screen.getByRole("alert")).getByRole("link", { name: "Host settings" })).toHaveAttribute("href", "/hosts/bbbbbbbbbbbb/settings");
+  });
+
+  it("waits for a host that never connected, without an alarm and without a link to the page itself", async () => {
+    renderAt("/hosts/cccccccccccc");
+    expect(await screen.findByText("Pending")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("Waiting for the agent to connect. Host settings");
+  });
+
+  it("leaves the link to the host's settings out on that page", async () => {
+    renderAt("/hosts/cccccccccccc/settings");
+    expect(await screen.findByText("settings body")).toBeInTheDocument();
+    expect(within(await screen.findByRole("note")).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("puts one message in place of the page when the host leaves the list", async () => {
+    const hosts = [local, offline];
+    renderAt("/hosts/aaaaaaaaaaaa", false, hosts);
+    expect(await screen.findByText("Offline")).toBeInTheDocument();
+    expect(screen.getByText("overview body")).toBeInTheDocument();
+    hosts.pop();
+    await refetchAll();
+    expect(await screen.findByText("It was removed, or you do not have access to it.")).toBeInTheDocument();
+    expect(screen.queryByText("overview body")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByText("Unknown host")).toBeInTheDocument();
+    // The menu shows a host that is there.
+    expect(hostNav().getByRole("link", { name: "Images" })).toHaveAttribute("href", "/hosts/local/images");
+  });
+
+  it("keeps the page while the list cannot be read", async () => {
+    renderAt("/hosts/local");
+    expect(await screen.findByText("Online")).toBeInTheDocument();
+    mockFetch(() => jsonResponse(500, { error: "database is locked" }));
+    await refetchAll();
+    expect(screen.getByText("overview body")).toBeInTheDocument();
   });
 });

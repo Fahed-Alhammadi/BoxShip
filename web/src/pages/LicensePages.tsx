@@ -1,23 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
 import licenseText from "../../../LICENSE?raw";
 import { SettingsHeader, settingsPage } from "../components/SettingsList";
-import { Loading, panelClass } from "../components/ui";
+import { panelClass, SkeletonLines } from "../components/ui";
 
 const aboutParent = { to: "/settings/about", label: "About" };
 const textClass =
-  "overflow-x-auto px-5 py-4 font-mono text-code leading-relaxed whitespace-pre-wrap text-fg [overflow-wrap:anywhere]";
+  "overflow-x-auto bg-bg p-4 font-mono text-code leading-relaxed whitespace-pre-wrap text-fg [overflow-wrap:anywhere]";
 
 /** BoxShip's own license, bundled into the page so it reads without a connection. */
 export function LicensePage() {
   return (
     <section className={settingsPage.narrow}>
       <SettingsHeader title="Software license" parent={aboutParent} />
-      <div className={`${panelClass} space-y-3 px-5 py-4 text-sm leading-relaxed`}>
-        {paragraphs(licenseText).map((p, i) => (
-          <p key={i} className={i === 0 ? "font-semibold" : ""}>
-            {p}
-          </p>
-        ))}
+      <div className={`${panelClass} p-4 text-sm leading-relaxed`}>
+        <div className="max-w-prose space-y-3">
+          {paragraphs(licenseText).map((p, i) => (
+            <p key={i} className={i === 0 ? "font-semibold" : ""}>
+              {p}
+            </p>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -70,15 +72,15 @@ function useLicenseFile(name: "web" | "go") {
 function LicenseFile({ title, file }: { title: string; file: ReturnType<typeof useLicenseFile> }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-2 px-1 text-base font-semibold">{title}</h2>
+      <h2 className="mb-2 text-base font-semibold">{title}</h2>
       {file.isPending ? (
-        <Loading />
+        <SkeletonLines className={panelClass} />
       ) : file.data ? (
         <pre className={`${panelClass} ${textClass} max-h-[70vh] overflow-y-auto`} tabIndex={0}>
           {file.data.trim()}
         </pre>
       ) : (
-        <p className={`${panelClass} px-5 py-4 text-sm text-muted`}>
+        <p className={`${panelClass} px-4 py-3 text-sm text-muted`}>
           This build does not include them. Builds from the published image do.
         </p>
       )}

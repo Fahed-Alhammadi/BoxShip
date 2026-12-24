@@ -7,10 +7,11 @@ import { portUrl } from "./portLink";
  * One container port. A port published on the host is drawn in the accent
  * colour with a globe (no chip, so a list of ports stays quiet), so it stands out from ports that only other
  * containers can reach. With the host's `address` (and the container
- * running) it is a link that opens the service in a new tab.
+ * running) it is a link that opens the service in a new tab. `short` leaves
+ * out "/tcp", which nearly every port is; "/udp" always shows.
  */
-export function PortChip({ port, address = "" }: { port: Port; address?: string }) {
-  const text = formatPort(port);
+export function PortChip({ port, address = "", short = false }: { port: Port; address?: string; short?: boolean }) {
+  const text = short ? formatPort(port).replace(/\/tcp$/, "") : formatPort(port);
   if (port.public) {
     const url = portUrl(address, port.public, port.ip, port.type);
     const cls =

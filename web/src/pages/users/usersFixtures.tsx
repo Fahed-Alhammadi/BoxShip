@@ -4,12 +4,13 @@ import type { Team } from "../../api/teams";
 import type { Host } from "../../api/types";
 import type { AdminUser } from "../../api/users";
 import { AuthProvider } from "../../auth/AuthProvider";
+import { ToastArea } from "../../components/ToastArea";
 import { jsonResponse, mockFetch, renderWithProviders, type Handler } from "../../test-utils";
 import { TeamDetailPage } from "./TeamDetailPage";
 import { UserDetailPage } from "./UserDetailPage";
 import { UsersPage } from "./UsersPage";
 
-export function b3User(over: Partial<AdminUser> & { id: number; username: string }): AdminUser {
+export function testUser(over: Partial<AdminUser> & { id: number; username: string }): AdminUser {
   return {
     firstName: "",
     lastName: "",
@@ -28,7 +29,7 @@ export function b3User(over: Partial<AdminUser> & { id: number; username: string
 
 const engine = { version: "27.0", apiVersion: "1.47", os: "linux", arch: "amd64" };
 
-export function b3Team(over: Partial<Team> & { id: number; name: string }): Team {
+export function testTeam(over: Partial<Team> & { id: number; name: string }): Team {
   return {
     createdAt: "2026-11-01T00:00:00Z",
     memberIds: [],
@@ -40,7 +41,7 @@ export function b3Team(over: Partial<Team> & { id: number; name: string }): Team
   };
 }
 
-export const b3Hosts: Host[] = [
+export const testHosts: Host[] = [
   { id: "local", name: "local", kind: "local", status: "online", error: "", engine, selfContainerId: "s".repeat(64) } as Host,
   { id: "aaaaaaaaaaaa", name: "nas", kind: "agent", status: "online", error: "", engine } as Host,
   {
@@ -54,7 +55,7 @@ export const b3Hosts: Host[] = [
   } as Host,
 ];
 
-export interface B3World {
+export interface UsersWorld {
   me: AdminUser;
   users: AdminUser[];
   teams: Team[];
@@ -63,7 +64,7 @@ export interface B3World {
 }
 
 /** Renders the users routes as `me` with a fake API over `world`. */
-export function b3Render(world: B3World, route: string) {
+export function renderUsers(world: UsersWorld, route: string) {
   const handler: Handler = (url, init) => {
     const [path, qs = ""] = url.split("?");
     const hit = world.extra?.(path, init, new URLSearchParams(qs));
@@ -73,12 +74,13 @@ export function b3Render(world: B3World, route: string) {
       return jsonResponse(200, { user: { id: world.me.id, username: world.me.username, isAdmin: world.me.isAdmin }, csrfToken: "t" });
     if (url === "/api/users" && method === "GET") return jsonResponse(200, world.users);
     if (url === "/api/teams" && method === "GET") return jsonResponse(200, world.teams);
-    if (url === "/api/hosts" && method === "GET") return jsonResponse(200, b3Hosts);
+    if (url === "/api/hosts" && method === "GET") return jsonResponse(200, testHosts);
     return jsonResponse(404, { error: "not found" });
   };
   const fetchFn = mockFetch(handler);
   renderWithProviders(
     <AuthProvider>
+      <ToastArea />
       <Routes>
         <Route path="/settings/users" element={<UsersPage />} />
         <Route path="/settings/users/:userId" element={<UserDetailPage />} />
@@ -92,7 +94,7 @@ export function b3Render(world: B3World, route: string) {
 }
 
 /** The calls made with a method other than GET, as [method, url, body]. */
-export function b3Writes(fetchFn: ReturnType<typeof mockFetch>): [string, string, unknown][] {
+export function writes(fetchFn: ReturnType<typeof mockFetch>): [string, string, unknown][] {
   return fetchFn.mock.calls
     .filter(([, init]) => init?.method && init.method !== "GET")
     .map(([url, init]) => [init!.method!, String(url), init!.body ? JSON.parse(String(init!.body)) : undefined]);

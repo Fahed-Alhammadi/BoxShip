@@ -84,14 +84,13 @@ func (s *server) handleDiskUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hostID := chi.URLParam(r, "hostID")
-	if !truthy(r.URL.Query().Get("refresh")) {
-		s.diskMu.Lock()
-		e, hit := s.diskCache[hostID]
-		s.diskMu.Unlock()
-		if hit && time.Since(e.at) < diskUsageTTL {
-			writeJSON(w, http.StatusOK, e.usage)
-			return
-		}
+	s.diskMu.Lock()
+	e, hit := s.diskCache[hostID]
+	gen := s.diskGen[hostID]
+	s.diskMu.Unlock()
+	if hit && !truthy(r.URL.Query().Get("refresh")) && time.Since(e.at) < diskUsageTTL {
+		writeJSON(w, http.StatusOK, e.usage)
+		return
 	}
 	du, err := api.DiskUsage(r.Context())
 	if err != nil {
@@ -102,7 +101,21 @@ func (s *server) handleDiskUsage(w http.ResponseWriter, r *http.Request) {
 	if s.diskCache == nil {
 		s.diskCache = make(map[string]diskUsageEntry)
 	}
-	s.diskCache[hostID] = diskUsageEntry{at: time.Now(), usage: du}
+	if s.diskGen[hostID] == gen { // else it changed while it was measured
+		s.diskCache[hostID] = diskUsageEntry{at: time.Now(), usage: du}
+	}
 	s.diskMu.Unlock()
 	writeJSON(w, http.StatusOK, du)
+}
+
+// dropDiskUsage forgets a host's measured disk use: something was added or
+// removed, so the next read measures again.
+func (s *server) dropDiskUsage(hostID string) {
+	s.diskMu.Lock()
+	defer s.diskMu.Unlock()
+	delete(s.diskCache, hostID)
+	if s.diskGen == nil {
+		s.diskGen = map[string]uint64{}
+	}
+	s.diskGen[hostID]++
 }

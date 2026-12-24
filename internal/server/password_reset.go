@@ -231,5 +231,7 @@ func (s *server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Logger.Info("password reset with an emailed link", "userId", u.ID, "user", u.Username)
+	s.publishMe(u.ID)
+	s.publishApp(areaUsers) // "must change password" is over
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -37,7 +37,7 @@ describe("TemplateDetailPage", () => {
   it("shows the details and the note as plain text", async () => {
     renderAt(nginxTemplate.id);
     expect(await screen.findByRole("heading", { name: "Nginx" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "App template" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Templates" })).toHaveAttribute("href", "/hosts/local/templates");
     // The note's markup is shown as text, never rendered.
     expect(screen.getByRole("note")).toHaveTextContent("<b>not bold</b> plain text");
     expect(document.querySelector("b")).toBeNull();
@@ -129,7 +129,7 @@ describe("TemplateDetailPage", () => {
 
   it("says when the template is not in the catalogue", async () => {
     renderAt("000000000000");
-    expect(await screen.findByRole("alert")).toHaveTextContent("not in the catalogue");
+    expect(await screen.findByText("This template does not exist any more.")).toBeInTheDocument();
   });
 });
 

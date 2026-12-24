@@ -112,13 +112,13 @@ func TestLivePerUserCap(t *testing.T) {
 	cancels = append(cancels, c)
 	// Live (no user) is only bound by the host and total caps.
 	for range MaxLivePerHost - MaxLivePerUser - 1 {
-		_, c, err := e.c.Live(hosts.LocalID)
+		_, c, err := e.c.LiveUser(hosts.LocalID, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		cancels = append(cancels, c)
 	}
-	if _, _, err := e.c.Live(hosts.LocalID); !errors.Is(err, ErrBusy) {
+	if _, _, err := e.c.LiveUser(hosts.LocalID, 0); !errors.Is(err, ErrBusy) {
 		t.Fatalf("host cap: %v", err)
 	}
 }

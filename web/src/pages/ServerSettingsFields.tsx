@@ -11,7 +11,7 @@ export function NumberField({
   nested,
   onChange,
 }: {
-  def: FieldDef;
+  def: Pick<FieldDef, "label" | "unit" | "hint">;
   value: string;
   bounds: [number, number];
   error?: string;
@@ -63,7 +63,7 @@ export function SwitchField({
   children,
 }: {
   label: string;
-  hint: ReactNode;
+  hint?: ReactNode;
   checked: boolean;
   onChange: (on: boolean) => void;
   children?: ReactNode;
@@ -71,11 +71,12 @@ export function SwitchField({
   const id = useId();
   return (
     <SettingRow
+      inline
       label={label}
       htmlFor={id}
       hintId={`${id}-hint`}
       hint={hint}
-      control={<Switch id={id} checked={checked} aria-describedby={`${id}-hint`} onChange={(e) => onChange(e.target.checked)} />}
+      control={<Switch id={id} checked={checked} aria-describedby={hint ? `${id}-hint` : undefined} onChange={(e) => onChange(e.target.checked)} />}
     >
       {children}
     </SettingRow>

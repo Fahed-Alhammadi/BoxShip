@@ -325,7 +325,7 @@ func TestMetricsLiveRefusals(t *testing.T) {
 	// Too many live views: 1013.
 	var cancels []func()
 	for range metrics.MaxLivePerHost {
-		_, c, err := e.col.Live("local")
+		_, c, err := e.col.LiveUser("local", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
@@ -300,6 +301,7 @@ func TestRecreateNameConflictRollsBack(t *testing.T) {
 
 // Every failure point after the old container is touched rolls back.
 func TestRecreateRollsBackAtEveryStep(t *testing.T) {
+	defer docker.SetStopSettle(-10*time.Second+20*time.Millisecond, time.Minute, 5*time.Millisecond)()
 	cases := []struct {
 		name  string
 		fail  string // FailNth key, failing the 1st call

@@ -67,7 +67,7 @@ func (s *Store) PutChecks(ctx context.Context, hostID string, rows []UpdateCheck
 			seen = append(seen, [2]string{r.ImageRef, r.ImageID})
 		}
 	}
-	return s.putChecks(ctx, hostID, rows, seen, complete, "")
+	return s.putChecks(ctx, hostID, rows, seen, complete, "", time.Time{})
 }
 
 // PutCheckRun stores the results of a check run of a host that saw the
@@ -75,12 +75,14 @@ func (s *Store) PutChecks(ctx context.Context, hostID string, rows []UpdateCheck
 // use, also those the run did not finish): rows of other pairs are deleted
 // (containers gone), the unfinished pairs keep their last result. A run
 // that stopped early therefore cannot leave rows behind, whatever an
-// engine lists from run to run.
-func (s *Store) PutCheckRun(ctx context.Context, hostID string, rows []UpdateCheckRow, seen [][2]string) error {
+// engine lists from run to run. A row checked after the run started is kept
+// too: a check of one image wrote it for a container the run cannot have
+// seen (updated meanwhile). A zero started keeps none.
+func (s *Store) PutCheckRun(ctx context.Context, hostID string, rows []UpdateCheckRow, seen [][2]string, started time.Time) error {
 	if seen == nil {
 		seen = [][2]string{}
 	}
-	return s.putChecks(ctx, hostID, rows, seen, true, "")
+	return s.putChecks(ctx, hostID, rows, seen, true, "", started)
 }
 
 // PutRefChecks stores the results of a check of one image reference on a
@@ -96,18 +98,30 @@ func (s *Store) PutRefChecks(ctx context.Context, hostID, ref string, rows []Upd
 	for _, r := range rows {
 		seen = append(seen, [2]string{r.ImageRef, r.ImageID})
 	}
-	return s.putChecks(ctx, hostID, rows, seen, true, ref)
+	return s.putChecks(ctx, hostID, rows, seen, true, ref, time.Time{})
 }
 
 // putChecks upserts rows; with prune, the host's rows (of onlyRef, when
-// set) whose pair is not in seen are deleted. Every write then keeps at
-// most MaxCheckRowsPerHost rows per host, evicting the oldest checks.
-func (s *Store) putChecks(ctx context.Context, hostID string, rows []UpdateCheckRow, seen [][2]string, prune bool, onlyRef string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+// set) whose pair is not in seen are deleted, except those checked after
+// started (when set). Every write then keeps at most MaxCheckRowsPerHost
+// rows per host, evicting the oldest checks. Nothing is stored for a host
+// that was removed meanwhile.
+func (s *Store) putChecks(ctx context.Context, hostID string, rows []UpdateCheckRow, seen [][2]string, prune bool, onlyRef string, started time.Time) error {
+	err := s.withWriteTx(ctx, func(tx *sql.Tx) error {
+		// Error rows and the prune read first: take the write lock before
+		// (see withWriteTx).
+		if err := lockHostRow(ctx, tx, hostID); err != nil {
+			return err
+		}
+		return putChecksTx(ctx, tx, hostID, rows, seen, prune, onlyRef, started)
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil
 	}
-	defer tx.Rollback()
+	return err
+}
+
+func putChecksTx(ctx context.Context, tx *sql.Tx, hostID string, rows []UpdateCheckRow, seen [][2]string, prune bool, onlyRef string, started time.Time) error {
 	keep := make(map[[2]string]bool, len(seen))
 	for _, k := range seen {
 		keep[k] = true
@@ -165,6 +179,10 @@ func (s *Store) putChecks(ctx context.Context, hostID string, rows []UpdateCheck
 			q += ` AND image_ref = ?`
 			args = append(args, onlyRef)
 		}
+		if !started.IsZero() {
+			q += ` AND checked_at <= ?`
+			args = append(args, started.Unix())
+		}
 		existing, err := tx.QueryContext(ctx, q, args...)
 		if err != nil {
 			return fmt.Errorf("put checks: %w", err)
@@ -197,7 +215,7 @@ func (s *Store) putChecks(ctx context.Context, hostID string, rows []UpdateCheck
 		ORDER BY checked_at DESC, image_ref, image_id LIMIT -1 OFFSET ?)`, hostID, hostID, MaxCheckRowsPerHost); err != nil {
 		return fmt.Errorf("put checks: cap: %w", err)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // Checks returns a host's check results, by image reference and image ID.
@@ -229,20 +247,16 @@ func (s *Store) Checks(ctx context.Context, hostID string) ([]UpdateCheckRow, er
 
 // Ignore hides "update available" for digest of ref (the normalised
 // reference, "docker.io/library/nginx:1.27") on a host; by is the user (0 =
-// unknown). Ignoring twice is not an error.
+// unknown; one deleted meanwhile is stored as unknown). Ignoring twice is not an error.
 func (s *Store) Ignore(ctx context.Context, hostID, ref, digest string, by int64) error {
-	var user any
-	if by > 0 {
-		user = by
-	}
 	// One statement, so SQLite takes the write lock first and a concurrent
 	// writer makes it wait (busy_timeout). A transaction that read first
 	// would be refused at once when another writer committed in between.
 	res, err := s.db.ExecContext(ctx, `INSERT INTO update_ignores (host_id, image_ref, digest, created_by, created_at)
-		SELECT ?, ?, ?, ?, ?
+		SELECT ?, ?, ?, (SELECT id FROM users WHERE id = ?), ?
 		WHERE NOT EXISTS (SELECT 1 FROM update_ignores WHERE host_id = ? AND image_ref = ? AND digest = ?)
 		  AND (SELECT COUNT(*) FROM update_ignores WHERE host_id = ?) < ?`,
-		hostID, ref, digest, user, time.Now().Unix(),
+		hostID, ref, digest, by, time.Now().Unix(),
 		hostID, ref, digest,
 		hostID, MaxIgnoresPerHost)
 	if err != nil {

@@ -43,7 +43,7 @@ func TestScheduledResultOnlyFromSchedule(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.clock.add(2 * time.Minute)
-	if err := e.c.CheckAll(ctx); err != nil {
+	if err := e.checkAll(ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.add(time.Minute)

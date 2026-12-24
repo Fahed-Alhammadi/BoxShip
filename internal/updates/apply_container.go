@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"time"
 
 	"github.com/distribution/reference"
 
@@ -99,6 +100,7 @@ func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r Container
 	if !validate.Digest(r.Digest) {
 		return JobFailed, fmt.Errorf("invalid digest %q", r.Digest)
 	}
+	u.recoverFirst(ctx, h.ID, r.Container)
 	t, d, err := u.checkContainer(ctx, h, api, r.Container)
 	if err != nil {
 		return JobFailed, err
@@ -154,7 +156,7 @@ func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r Container
 		return JobFailed, err
 	}
 	te := planEntry{Kind: planTag, Ref: t.Ref, Before: before, After: newID}
-	ce := planEntry{Kind: planContainer, Name: t.Name, OldID: t.ID, Before: oldID, After: newID, WasRunning: isRunning(d)}
+	ce := planEntry{Kind: planContainer, Name: t.Name, OldID: t.ID, Before: oldID, After: newID, WasRunning: isRunning(d), StartedAt: startedAt(d)}
 	if err := u.addPlan(ctx, j, te); err != nil {
 		u.unpin(ctx, j, api, pe, prev)
 		return JobFailed, err
@@ -179,7 +181,7 @@ func (u *Updater) updateContainer(ctx context.Context, j *JobHandle, r Container
 	j.Log(LevelInfo, "Container %s runs the new image (%s)", t.Name, shortID(newCID))
 	u.keepRollback(ctx, j, api, store.RollbackRow{
 		HostID: h.ID, Kind: store.RollbackContainer, Target: t.Name, ImageRef: t.Ref,
-		OldImageID: oldID, NewImageID: newID, NewDigest: r.Digest, RollbackTag: tag,
+		OldImageID: oldID, NewImageID: newID, NewDigest: r.Digest, RollbackTag: tag, JobID: j.ID(),
 	}, prev)
 	out.next = newID
 	return JobDone, nil
@@ -191,7 +193,65 @@ func isRunning(d docker.ContainerDetails) bool {
 	if st == "" {
 		st = d.Summary.State
 	}
-	return st == "running" || st == "paused" || st == "restarting"
+	return isUp(st)
+}
+
+// startedAt is when a container was last started (nil: unknown).
+func startedAt(d docker.ContainerDetails) *time.Time {
+	if d.State.StartedAt.IsZero() {
+		return nil
+	}
+	t := d.State.StartedAt
+	return &t
+}
+
+// recordingAPI saves the new container's ID in the plan as soon as it
+// exists, so recovery can tell it from one the user created.
+type recordingAPI struct {
+	docker.API
+	created func(ctx context.Context, id string)
+}
+
+func (a recordingAPI) CreateContainer(ctx context.Context, req docker.CreateRequest) (string, []string, error) {
+	id, warnings, err := a.API.CreateContainer(ctx, req)
+	if err == nil {
+		a.created(ctx, id)
+	}
+	return id, warnings, err
+}
+
+// recording is api for a docker.Recreate of j's plan.
+func (u *Updater) recording(j *JobHandle, api docker.API) docker.API {
+	return recordingAPI{API: api, created: func(ctx context.Context, id string) {
+		if err := u.addPlan(ctx, j, planEntry{Kind: planCreated, NewID: id}); err != nil {
+			u.cfg.Logger.Warn("update plan: new container", "job", j.ID(), "err", err)
+		}
+	}}
+}
+
+// restored reports whether the container a failed docker.Recreate worked on
+// is back as it was. When that cannot be said (the host does not answer, or
+// the engine may still be stopping it) the plan stays open for recovery.
+func (u *Updater) restored(ctx context.Context, j *JobHandle, api docker.API, id string, wasRunning bool, err error) bool {
+	var re *docker.RecreateError
+	if !errors.As(err, &re) {
+		return true // it never began
+	}
+	if re.RestoreErr != nil {
+		u.leaveOpen(j)
+		return false
+	}
+	if re.Step == "check" || strings.HasPrefix(re.Step, "pull ") || !wasRunning {
+		return true
+	}
+	ctx, cancel := detached(ctx, undoTimeout)
+	defer cancel()
+	d, ierr := api.InspectContainer(ctx, id)
+	up := ierr == nil && isRunning(d)
+	if !up || re.Step == "stop" {
+		u.leaveOpen(j)
+	}
+	return up
 }
 
 // recreate replaces container t (inspected as d) with one created from
@@ -224,17 +284,20 @@ func (u *Updater) recreate(ctx context.Context, j *JobHandle, api docker.API, t 
 	}
 	j.Stage(stage, stages, "Replacing the container")
 	j.Log(LevelInfo, "Recreating %s (the old container stays until the new one is verified)", t.Name)
-	newCID, warnings, err := docker.Recreate(ctx, api, t.ID, spec, docker.RecreateOptions{Force: force, Verify: verify})
+	newCID, warnings, err := docker.Recreate(ctx, u.recording(j, api), t.ID, spec, docker.RecreateOptions{Force: force, Verify: verify})
 	for _, w := range warnings {
 		j.Log(LevelWarn, "%s", w)
 	}
 	if err != nil {
+		back := u.restored(ctx, j, api, t.ID, isRunning(d), err)
 		var re *docker.RecreateError
 		switch {
 		case errors.As(err, &re) && re.RestoreErr != nil:
 			return "", JobFailed, err
 		case errors.As(err, &re) && re.Step == "check":
 			return "", JobFailed, err // nothing was touched
+		case re != nil && !back:
+			return "", JobFailed, fmt.Errorf("%w; it could not be confirmed that the previous container runs again", err)
 		case re != nil:
 			return "", JobRolledBack, err
 		default:
@@ -255,6 +318,9 @@ func (u *Updater) undoTag(ctx context.Context, j *JobHandle, api docker.API, e p
 	defer cancel()
 	if err := restoreTag(ctx, api, e.Ref, e.Before, e.After); err != nil {
 		j.Log(LevelError, "Could not put %s back: %v", e.Ref, err)
+		if !errors.Is(err, errTagChanged) {
+			u.leaveOpen(j)
+		}
 		return JobFailed, fmt.Errorf("%w; putting %s back also failed: %v", cause, e.Ref, err)
 	}
 	if e.Before == "" {
@@ -275,6 +341,7 @@ func (u *Updater) keepRollback(ctx context.Context, j *JobHandle, api docker.API
 		if prev != nil && u.cfg.Store != nil {
 			_ = u.cfg.Store.DeleteRollback(ctx, prev.ID)
 		}
+		defer u.dropPrevious(ctx, j, api, prev, row)
 		switch err := dropRecorded(ctx, api, row); {
 		case errors.Is(err, ErrImageInUse):
 			j.Log(LevelInfo, "The previous image %s stays: %v", shortID(row.OldImageID), err)
@@ -292,6 +359,17 @@ func (u *Updater) keepRollback(ctx context.Context, j *JobHandle, api docker.API
 	}
 	j.Log(LevelInfo, "The previous image is kept as %s until %s", row.RollbackTag,
 		row.CreatedAt.Add(keep).Format("2006-01-02 15:04 UTC"))
+	u.dropPrevious(ctx, j, api, prev, row)
+}
+
+// dropPrevious removes the image the replaced record prev kept.
+func (u *Updater) dropPrevious(ctx context.Context, j *JobHandle, api docker.API, prev *store.RollbackRow, row store.RollbackRow) {
+	switch err := dropEarlier(ctx, api, prev, row); {
+	case errors.Is(err, ErrImageInUse):
+		j.Log(LevelInfo, "The image kept before that, %s, stays: %v", shortDigest(prev.OldImageID), err)
+	case err != nil:
+		j.Log(LevelWarn, "Could not remove the image kept before that, %s: %v", shortDigest(prev.OldImageID), err)
+	}
 }
 
 // rollbackFor returns the rollback record of a target, or nil.

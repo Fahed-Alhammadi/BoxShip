@@ -22,12 +22,14 @@ rm -rf "$RUN"
 mkdir -p "$RUN"/{server,agent,stacks,stacks-nas,bin,logs}
 cd "$RUN"
 
-sed "s|@STACK_DIRS@|$RUN/stacks $RUN/stacks-nas|" "$RIG/tools/docker.in" > bin/docker
+sed "s|@RUN@|$RUN|" "$RIG/tools/docker.in" > bin/docker
 chmod +x bin/docker
 
+# Each in a process group of its own and without a terminal: they outlive the shell.
+set -m
 start() { # name, command...
   local name="$1"; shift
-  "$@" > "logs/$name.log" 2>&1 &
+  nohup "$@" </dev/null > "logs/$name.log" 2>&1 &
   echo "$! $name" >> pids
 }
 start engine-atlas "$WORK/bin/fakeengine" -profile atlas -sock l.sock -proc proc-atlas -mountinfo mi-atlas \
@@ -39,11 +41,6 @@ for s in l.sock n.sock proc-atlas/stat proc-nas/stat mi-atlas mi-nas; do
   [ -e "$s" ] || { echo "fake engine did not create $s (see run/logs)" >&2; exit 1; }
 done
 
-start server env -i HOME="$RUN/server" TMPDIR="${TMPDIR:-/tmp}" PATH="$RUN/bin:/usr/bin:/bin" \
-  BOXSHIP_DATA_DIR=./server BOXSHIP_LISTEN="127.0.0.1:$PORT" BOXSHIP_DOCKER_HOST=unix://l.sock \
-  BOXSHIP_STACKS_DIR="$RUN/stacks" BOXSHIP_ADMIN_USERNAME=admin BOXSHIP_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-  BOXSHIP_RIG_PROC="$RUN/proc-atlas" BOXSHIP_RIG_MOUNTINFO="$RUN/mi-atlas" \
-  "$WORK/bin/boxship" server
-for _ in $(seq 100); do curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break; sleep 0.1; done
-curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null || { echo "server did not start (run/logs/server.log)" >&2; tail -20 logs/server.log >&2; exit 1; }
+set +m
+WORK="$WORK" RIG_PORT="$PORT" "$RIG/start-server.sh"
 echo "rig up: http://127.0.0.1:$PORT  (admin / $ADMIN_PASSWORD); next: node seed.mjs"

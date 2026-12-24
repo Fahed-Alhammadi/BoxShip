@@ -63,6 +63,6 @@ describe("GpuCard", () => {
   it("shows a failed check", async () => {
     mockFetch(() => jsonResponse(502, { error: "engine unreachable" }));
     renderWithProviders(<GpuCard hostId="h1" />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("engine unreachable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Engine unreachable");
   });
 });

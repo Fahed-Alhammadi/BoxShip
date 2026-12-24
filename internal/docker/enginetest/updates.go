@@ -84,13 +84,6 @@ func (e *Engine) Pulls() []string {
 	return slices.Clone(e.pulls)
 }
 
-// Tags returns every tag request as "<image> <repo>:<tag>".
-func (e *Engine) Tags() []string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return slices.Clone(e.tags)
-}
-
 func (e *Engine) updateRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /distribution/{rest...}", e.distribution)
 	mux.HandleFunc("GET /images/{rest...}", e.imageInspect)
@@ -200,7 +193,6 @@ func (e *Engine) imageTag(w http.ResponseWriter, r *http.Request) {
 		notFound(w, "image: "+ref)
 		return
 	}
-	e.tags = append(e.tags, e.images[i].ID+" "+tag)
 	for j := range e.images {
 		e.images[j].RepoTags = slices.DeleteFunc(e.images[j].RepoTags, func(t string) bool { return t == tag })
 	}

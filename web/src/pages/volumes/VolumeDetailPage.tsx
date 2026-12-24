@@ -2,27 +2,40 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { shortVolumeName, useVolume, volumeApi, volumesKey } from "../../api/volumes";
+import { useHost } from "../../api/hosts";
+import { useActionsBlocked } from "../../api/live";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { NotFound } from "../../components/LoadFailed";
+import { DetailState, isGone } from "../../components/DetailState";
 import { FileBrowser } from "../../components/FileBrowser";
 import { JsonView } from "../../components/JsonView";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
-import { Trash2 } from "lucide-react";
-import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts, When } from "../../components/ui";
+import { Box, Trash2 } from "lucide-react";
+import { useMounted } from "../../components/useMounted";
+import { Badge, Button, Card, DetailHeader, ErrorBanner, Facts, panelClass, SkeletonLines, table, When } from "../../components/ui";
+import { toast } from "../../toast";
 
 const TABS = [
-  { id: "info", label: "Info" },
+  { id: "info", label: "Overview" },
   { id: "files", label: "Files" },
   { id: "inspect", label: "Inspect" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-function MapList({ map }: { map: Record<string, string> | null | undefined }) {
+const mono = "font-mono text-code [overflow-wrap:anywhere]";
+
+/** Name and value pairs in a card of their own; nothing when there are none. */
+function MapCard({ title, map }: { title: string; map: Record<string, string> | null | undefined }) {
   const entries = Object.entries(map ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  if (entries.length === 0) return <p className="text-sm text-muted">None.</p>;
-  return <Facts rows={entries.map(([k, v]) => [k, <span className="font-mono text-code break-all">{v}</span>])} />;
+  if (entries.length === 0) return null;
+  return (
+    <Card title={title}>
+      <Facts rows={entries.map(([k, v]) => [k, <span className={mono}>{v}</span>])} />
+    </Card>
+  );
 }
 
-/** Volume detail with tabs Info · Files · Inspect; folder in ?path= (M2 plan Tasks 14-15). */
+/** Volume detail with tabs Overview · Files · Inspect; folder in ?path= (M2 plan Tasks 14-15). */
 export function VolumeDetailPage() {
   const { hostId = "", name = "" } = useParams();
   const navigate = useNavigate();
@@ -36,13 +49,22 @@ export function VolumeDetailPage() {
   const list = `/hosts/${encodeURIComponent(hostId)}/volumes`;
   const containers = `/hosts/${encodeURIComponent(hostId)}/containers`;
 
+  const { host } = useHost(hostId);
+  const away = useActionsBlocked(host);
+  const mounted = useMounted();
+
   const remove = useMutation({
-    mutationFn: () => volumeApi.remove(hostId, name),
-    onSuccess: () => {
+    mutationFn: (v: { name: string; shown: string }) => volumeApi.remove(hostId, v.name),
+    onMutate: () => setError(null),
+    onSuccess: (_d, v) => {
+      toast(`Removed the volume ${v.shown}.`);
+      if (mounted.current && v.name === name) navigate(list);
       void qc.invalidateQueries({ queryKey: volumesKey(hostId) });
-      navigate(list);
     },
-    onError: (e) => setError(e.message),
+    onError: (e, v) => {
+      if (mounted.current && v.name === name) setError(e.message);
+      else toast(`Could not remove the volume ${v.shown}: ${e.message}`, { tone: "bad" });
+    },
   });
 
   function navigatePath(p: string) {
@@ -54,61 +76,76 @@ export function VolumeDetailPage() {
     });
   }
 
+  if (q.error && !q.data) return <NotFound q={q} kind="volume" back={{ to: list, label: "Volumes" }} all="All volumes" />;
   const v = q.data;
+  const gone = isGone(q);
+  const none = v ? [Object.keys(v.options ?? {}).length === 0 && "driver options", Object.keys(v.labels ?? {}).length === 0 && "labels"].filter(Boolean).join(" or ") : "";
   return (
     <section className="space-y-4">
       <DetailHeader
+        sticky
+        oneAction
         back={{ to: list, label: "Volumes" }}
-        title={
-          <span className="font-mono" title={name}>
-            {v ? shortVolumeName(v) : name}
-          </span>
-        }
+        title={<span title={name}>{v ? shortVolumeName(v) : name}</span>}
         badges={
           v && (
             <>
-              {v.usedBy.length > 0 ? <Badge tone="ok">In use</Badge> : <Badge tone="idle">Unused</Badge>}
+              {gone ? (
+                <Badge tone="idle">Removed</Badge>
+              ) : v.usedBy.length > 0 ? (
+                <Badge tone="ok">In use</Badge>
+              ) : (
+                <Badge tone="idle">Unused</Badge>
+              )}
               {v.anonymous && <Badge tone="idle">Anonymous</Badge>}
             </>
           )
         }
-        subtitle={v && <span className="font-mono text-code">{v.driver}</span>}
+        subtitle={v ? `Driver ${v.driver}` : <span className="invisible">Driver</span>}
         actions={
-          v && (
-            <Button variant="danger" onClick={() => setRemoving(true)} disabled={remove.isPending}>
+          v &&
+          !gone && (
+            <Button variant="danger" onClick={() => setRemoving(true)} disabled={remove.isPending || away !== ""} title={away || "Remove"}>
               <Trash2 aria-hidden="true" />
-              Remove
+              <span className="max-sm:sr-only">{remove.isPending ? "Removing…" : "Remove"}</span>
             </Button>
           )
         }
       />
-      {q.error && <ErrorBanner>{q.error.message}</ErrorBanner>}
+      <DetailState q={q} noun="volume" list={list} all="All volumes" />
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
+      {q.isPending && <SkeletonLines className={panelClass} />}
       {v && (
-        <>
+        <div>
           <Tabs tabs={TABS} active={tab} onChange={setTab} label="Volume sections" />
           <TabPanel active={tab}>
             {tab === "info" && (
               <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-                <Card title="Volume">
-                  <Facts
-                    rows={[
-                      ["Name", <span className="font-mono text-code break-all">{v.name}</span>],
-                      ["Driver", v.driver],
-                      ["Scope", v.scope],
-                      ["Mount point", <span className="font-mono text-code break-all">{v.mountpoint}</span>],
-                      ["Created", <When iso={v.created} />],
-                    ]}
-                  />
-                </Card>
-                <Card title="Used by">
+                <div className="min-w-0 space-y-4">
+                  <Card title="Details">
+                    <Facts
+                      known
+                      rows={[
+                        ["Name", <span className={mono}>{v.name}</span>],
+                        ["Scope", v.scope],
+                        ["Mount point", v.mountpoint && <span className={mono}>{v.mountpoint}</span>],
+                        ["Created", v.created && <When iso={v.created} />],
+                      ]}
+                    />
+                  </Card>
+                  <MapCard title="Driver options" map={v.options} />
+                  <MapCard title="Labels" map={v.labels} />
+                  {none && <p className="px-1 text-xs text-muted">This volume has no {none}.</p>}
+                </div>
+                <Card title="Used by" flush>
                   {v.usedBy.length === 0 ? (
-                    <p className="text-sm text-muted">No container uses this volume.</p>
+                    <p className="px-4 py-3 text-sm text-muted">No container uses this volume.</p>
                   ) : (
-                    <ul className="space-y-1 text-sm">
+                    <ul className="divide-y divide-line text-sm">
                       {v.usedBy.map((c) => (
-                        <li key={c}>
-                          <Link to={`${containers}/${encodeURIComponent(c)}`} className="font-medium text-accent hover:underline">
+                        <li key={c} className="flex min-h-10 items-center gap-2.5 px-4">
+                          <Box aria-hidden="true" className="size-4 shrink-0 text-muted" strokeWidth={1.5} />
+                          <Link to={`${containers}/${encodeURIComponent(c)}`} className={`min-w-0 truncate ${table.name}`} title={c}>
                             {c}
                           </Link>
                         </li>
@@ -116,18 +153,12 @@ export function VolumeDetailPage() {
                     </ul>
                   )}
                 </Card>
-                <Card title="Driver options">
-                  <MapList map={v.options} />
-                </Card>
-                <Card title="Labels">
-                  <MapList map={v.labels} />
-                </Card>
               </div>
             )}
             {tab === "files" && (
-              <div className="space-y-3">
-                <p className="text-xs text-muted">Read-only. Files are read by a short-lived, locked-down helper container.</p>
+              <div className="space-y-2">
                 <FileBrowser hostId={hostId} volume={name} path={path} onNavigate={navigatePath} />
+                <p className="px-1 text-xs text-muted">Read-only. Files are read by a short-lived, locked-down helper container.</p>
               </div>
             )}
             {tab === "inspect" && (
@@ -136,9 +167,9 @@ export function VolumeDetailPage() {
               </Card>
             )}
           </TabPanel>
-        </>
+        </div>
       )}
-      {removing && v && (
+      {removing && v && !gone && (
         <ConfirmDialog
           title={`Remove volume ${shortVolumeName(v)}?`}
           confirmLabel="Remove"
@@ -146,7 +177,7 @@ export function VolumeDetailPage() {
           onCancel={() => setRemoving(false)}
           onConfirm={() => {
             setRemoving(false);
-            remove.mutate();
+            remove.mutate({ name, shown: shortVolumeName(v) });
           }}
         >
           <p>Its data is deleted for good.</p>

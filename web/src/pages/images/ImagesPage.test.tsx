@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
+import { HostAwayContext } from "../../components/hostAway";
 import { ImagesPage } from "./ImagesPage";
 import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
 import type { ImageSummary } from "../../api/images";
@@ -157,5 +158,47 @@ describe("ImagesPage", () => {
       "/hosts/local/images?pull=1",
     );
     expect(await screen.findByRole("dialog", { name: "Pull an image" })).toBeInTheDocument();
+  });
+
+  it("adds a tag with Enter, and not while the field is empty", async () => {
+    const fetchFn = mockFetch((_url, init) => (init.method === "POST" ? jsonResponse(204) : jsonResponse(200, images)));
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Tag busybox:latest" }));
+    const field = screen.getByRole("textbox", { name: "New tag" });
+    expect(screen.getByRole("button", { name: "Add tag" })).toBeDisabled();
+    await user.type(field, "{Enter}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.type(field, "t95/bb:two{Enter}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fetchFn.mock.calls.filter(([, i]) => i?.method === "POST")).toHaveLength(1);
+  });
+
+  it("says what failed in place of the list, and reads it again", async () => {
+    let down = true;
+    mockFetch((url) => (url.endsWith("/images") && down ? jsonResponse(500, { error: "the engine did not answer" }) : jsonResponse(200, images)));
+    renderPage();
+    const user = userEvent.setup();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the imagesThe engine did not answer.");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText(/All images/)).not.toBeInTheDocument();
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("nginx:1.27")).toBeInTheDocument();
+  });
+
+  it("is quiet while the agent has not connected yet", async () => {
+    mockFetch(() => jsonResponse(503, { error: "waiting for the agent to connect" }));
+    renderWithProviders(
+      <HostAwayContext value="new">
+        <Routes>
+          <Route path="/hosts/:hostId/images" element={<ImagesPage />} />
+        </Routes>
+      </HostAwayContext>,
+      "/hosts/local/images",
+    );
+    expect(await screen.findByText("Shows up once the agent connects.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/waiting for the agent/i)).not.toBeInTheDocument();
   });
 });

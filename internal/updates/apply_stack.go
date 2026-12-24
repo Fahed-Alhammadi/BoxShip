@@ -113,6 +113,7 @@ func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest,
 	if len(r.Services) > MaxStackServices {
 		return JobFailed, fmt.Errorf("at most %d services per update", MaxStackServices)
 	}
+	u.recoverFirst(ctx, h.ID, "")
 	services, list, err := stackServices(ctx, api, r.Stack)
 	if err != nil {
 		return JobFailed, err
@@ -173,6 +174,8 @@ func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest,
 	}
 
 	// Group by image reference: a reference shared by two services moves once.
+	// oldID is the image of a service that was asked for: one that was only
+	// added may run the new image already.
 	plans := map[string]*stackPlan{}
 	names := sortedKeys(selected)
 	for _, name := range names {
@@ -191,6 +194,9 @@ func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest,
 		default:
 			if p.oldID != svc.imageID {
 				j.Log(LevelWarn, "Services %s and %s run different images of %s; both go to the new one", p.services[0], name, key)
+			}
+			if _, asked := r.Services[p.services[0]]; !asked && r.Services[name] != "" {
+				p.oldID = svc.imageID
 			}
 			p.services = append(p.services, name)
 		}
@@ -268,13 +274,29 @@ func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest,
 			unpinAll(nil)
 			return JobFailed, err
 		}
-		if newID == p.oldID {
-			j.Log(LevelInfo, "%s: the pulled image is the one already running", ref)
-			for _, s := range p.services {
+		// Services that run the pulled image already have nothing to do: no
+		// pin and no rollback record, which would name the new image.
+		var outdated, current []string
+		for _, s := range p.services {
+			if services[s].imageID == newID {
 				skipped[s] = true
+				current = append(current, s)
+			} else {
+				outdated = append(outdated, s)
 			}
+		}
+		if len(outdated) == 0 {
+			j.Log(LevelInfo, "%s: the pulled image is the one already running", ref)
 			continue
 		}
+		if len(current) > 0 {
+			j.Log(LevelInfo, "Already on the new image of %s: %s. If this update fails, that goes back too: the services share the tag",
+				ref, strings.Join(current, ", "))
+		}
+		if p.oldID == newID {
+			p.oldID = services[outdated[0]].imageID // what a failed deploy puts back
+		}
+		p.services = outdated
 		newIDs[ref] = newID
 	}
 	pcancel()
@@ -328,7 +350,7 @@ func (u *Updater) updateStack(ctx context.Context, j *JobHandle, r StackRequest,
 		for _, s := range p.services {
 			u.keepRollback(ctx, j, api, store.RollbackRow{
 				HostID: h.ID, Kind: store.RollbackStack, Target: r.Stack, Service: s, ImageRef: ref,
-				OldImageID: services[s].imageID, NewImageID: newID, NewDigest: p.digest, RollbackTag: pins[s].entry.Ref,
+				OldImageID: services[s].imageID, NewImageID: newID, NewDigest: p.digest, RollbackTag: pins[s].entry.Ref, JobID: j.ID(),
 			}, pins[s].prev)
 		}
 	}
@@ -359,7 +381,8 @@ func (u *Updater) applyMoves(ctx context.Context, j *JobHandle, api docker.API, 
 // to the images the services ran, the stack is deployed again and waited
 // for, then each tag goes back to exactly what it was before the job. The
 // job is rolled-back only when all of that worked; otherwise it is failed
-// and the error says what is left to do.
+// and the error says what is left to do. When the deploy was refused before
+// it started, only the tags go back.
 func (u *Updater) deploy(ctx context.Context, j *JobHandle, api docker.API, stack string, moves []tagMove,
 	want map[string]string, running map[string]bool, redeploy RedeployFunc, isRollback bool) (JobStatus, error) {
 	// An update downloads first (stage 1 of 3); a rollback has the images.
@@ -381,6 +404,15 @@ func (u *Updater) deploy(ctx context.Context, j *JobHandle, api docker.API, stac
 		return JobDone, nil
 	}
 	j.Log(LevelError, "%s", err)
+	if errors.Is(err, ErrDeployRefused) {
+		// The containers still run what they ran: only the tags moved.
+		j.Stage(stages, stages, "Putting the image tags back")
+		status := JobFailed
+		for i := len(moves) - 1; i >= 0; i-- {
+			status, err = u.undoTag(ctx, j, api, planEntry{Ref: moves[i].ref, Before: moves[i].before, After: moves[i].to}, status, err)
+		}
+		return status, err
+	}
 	what := "the update"
 	if isRollback {
 		what = "the rollback"
@@ -393,6 +425,9 @@ func (u *Updater) deploy(ctx context.Context, j *JobHandle, api docker.API, stac
 	for i := len(moves) - 1; i >= 0; i-- {
 		m := moves[i]
 		if rerr := restoreTag(uctx, api, m.ref, m.run, m.to); rerr != nil {
+			if !errors.Is(rerr, errTagChanged) {
+				u.leaveOpen(j)
+			}
 			problems = append(problems, fmt.Sprintf("putting %s back failed: %v", m.ref, rerr))
 		}
 	}
@@ -418,6 +453,9 @@ func (u *Updater) deploy(ctx context.Context, j *JobHandle, api docker.API, stac
 			continue
 		}
 		if rerr := restoreTag(uctx, api, m.ref, m.before, m.run); rerr != nil {
+			if !errors.Is(rerr, errTagChanged) {
+				u.leaveOpen(j)
+			}
 			problems = append(problems, fmt.Sprintf("putting %s back failed: %v", m.ref, rerr))
 		}
 	}

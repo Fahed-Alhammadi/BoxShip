@@ -20,17 +20,22 @@ import {
   type AdminUser,
 } from "../../api/users";
 import { Avatar } from "../../components/Avatar";
+import { FieldsChanged } from "../../components/ChangedMeanwhile";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HostPicker } from "../../components/HostPicker";
-import { SettingsHeader, settingsPage } from "../../components/SettingsList";
-import { Badge, Button, ErrorBanner, Loading } from "../../components/ui";
+import { NotFound } from "../../components/LoadFailed";
+import { ActionPanel, FormSection, PanelFoot, SettingsHeader, settingsPage, SettingsState } from "../../components/SettingsList";
+import { Badge, Button, LineSkeleton } from "../../components/ui";
+import { pick, useFormDraft } from "../../components/useFormDraft";
+import { useFormsGuard, useReportDirty, type ReportDirty } from "../../components/useUnsavedGuard";
 import {
   AdminOnlyNote,
   errorMessage,
   Field,
   FormDialog,
   isStaleList,
-  Section,
+  pickList,
+  say,
   STALE_LIST_MESSAGE,
   Switch,
   TypeToConfirmDialog,
@@ -40,71 +45,92 @@ import {
 
 const PARENT = { to: "/settings/users", label: "Users & teams" };
 
-/** Runs one request at a time and keeps its error and a short success notice. */
+/** Runs one request at a time and says how it went. `failed` may take the error over (a field that shows it). */
 function useAction() {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  async function run(fn: () => Promise<unknown>, done?: string): Promise<boolean> {
+  async function run(fn: () => Promise<unknown>, done?: string, failed?: (err: unknown) => boolean): Promise<boolean> {
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       await fn();
-      if (done) setNotice(done);
+      if (done) say(done);
       return true;
     } catch (err) {
-      setError(isStaleList(err) ? STALE_LIST_MESSAGE : errorMessage(err));
+      if (!failed?.(err)) say(isStaleList(err) ? STALE_LIST_MESSAGE : errorMessage(err), false);
       return false;
     } finally {
       setBusy(false);
     }
   }
-  return { busy, error, notice, run, notify: setNotice, clearError: () => setError(null) };
+  return { busy, run };
 }
 
 type Action = ReturnType<typeof useAction>;
 
-function RenameForm({ user, action, refresh }: { user: AdminUser; action: Action; refresh: () => void }) {
-  const [name, setName] = useState(user.username);
+interface FormProps {
+  user: AdminUser;
+  action: Action;
+  refresh: () => Promise<unknown>;
+  report: ReportDirty;
+}
+
+function RenameForm({ user, action, refresh, report }: FormProps) {
+  const draft = useFormDraft({ name: user.username });
+  const { name } = draft.value;
+  useReportDirty(report, "username", name.trim() !== user.username);
+  const conflict = !action.busy && draft.conflicts.length > 0;
   const [error, setError] = useState<string | null>(null);
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (action.busy || conflict) return;
     const trimmed = name.trim();
     const bad = usernameError(trimmed);
     if (bad) return setError(bad);
     if (trimmed === user.username) return;
-    void action.run(() => updateUser(user, { username: trimmed }), "Username changed.").then(refresh);
+    void action
+      .run(async () => {
+        await updateUser(user, { username: trimmed });
+        await refresh();
+        draft.saved({ name }, { name: trimmed });
+      }, "Username changed.")
+      .then((ok) => ok || refresh());
   }
   return (
-    <form onSubmit={submit} noValidate className="space-y-2">
+    <form onSubmit={submit} noValidate className="space-y-3 sm:max-w-md">
       <Field
         label="Username"
         value={name}
         onChange={(v) => {
-          setName(v);
+          draft.set({ name: v });
           setError(null);
         }}
         error={error}
         trailing={
-          <Button type="submit" disabled={action.busy || name.trim() === user.username}>
+          <Button type="submit" disabled={action.busy || conflict || name.trim() === user.username}>
             Rename
           </Button>
         }
       />
+      {conflict && (
+        <FieldsChanged fields={[`The username is now ${user.username}`]} onTheirs={draft.takeTheirs} onMine={draft.keepMine} />
+      )}
     </form>
   );
 }
 
+const PROFILE_LABELS = { firstName: "First name", lastName: "Last name", email: "Email" };
+
 /** First name, last name and email address: saved together, each optional. */
-function ProfileForm({ user, action, refresh }: { user: AdminUser; action: Action; refresh: () => void }) {
-  const [form, setForm] = useState({ firstName: user.firstName, lastName: user.lastName, email: user.email });
+function ProfileForm({ user, action, refresh, report }: FormProps) {
+  const draft = useFormDraft({ firstName: user.firstName, lastName: user.lastName, email: user.email });
+  const form = draft.value;
+  const conflicts = action.busy ? [] : draft.conflicts;
   const [errors, setErrors] = useState<Partial<Record<keyof typeof form, string | null>>>({});
   const trimmed = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim() };
-  const changed =
-    trimmed.firstName !== user.firstName || trimmed.lastName !== user.lastName || trimmed.email !== user.email;
+  // Only what this admin changed is sent, so another change is never put back.
+  const changed = draft.changed.filter((k) => trimmed[k] !== user[k]);
+  useReportDirty(report, "profile", changed.length > 0);
   const set = (k: keyof typeof form, v: string) => {
-    setForm((f) => ({ ...f, [k]: v }));
+    draft.set({ [k]: v });
     setErrors((e) => ({ ...e, [k]: null }));
   };
   async function submit(e: FormEvent) {
@@ -115,42 +141,59 @@ function ProfileForm({ user, action, refresh }: { user: AdminUser; action: Actio
       email: emailError(form.email),
     };
     if (Object.values(next).some(Boolean)) return setErrors(next);
-    if (!changed) return;
-    let field: string | undefined;
-    const ok = await action.run(async () => {
-      try {
-        await updateUser(user, trimmed);
-      } catch (err) {
-        if (err instanceof ApiError && err.field && err.field in form) {
-          field = err.field;
-          setErrors({ [err.field]: err.message });
-        }
-        throw err;
-      }
-    }, "Profile saved.");
-    // A field error is shown under its field, not twice.
-    if (!ok && field) action.clearError();
-    refresh();
+    if (changed.length === 0 || conflicts.length > 0 || action.busy) return;
+    const ok = await action.run(
+      async () => {
+        const now = await updateUser(user, pick(trimmed, changed));
+        await refresh();
+        draft.saved(form, { firstName: now.firstName, lastName: now.lastName, email: now.email });
+      },
+      "Profile saved.",
+      (err) => {
+        // A field error is shown under its field, not twice.
+        if (!(err instanceof ApiError && err.field && err.field in form)) return false;
+        setErrors({ [err.field]: err.message });
+        return true;
+      },
+    );
+    if (!ok) void refresh();
   }
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="First name" value={form.firstName} onChange={(v) => set("firstName", v)} error={errors.firstName} />
-        <Field label="Last name" value={form.lastName} onChange={(v) => set("lastName", v)} error={errors.lastName} />
-      </div>
-      <Field
-        label="Email"
-        type="email"
-        value={form.email}
-        onChange={(v) => set("email", v)}
-        error={errors.email}
-        hint="For reset links and, for administrators, notifications. Leave empty for none."
-      />
-      <div className="flex justify-end">
-        <Button type="submit" variant="primary" disabled={action.busy || !changed}>
-          Save profile
-        </Button>
-      </div>
+    <form onSubmit={(e) => void submit(e)} noValidate>
+      <FormSection
+        title="Profile"
+        description="Name and email address. All optional."
+        foot={
+          <PanelFoot show={changed.length > 0}>
+            <Button
+              disabled={action.busy}
+              onClick={() => {
+                draft.reset();
+                setErrors({});
+              }}
+            >
+              Discard
+            </Button>
+            <Button type="submit" variant="primary" disabled={action.busy || conflicts.length > 0}>
+              Save profile
+            </Button>
+          </PanelFoot>
+        }
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="First name" value={form.firstName} onChange={(v) => set("firstName", v)} error={errors.firstName} />
+          <Field label="Last name" value={form.lastName} onChange={(v) => set("lastName", v)} error={errors.lastName} />
+        </div>
+        <Field
+          label="Email"
+          type="email"
+          value={form.email}
+          onChange={(v) => set("email", v)}
+          error={errors.email}
+          hint="For reset links and, for administrators, notifications. Leave empty for none."
+        />
+        <FieldsChanged fields={conflicts.map((k) => PROFILE_LABELS[k])} onTheirs={draft.takeTheirs} onMine={draft.keepMine} />
+      </FormSection>
     </form>
   );
 }
@@ -202,66 +245,83 @@ function PasswordDialog({ user, onClose, onDone }: { user: AdminUser; onClose: (
   );
 }
 
-function HostsSection({ user, hosts, teams, action, refresh }: { user: AdminUser; hosts: Host[]; teams: Team[]; action: Action; refresh: () => void }) {
+function HostsSection({ user, hosts, teams, action, refresh, report }: FormProps & { hosts: Host[]; teams: Team[] }) {
   const draft = useListDraft(user.hostIds);
+  useReportDirty(report, "hosts", !user.isAdmin && draft.changed);
+  const section = { title: "Hosts", description: "Hosts this user may use directly, with full control inside them." };
   if (user.isAdmin) {
-    return <p className="text-sm text-muted">Administrators can use every host.</p>;
+    return (
+      <FormSection {...section}>
+        <p className="text-sm text-muted">Administrators can use every host.</p>
+      </FormSection>
+    );
   }
   const viaTeams = teams.filter((t) => user.teamIds.includes(t.id) && t.hostIds.length > 0);
   const hostName = (id: string) => hosts.find((h) => h.id === id)?.name ?? id;
   function save() {
     void action.run(() => setUserHosts(user, draft.value, user.hostsVersion), "Host access saved.").then((ok) => {
       if (ok) draft.reset();
-      refresh(); // on a stale version: reload, the pending edits stay selected
+      void refresh(); // on a stale version: reload, the pending edits stay selected
     });
   }
   return (
-    <div className="space-y-3">
+    <FormSection
+      flush
+      {...section}
+      foot={
+        <PanelFoot show={draft.changed}>
+          <Button disabled={action.busy} onClick={draft.reset}>
+            Discard
+          </Button>
+          <Button variant="primary" disabled={action.busy} onClick={save}>
+            Save hosts
+          </Button>
+        </PanelFoot>
+      }
+    >
       <HostPicker hosts={hosts} selected={draft.value} onChange={draft.set} label={`Hosts ${user.username} may use`} disabled={action.busy} />
       {viaTeams.length > 0 && (
-        <p className="text-xs text-muted">
+        <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
           Also through teams:{" "}
           {viaTeams.map((t) => `${t.name} (${t.hostIds.map(hostName).join(", ")})`).join("; ")}.
         </p>
       )}
-      <div className="flex justify-end">
-        <Button variant="primary" disabled={!draft.changed || action.busy} onClick={save}>
-          Save hosts
-        </Button>
-      </div>
-    </div>
+    </FormSection>
   );
 }
 
-function TeamsSection({ user, teams, action, refresh }: { user: AdminUser; teams: Team[]; action: Action; refresh: () => void }) {
-  if (teams.length === 0) {
-    return (
-      <p className="text-sm text-muted">
-        No teams yet. <Link to="/settings/users?tab=teams" className="text-accent">Add one</Link> to grant hosts to several users at once.
-      </p>
-    );
-  }
+function TeamsSection({ user, teams, action, refresh }: { user: AdminUser; teams: Team[]; action: Action; refresh: () => Promise<unknown> }) {
   // One member at a time: never a whole list built from a cached copy.
   function toggle(team: Team, on: boolean) {
     void action.run(() => setTeamMember(team, user, on), on ? `Added to ${team.name}.` : `Removed from ${team.name}.`).then(refresh);
   }
   return (
-    <fieldset aria-label={`Teams of ${user.username}`} className="divide-y divide-line overflow-hidden rounded-lg border border-line">
-      {teams.map((t) => (
-        <label key={t.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
-          <input
-            type="checkbox"
-            className="h-4 w-4"
-            style={{ accentColor: "var(--accent)" }}
-            checked={t.memberIds.includes(user.id)}
-            disabled={action.busy}
-            onChange={(e) => toggle(t, e.target.checked)}
-          />
-          <span className="font-medium break-all">{t.name}</span>
-          <span className="ml-auto text-xs text-muted">{t.hostIds.length === 1 ? "1 host" : `${t.hostIds.length} hosts`}</span>
-        </label>
-      ))}
-    </fieldset>
+    <FormSection flush title="Teams" description="Members also get the hosts granted to their teams. A tick is saved at once.">
+      {teams.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted">
+          No teams yet. <Link to="/settings/users?tab=teams" className="text-accent hover:underline">Add one</Link> to grant hosts to several users at once.
+        </p>
+      ) : (
+        <fieldset aria-label={`Teams of ${user.username}`} className={pickList.box}>
+          {teams.map((t) => (
+            <label key={t.id} className={pickList.row}>
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={t.memberIds.includes(user.id)}
+                // Not "disabled": the box in use would lose the keyboard's focus.
+                aria-disabled={action.busy || undefined}
+                onChange={(e) => {
+                  if (!action.busy) toggle(t, e.target.checked);
+                }}
+              />
+              <span className="font-medium [overflow-wrap:anywhere]">{t.name}</span>
+              <span className="ml-auto shrink-0 text-xs text-muted">{t.hostIds.length === 1 ? "1 host" : `${t.hostIds.length} hosts`}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </FormSection>
   );
 }
 
@@ -271,6 +331,7 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const action = useAction();
+  const guard = useFormsGuard("this user");
   const [dialog, setDialog] = useState<"password" | "two-factor" | "passkeys" | "delete" | null>(null);
   const [confirmText, setConfirmText] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -279,10 +340,11 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
   const passkeys = user.passkeys ?? 0;
   const passkeyCount = passkeys === 1 ? "1 passkey" : `${passkeys} passkeys`;
   const lastAdmin = user.isAdmin && users.filter((u) => u.isAdmin).length === 1;
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: usersKey });
-    void queryClient.invalidateQueries({ queryKey: teamsKey });
-  };
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: usersKey }),
+      queryClient.invalidateQueries({ queryKey: teamsKey }),
+    ]);
 
   let roleHint = user.isAdmin
     ? "Administrators can use every host and manage users, teams and server settings. Turning it off signs them out."
@@ -296,24 +358,11 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
 
   return (
     <>
-      {action.error && <ErrorBanner onDismiss={action.clearError}>{action.error}</ErrorBanner>}
-      {action.notice && (
-        <p role="status" className="text-sm text-ok">
-          {action.notice}
-        </p>
-      )}
+      {guard.dialog}
+      <ProfileForm user={user} action={action} refresh={refresh} report={guard.report} />
 
-      <Section title="Profile" description="Name and email address. All optional.">
-        <ProfileForm
-          key={`${user.firstName}|${user.lastName}|${user.email}`}
-          user={user}
-          action={action}
-          refresh={refresh}
-        />
-      </Section>
-
-      <Section title="Account" description="Username and role.">
-        <RenameForm key={user.username} user={user} action={action} refresh={refresh} />
+      <FormSection title="Account" description="Username and role.">
+        <RenameForm user={user} action={action} refresh={refresh} report={guard.report} />
         <Switch
           label="Administrator"
           checked={user.isAdmin}
@@ -321,69 +370,71 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
           hint={roleHint}
           onChange={(on) => void action.run(() => updateUser(user, { isAdmin: on }), on ? "Now an administrator." : "No longer an administrator.").then(refresh)}
         />
-      </Section>
+      </FormSection>
 
-      <Section title="Sign-in" description="Password, two-factor sign-in and passkeys.">
-        <p className="text-sm">
-          <span className="text-muted">Passkeys: </span>
-          <span className="font-medium">{passkeys === 0 ? "None" : passkeyCount}</span>
-        </p>
-        {self ? (
-          <p className="text-sm text-muted">
-            Change your own password, two-factor sign-in and passkeys from{" "}
-            <Link to="/settings/account" className="text-accent">
-              Account
-            </Link>
-            .
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setDialog("password")} disabled={action.busy}>
-              Set new password
-            </Button>
-            {user.twoFactorEnabled && (
-              <Button onClick={() => setDialog("two-factor")} disabled={action.busy}>
-                Turn off two-factor
-              </Button>
+      <ActionPanel
+        title="Sign-in"
+        description={
+          <>
+            <p>
+              Passkeys: <span className="font-medium text-fg">{passkeys === 0 ? "None" : passkeyCount}</span>
+            </p>
+            {self && (
+              <p>
+                Change your own password, two-factor sign-in and passkeys from{" "}
+                <Link to="/settings/account" className="text-accent hover:underline">
+                  Account
+                </Link>
+                .
+              </p>
             )}
+          </>
+        }
+      >
+        {!self && (
+          <>
             {passkeys > 0 && (
               <Button onClick={() => setDialog("passkeys")} disabled={action.busy}>
                 Remove passkeys
               </Button>
             )}
-          </div>
+            {user.twoFactorEnabled && (
+              <Button onClick={() => setDialog("two-factor")} disabled={action.busy}>
+                Turn off two-factor
+              </Button>
+            )}
+            <Button onClick={() => setDialog("password")} disabled={action.busy}>
+              Set new password
+            </Button>
+          </>
         )}
-      </Section>
+      </ActionPanel>
 
-      <Section title="Hosts" description="Hosts this user may use directly, with full control inside them.">
-        <HostsSection user={user} hosts={hosts.data ?? []} teams={teams.data ?? []} action={action} refresh={refresh} />
-      </Section>
+      <HostsSection user={user} hosts={hosts.data ?? []} teams={teams.data ?? []} action={action} refresh={refresh} report={guard.report} />
+      <TeamsSection user={user} teams={teams.data ?? []} action={action} refresh={refresh} />
 
-      <Section title="Teams" description="Members also get the hosts granted to their teams.">
-        <TeamsSection user={user} teams={teams.data ?? []} action={action} refresh={refresh} />
-      </Section>
-
-      <Section title="Delete user" tone="danger" description="Removes the account, its sessions and its host access.">
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          {deleteHint && (
-            <p id="delete-user-hint" className="mr-auto text-xs text-muted">
-              {deleteHint}
-            </p>
-          )}
-          <Button
-            variant="danger"
-            disabled={deleteHint !== null}
-            aria-describedby={deleteHint ? "delete-user-hint" : undefined}
-            onClick={() => {
-              setConfirmText("");
-              setDeleteError(null);
-              setDialog("delete");
-            }}
-          >
-            Delete user
-          </Button>
-        </div>
-      </Section>
+      <ActionPanel
+        title="Delete user"
+        description={
+          <>
+            <p>Removes the account, its sessions and its host access.</p>
+            {deleteHint && <p id="delete-user-hint">{deleteHint}</p>}
+          </>
+        }
+      >
+        <Button
+          variant="danger"
+          disabled={deleteHint !== null}
+          aria-describedby={deleteHint ? "delete-user-hint" : undefined}
+          onClick={() => {
+            setConfirmText("");
+            setDeleteError(null);
+            setDialog("delete");
+          }}
+        >
+          Delete user
+        </Button>
+      </ActionPanel>
 
       {dialog === "password" && (
         <PasswordDialog
@@ -391,8 +442,8 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
           onClose={() => setDialog(null)}
           onDone={() => {
             setDialog(null);
-            action.notify(`New password set. ${user.username} must change it at the next sign-in.`);
-            refresh();
+            say(`New password set. ${user.username} must change it at the next sign-in.`);
+            void refresh();
           }}
         />
       )}
@@ -440,7 +491,8 @@ function UserDetail({ user, users, selfId }: { user: AdminUser; users: AdminUser
           onConfirm={() => {
             deleteUser(user)
               .then(() => {
-                refresh();
+                void refresh();
+                guard.release();
                 void navigate("/settings/users");
               })
               .catch((err: unknown) => setDeleteError(errorMessage(err, "Could not delete the user.")));
@@ -459,6 +511,8 @@ export function UserDetailPage() {
   const { userId } = useParams();
   const users = useUsers(selfId !== null);
   const user = users.data?.find((u) => String(u.id) === userId);
+  if (selfId !== null && !user && (users.data || users.error))
+    return <NotFound q={users.data ? undefined : users} kind="user" as="h1" back={PARENT} all="All users" />;
 
   return (
     <section className={settingsPage.wide}>
@@ -467,7 +521,7 @@ export function UserDetailPage() {
         title={
           <span className="flex items-center gap-3">
             {user && <Avatar name={displayName(user)} size={32} />}
-            {user ? displayName(user) : "User"}
+            {user ? displayName(user) : users.isPending && selfId !== null ? <LineSkeleton className="w-40" /> : "User"}
           </span>
         }
         description={user && displayName(user) !== user.username ? user.username : undefined}
@@ -485,9 +539,7 @@ export function UserDetailPage() {
         <AdminOnlyNote />
       ) : (
         <>
-          {users.error && <ErrorBanner>{users.error.message}</ErrorBanner>}
-          {users.isPending && !users.error && <Loading />}
-          {users.data && !user && <p className="text-sm text-muted">This user does not exist (any more).</p>}
+          <SettingsState query={users} rows={8} />
           {users.data && user && <UserDetail key={user.id} user={user} users={users.data} selfId={selfId} />}
         </>
       )}

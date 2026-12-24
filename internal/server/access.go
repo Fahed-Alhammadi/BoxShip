@@ -62,8 +62,16 @@ func (s *server) hostFor(w http.ResponseWriter, r *http.Request) (h hosts.Host, 
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return h, nil, false
 	}
+	if p, ok := r.Context().Value(resolvedHostKey{}).(*string); ok {
+		*p = h.ID
+	}
 	return h, api, true
 }
+
+// resolvedHostKey is the context key of a *string that hostFor sets to the
+// host's ID once the signed-in user turned out to have access to it
+// (announceChanges). The {hostID} of the URL alone proves neither.
+type resolvedHostKey struct{}
 
 // visibleHosts filters a host list to what u may see; admin-only agent
 // fields are removed for non-admins.

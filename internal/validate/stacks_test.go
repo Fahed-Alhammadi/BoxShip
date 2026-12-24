@@ -162,9 +162,6 @@ func TestTemplateRepo(t *testing.T) {
 			t.Errorf("TemplateRepo(%q, %q) = %+v, %v; want %+v", c.url, c.file, got, err, c.want)
 		}
 	}
-	if got, _ := TemplateRepo("https://github.com/o/r.git", "c.yml"); got.URL() != "https://github.com/o/r" {
-		t.Errorf("URL() = %q", got.URL())
-	}
 	bad := [][2]string{
 		{"", "c.yml"},
 		{"http://github.com/o/r", "c.yml"},

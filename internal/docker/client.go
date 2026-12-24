@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -29,6 +31,29 @@ func NewClient(dockerHost string) (API, error) {
 	return &sdkClient{c: c}, nil
 }
 
+// maxInfoPathBytes is Linux's longest path.
+const maxInfoPathBytes = 4096
+
+// infoText is a text field of the engine's version or info as it may be
+// kept and shown: printable, at most MaxInfoTextBytes. The engine of an
+// agent host is untrusted input.
+func infoText(s string) string { return PrintableText(s, MaxInfoTextBytes) }
+
+// PrintableText keeps the printable characters of s, at most max bytes.
+func PrintableText(s string, max int) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r == utf8.RuneError || !unicode.IsPrint(r) {
+			continue
+		}
+		if b.Len()+utf8.RuneLen(r) > max {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 func (s *sdkClient) Ping(ctx context.Context) (EngineInfo, error) {
 	if _, err := s.c.Ping(ctx, client.PingOptions{NegotiateAPIVersion: true}); err != nil {
 		return EngineInfo{}, mapErr(err)
@@ -37,7 +62,7 @@ func (s *sdkClient) Ping(ctx context.Context) (EngineInfo, error) {
 	if err != nil {
 		return EngineInfo{}, mapErr(err)
 	}
-	return EngineInfo{Version: v.Version, OS: v.Os, Arch: v.Arch}, nil
+	return EngineInfo{Version: infoText(v.Version), OS: infoText(v.Os), Arch: infoText(v.Arch)}, nil
 }
 
 func (s *sdkClient) Info(ctx context.Context) (HostInfo, error) {
@@ -47,11 +72,14 @@ func (s *sdkClient) Info(ctx context.Context) (HostInfo, error) {
 	}
 	i := res.Info
 	h := HostInfo{
-		Name: i.Name, ServerVersion: i.ServerVersion, OS: i.OperatingSystem, OSType: i.OSType,
-		KernelVersion: i.KernelVersion, Arch: i.Architecture, StorageDriver: i.Driver,
-		DockerRootDir: i.DockerRootDir, CPUs: i.NCPU, MemTotal: i.MemTotal,
+		Name: infoText(i.Name), ServerVersion: infoText(i.ServerVersion), OS: infoText(i.OperatingSystem), OSType: infoText(i.OSType),
+		KernelVersion: infoText(i.KernelVersion), Arch: infoText(i.Architecture), StorageDriver: infoText(i.Driver),
+		CPUs: i.NCPU, MemTotal: i.MemTotal,
 		Containers: i.Containers, Running: i.ContainersRunning, Paused: i.ContainersPaused,
-		Stopped: i.ContainersStopped, Images: i.Images, ID: i.ID,
+		Stopped: i.ContainersStopped, Images: i.Images, ID: infoText(i.ID),
+	}
+	if len(i.DockerRootDir) <= maxInfoPathBytes { // a cut path would be another folder
+		h.DockerRootDir = i.DockerRootDir
 	}
 	for name := range i.Runtimes {
 		if len(h.Runtimes) < MaxInfoRuntimes && name != "" && len(name) <= MaxInfoNameBytes {
@@ -69,7 +97,7 @@ func (s *sdkClient) Info(ctx context.Context) (HostInfo, error) {
 	}
 	// The API version is only in `docker version`; leave it empty if that fails.
 	if v, err := s.c.ServerVersion(ctx, client.ServerVersionOptions{}); err == nil {
-		h.APIVersion = v.APIVersion
+		h.APIVersion = infoText(v.APIVersion)
 	}
 	return h, nil
 }

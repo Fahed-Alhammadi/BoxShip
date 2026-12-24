@@ -1,32 +1,28 @@
 import { useState, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { Box, Cable, ChevronDown, CircleAlert, Package, RefreshCw } from "lucide-react";
-import { api } from "../api/client";
+import { ChevronDown, CircleCheck, RefreshCw } from "lucide-react";
 import { useContainerList } from "../api/containers";
 import { useImages } from "../api/images";
-import { hostPath, useHost, useOverview, type DiskUsage, type DiskUsageRow, type HostInfo } from "../api/hosts";
+import { useDiskUsage, useHost, useMeasureDiskUsage, useOverview, type DiskUsage, type DiskUsageRow, type HostInfo } from "../api/hosts";
+import { refreshAll } from "../api/refresh";
 import { useStacks } from "../api/stacks";
+import { useLive } from "../api/live";
 import type { Host } from "../api/types";
 import { useHostUpdateJobs, useUpdatesSummary } from "../api/updates";
-import { formatBytes, sentenceCase } from "../format";
-import { HostResourcesCard } from "../components/dashboard/HostResourcesCard";
-import { InventoryCard } from "../components/dashboard/InventoryCard";
-import { KpiCard } from "../components/dashboard/KpiCard";
-import { jobWorkloads, LatestUpdateCard, latestWorkloadJob } from "../components/dashboard/LatestUpdateCard";
+import { formatBytes, formatClock, sentenceCase } from "../format";
+import { jobWorkloads, latestWorkloadJob } from "../components/dashboard/latestJob";
+import { LiveStrip } from "../components/dashboard/LiveStrip";
 import { RecentActivity } from "../components/dashboard/RecentActivity";
-import { lastSeenText, timeAgo } from "../components/HostStatusBadge";
-import { concerns } from "../components/NeedsAttention";
+import { StackPiles } from "../components/dashboard/StackPiles";
+import { lastSeenText } from "../components/HostStatusBadge";
+import { useHostAway } from "../components/hostAway";
+import { LoadFailed, useLoadFailed } from "../components/LoadFailed";
+import { concerns } from "../components/concerns";
 import { jobLook, jobTitle } from "../components/updates/shared";
 import { UpdateJobDialog } from "../components/updates/UpdateJobDialog";
-import { Button, ErrorBanner, Facts, PageHeader } from "../components/ui";
+import { Button, Card, ErrorBanner, Facts, LineSkeleton, NotRefreshed, PageHeader, panelClass, Pill, Skeleton, table } from "../components/ui";
 import { publishedBindings } from "./ports/bindings";
-
-const diskQuery = (hostId: string, refresh: number) => ({
-  queryKey: ["disk-usage", hostId, refresh],
-  queryFn: () => api.get<DiskUsage>(`${hostPath(hostId)}/disk-usage${refresh ? "?refresh=1" : ""}`),
-  staleTime: 60_000,
-});
 
 /** "Docker Engine 29.1 · Ubuntu 24.04 LTS · Local socket": what answers on this host and how BoxShip reaches it. */
 export function engineLine(info: Pick<HostInfo, "serverVersion" | "os"> | undefined, host: Pick<Host, "kind" | "agent" | "engine"> | undefined): string {
@@ -36,86 +32,91 @@ export function engineLine(info: Pick<HostInfo, "serverVersion" | "os"> | undefi
   return [version ? `Docker Engine ${version}` : "", os, via].filter(Boolean).join(" · ");
 }
 
-/** The four figures: containers, local images, port bindings and pending updates. */
-function Figures({ hostId, base }: { hostId: string; base: string }) {
-  const info = useOverview(hostId).data;
+/** What the counts will say, about as wide: holds their place until every number is known. */
+const COUNTS_TO_COME = ["running", "stopped", "images", "unused", "published ports", "networks", "volumes", "updates ready"];
+
+/** What the host holds, as one line of links: containers by state, images, ports, networks, volumes, updates. */
+function Counts({ hostId, base }: { hostId: string; base: string }) {
+  const overview = useOverview(hostId);
+  const { data } = overview;
   const list = useContainerList(hostId, { refetchInterval: 15_000 });
   const images = useImages(hostId);
   const updates = useUpdatesSummary();
-
-  const containers = Array.isArray(list.data) ? list.data : null;
-  const unused = Array.isArray(images.data) ? images.data.filter((i) => !i.inUse).length : null;
-  const bindings = containers ? publishedBindings(containers).length : null;
   const up = updates.data?.hosts.find((h) => h.hostId === hostId);
-  const states: [string, number][] = info
-    ? [
-        ["running", info.info.running],
-        ["paused", info.info.paused],
-        ["stopped", info.info.stopped],
-      ]
-    : [];
 
-  let updateLine: ReactNode = null;
-  if (updates.data) {
-    if (!up) updateLine = "This host has not been checked yet.";
-    else if (up.running) updateLine = "Checking now…";
-    else if (up.available > 0)
-      updateLine = `${up.available} ${up.available === 1 ? "container" : "containers"} ready${up.stacks > 0 ? `, in ${up.stacks} ${up.stacks === 1 ? "stack" : "stacks"}` : ""}`;
-    else if (up.errors > 0) updateLine = `${up.errors} could not be checked`;
-    else if (up.lastRun) updateLine = <span title={`Checked ${timeAgo(up.lastRun)}`}>Inventory is current</span>;
-    else updateLine = "Not checked yet.";
+  if (overview.isPending || list.isPending || images.isPending || updates.isPending)
+    return (
+      <ul aria-hidden="true" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {COUNTS_TO_COME.map((w) => (
+          <li key={w} className="flex min-h-8 items-center lg:min-h-6">
+            <span className="animate-pulse rounded-sm bg-idle-bg leading-4 text-transparent select-none">00 {w}</span>
+          </li>
+        ))}
+      </ul>
+    );
+
+  const items: { to: string; n: number; what: string; accent?: boolean }[] = [];
+  if (data) {
+    const { running, paused, stopped } = data.info;
+    items.push({ to: `${base}/containers?state=running`, n: running, what: "running" });
+    if (paused > 0) items.push({ to: `${base}/containers?state=paused`, n: paused, what: "paused" });
+    items.push({ to: `${base}/containers?state=stopped`, n: stopped, what: "stopped" });
+    items.push({ to: `${base}/images`, n: data.info.images, what: data.info.images === 1 ? "image" : "images" });
   }
-
+  if (Array.isArray(images.data)) items.push({ to: `${base}/images`, n: images.data.filter((i) => !i.inUse).length, what: "unused" });
+  if (Array.isArray(list.data)) {
+    const n = publishedBindings(list.data).length;
+    items.push({ to: `${base}/ports`, n, what: n === 1 ? "published port" : "published ports" });
+  }
+  if (data) {
+    items.push({ to: `${base}/networks`, n: data.networks, what: data.networks === 1 ? "network" : "networks" });
+    items.push({ to: `${base}/volumes`, n: data.volumes, what: data.volumes === 1 ? "volume" : "volumes" });
+  }
+  if (up && up.available > 0) items.push({ to: `${base}/updates?show=updates`, n: up.available, what: up.available === 1 ? "update ready" : "updates ready", accent: true });
+  if (items.length === 0) return null;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-      <KpiCard title="Containers" to={`${base}/containers`} icon={Box} tint="container" value={info?.info.containers ?? null}>
-        {info && (
-          <span className="figures">
-            {states
-              .filter(([k, n]) => n > 0 || k !== "paused")
-              .map(([k, n], i) => (
-                <span key={k}>
-                  {i > 0 && " · "}
-                  <Link to={`${base}/containers?state=${k}`}>
-                    {n} {k}
-                  </Link>
-                </span>
-              ))}
-          </span>
-        )}
-      </KpiCard>
-      <KpiCard title="Local images" to={`${base}/images`} icon={Package} tint="image" value={info?.info.images ?? null}>
-        {unused !== null ? `${unused} unused` : images.error ? "Image list not available" : null}
-      </KpiCard>
-      <KpiCard title="Port bindings" to={`${base}/ports`} icon={Cable} tint="port" value={bindings}>
-        {bindings !== null ? "Published on this host" : null}
-      </KpiCard>
-      <KpiCard
-        title="Pending updates"
-        to={`${base}/updates`}
-        icon={RefreshCw}
-        tint="update"
-        value={up ? up.available : null}
-        tone={up && up.available > 0 ? "text-warn" : ""}
-      >
-        {updateLine}
-      </KpiCard>
-    </div>
+    <ul aria-label="On this host" className="figures flex flex-wrap gap-x-5 gap-y-1 text-sm">
+      {items.map((i) => (
+        <li key={i.what}>
+          <Link to={i.to} className={`inline-flex min-h-8 items-center gap-1 hover:underline lg:min-h-6 ${i.accent ? "font-medium text-accent" : "text-muted hover:text-fg"}`}>
+            <span className={i.accent ? "" : "font-semibold text-fg"}>{i.n}</span> {i.what}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
+/** One line of "Needs attention": what it is, what is wrong, and where to look. */
+interface Trouble {
+  key: string;
+  tone: "warn" | "bad";
+  name: ReactNode;
+  what: ReactNode;
+  detail?: string;
+  action?: ReactNode;
+}
+
 /**
- * What needs a look first, above everything else: containers in trouble,
- * a failed update, a stack that failed to deploy, images that could not be
- * checked. Nothing shows when all is well. A host that is not connected is
- * explained by the banner above the page.
+ * What needs a look first: containers in trouble, a failed update, a stack
+ * that failed to deploy, images that could not be checked. When all is well
+ * it is one calm line. A host that is not connected is explained by the
+ * banner above the page.
  */
-function Attention({ hostId, base }: { hostId: string; base: string }) {
+function Attention({ hostId, base, online }: { hostId: string; base: string; online: boolean }) {
   const list = useContainerList(hostId, { refetchInterval: 15_000 });
   const stacks = useStacks(hostId);
   const jobs = useHostUpdateJobs(hostId);
   const updates = useUpdatesSummary();
   const [jobOpen, setJobOpen] = useState<string | null>(null);
+
+  // One answer after the other would push the page down step by step.
+  if (online && (list.isPending || stacks.isPending || jobs.isPending || updates.isPending))
+    return (
+      <div aria-hidden="true" className={`px-4 py-2.5 ${panelClass}`}>
+        <Skeleton className="my-1 h-3 w-48" />
+      </div>
+    );
 
   const trouble = Array.isArray(list.data) ? concerns(list.data) : [];
   const failedStacks = Array.isArray(stacks.data?.stacks) ? stacks.data.stacks.filter((s) => s.lastError !== "") : [];
@@ -123,68 +124,115 @@ function Attention({ hostId, base }: { hostId: string; base: string }) {
   const jobBad = job && (job.status === "failed" || job.status === "rolled-back" || job.status === "interrupted") ? job : undefined;
   const checkErrors = updates.data?.hosts.find((h) => h.hostId === hostId)?.errors ?? 0;
 
-  const items: ReactNode[] = [];
-  for (const c of trouble.slice(0, 4))
-    items.push(
-      <>
-        <Link to={`${base}/containers/${encodeURIComponent(c.id)}`} className="font-semibold text-fg hover:underline">
-          {c.name}
-        </Link>{" "}
-        <span className="text-muted">{c.what.toLowerCase()}</span>
-      </>,
-    );
-  if (trouble.length > 4)
-    items.push(
-      <Link to={`${base}/containers`} className="text-accent hover:underline">
-        {trouble.length - 4} more containers
-      </Link>,
-    );
+  const link = "font-medium text-fg hover:text-accent hover:underline";
+  const items: Trouble[] = trouble.slice(0, 6).map((c) => ({
+    key: `c:${c.id}`,
+    tone: c.tone === "warn" ? "warn" : "bad",
+    name: (
+      <Link to={`${base}/containers/${encodeURIComponent(c.id)}`} className={link}>
+        {c.name}
+      </Link>
+    ),
+    what: c.what,
+    detail: c.status,
+    action: (
+      <Link to={`${base}/containers/${encodeURIComponent(c.id)}?tab=logs`} className="text-accent hover:underline">
+        Logs
+      </Link>
+    ),
+  }));
   if (jobBad) {
     const names = jobWorkloads(jobBad);
-    items.push(
-      <>
-        <span className="font-semibold">{names.length > 0 ? names.join(" + ") : jobTitle(jobBad)}</span>{" "}
-        <span className="text-muted">update {jobLook(jobBad.status).label.toLowerCase()}</span>{" "}
-        <button type="button" onClick={() => setJobOpen(jobBad.id)} className="cursor-pointer font-medium text-accent hover:underline">
+    items.push({
+      key: "job",
+      tone: jobBad.status === "failed" ? "bad" : "warn",
+      name: <span className="font-medium">{names.length > 0 ? names.join(", ") : jobTitle(jobBad)}</span>,
+      what: `Update ${jobLook(jobBad.status).label.toLowerCase()}`,
+      detail: jobBad.error,
+      action: (
+        <button type="button" onClick={() => setJobOpen(jobBad.id)} className="cursor-pointer text-accent hover:underline">
           View job
         </button>
-      </>,
-    );
+      ),
+    });
   }
   for (const s of failedStacks.slice(0, 3))
-    items.push(
-      <>
-        <Link to={`${base}/stacks/${encodeURIComponent(s.name)}`} className="font-semibold text-fg hover:underline">
+    items.push({
+      key: `s:${s.name}`,
+      tone: "bad",
+      name: (
+        <Link to={`${base}/stacks/${encodeURIComponent(s.name)}`} className={link}>
           {s.name}
-        </Link>{" "}
-        <span className="text-muted">stack failed to deploy</span>
-      </>,
-    );
+        </Link>
+      ),
+      what: "Stack failed to deploy",
+      detail: s.lastError,
+    });
   if (checkErrors > 0)
-    items.push(
-      <Link to={`${base}/updates`} className="text-accent hover:underline">
-        {checkErrors} {checkErrors === 1 ? "image" : "images"} could not be checked for updates
-      </Link>,
-    );
+    items.push({
+      key: "checks",
+      tone: "warn",
+      name: (
+        <Link to={`${base}/updates?show=errors`} className={link}>
+          {checkErrors} {checkErrors === 1 ? "image" : "images"}
+        </Link>
+      ),
+      what: "Could not be checked for updates",
+    });
 
-  if (items.length === 0) return null;
+  // Outside the list: the job may stop being the latest one while its dialog is read.
+  const dialog = jobOpen && <UpdateJobDialog jobId={jobOpen} onClose={() => setJobOpen(null)} />;
+  if (items.length === 0) {
+    // Only when it is known.
+    if (!online || !list.isSuccess) return dialog || null;
+    return (
+      <>
+        <p className="flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 text-sm">
+          <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-ok" />
+          Nothing needs attention.
+        </p>
+        {dialog}
+      </>
+    );
+  }
   return (
-    <section aria-labelledby="needs-attention" className="rounded-lg border border-bad/40 bg-bad-bg/60 px-4 py-3 sm:px-5">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <h2 id="needs-attention" className="flex items-center gap-2 text-sm font-bold text-bad">
-          <CircleAlert aria-hidden="true" className="size-4" />
+    <>
+      <section aria-labelledby="needs-attention" className={`overflow-hidden ${panelClass}`}>
+        <h3 id="needs-attention" className="flex min-h-11 items-center gap-2 border-b border-line px-4 text-base font-semibold">
           Needs attention
-        </h2>
-        <ul className="flex min-w-0 flex-1 flex-wrap gap-x-5 gap-y-1 text-sm">
-          {items.map((it, i) => (
-            <li key={i} className="min-w-0 [overflow-wrap:anywhere]">
-              {it}
+          <Pill tone="bad">{trouble.length + items.filter((i) => !i.key.startsWith("c:")).length}</Pill>
+        </h3>
+        <ul className="divide-y divide-line">
+          {items.map((it) => (
+            <li
+              key={it.key}
+              className={`grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-l-[3px] py-2 pr-4 pl-[13px] text-sm sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto] ${
+                it.tone === "bad" ? "border-l-box-bad" : "border-l-box-warn"
+              }`}
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">{it.name}</span>
+              <span className="min-w-0 max-sm:order-last max-sm:col-span-2">
+                <span className={`font-medium ${it.tone === "bad" ? "text-bad" : "text-warn"}`}>{it.what}</span>
+                {it.detail && (
+                  <span className="ml-2 text-muted [overflow-wrap:anywhere]" title={it.detail}>
+                    {it.detail.length > 140 ? `${it.detail.slice(0, 140)}…` : it.detail}
+                  </span>
+                )}
+              </span>
+              <span className="text-right">{it.action}</span>
             </li>
           ))}
         </ul>
-      </div>
-      {jobOpen && <UpdateJobDialog jobId={jobOpen} onClose={() => setJobOpen(null)} />}
-    </section>
+        {trouble.length > 6 && (
+          <p className="border-t border-line px-4 py-2 text-sm">
+            <Link to={`${base}/containers`} className="text-accent hover:underline">
+              {trouble.length - 6} more containers
+            </Link>
+          </p>
+        )}
+      </section>
+      {dialog}
+    </>
   );
 }
 
@@ -197,40 +245,51 @@ const diskRows: [keyof DiskUsage, string][] = [
 
 const diskColors = ["bg-chart-1", "bg-chart-2", "bg-ok", "bg-box-idle"];
 
+// Tighter than a list, so that five columns fit on a phone.
+const cell = "h-8 px-1.5 sm:px-2 first:pl-4 last:pr-4";
+const num = "h-8 px-1.5 sm:px-2 text-right font-medium whitespace-nowrap last:pr-4";
+
 /** Disk use by Docker, measured on demand (it can take a few seconds). */
 function DiskUse({ hostId }: { hostId: string }) {
-  const [refresh, setRefresh] = useState(0);
-  const q = useQuery(diskQuery(hostId, refresh));
+  const q = useDiskUsage(hostId);
+  const measure = useMeasureDiskUsage(hostId);
+  const error = measure.error ?? q.error;
+  const away = useHostAway() !== "";
+  const failed = useLoadFailed(q);
   const total = q.data ? diskRows.reduce((n, [k]) => n + q.data[k].size, 0) : 0;
   const row = (r: DiskUsageRow) => (
     <>
-      <td className="px-3 py-2 tabular-nums">{r.count}</td>
-      <td className="px-3 py-2 tabular-nums">{r.active}</td>
-      <td className="px-3 py-2 tabular-nums">{formatBytes(r.size)}</td>
-      <td className="px-3 py-2 tabular-nums">{formatBytes(r.reclaimable)}</td>
+      <td className={`${cell} text-right`}>{r.count}</td>
+      <td className={`${cell} text-right`}>{r.active}</td>
+      <td className={`${cell} text-right whitespace-nowrap`}>{formatBytes(r.size)}</td>
+      <td className={`${cell} text-right whitespace-nowrap`}>{formatBytes(r.reclaimable)}</td>
     </>
   );
   return (
-    <section className="min-w-0 rounded-lg border border-line bg-surface">
-      <div className="flex min-h-14 items-center justify-between gap-2 border-b border-line px-5 py-3">
-        <h2 className="text-base font-semibold">Storage</h2>
-        <Button onClick={() => setRefresh((n) => n + 1)} disabled={q.isFetching}>
-          Refresh
+    <Card
+      as="h3"
+      flush
+      title="Storage"
+      actions={
+        <Button onClick={() => measure.mutate()} disabled={q.isFetching || measure.isPending || away}>
+          {measure.isPending ? "Measuring…" : "Measure again"}
         </Button>
-      </div>
-      {q.error && (
-        <div className="p-5">
-          <ErrorBanner>{q.error.message}</ErrorBanner>
+      }
+    >
+      {failed && <LoadFailed q={q} what="disk use" />}
+      {error && !failed && !away && (
+        <div className="p-4">
+          <ErrorBanner>{error.message}</ErrorBanner>
         </div>
       )}
-      {q.isPending && (
-        <p role="status" className="p-5 text-sm text-muted">
+      {q.isPending && !failed && (
+        <p role="status" className="p-4 text-sm text-muted">
           Measuring disk use, this can take a few seconds…
         </p>
       )}
       {q.data && total > 0 && (
-        <div className="space-y-2 px-5 pt-5">
-          <div aria-hidden="true" className="flex h-2 gap-px overflow-hidden rounded-full bg-idle-bg">
+        <div className="space-y-1.5 px-4 pt-3 pb-1">
+          <div aria-hidden="true" className="flex h-1.5 gap-px overflow-hidden rounded-full bg-idle-bg">
             {diskRows.map(([key], i) =>
               q.data[key].size > 0 ? <span key={key} className={diskColors[i]} style={{ width: `${(q.data[key].size / total) * 100}%` }} /> : null,
             )}
@@ -240,20 +299,20 @@ function DiskUse({ hostId }: { hostId: string }) {
       )}
       {q.data && (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[28rem] text-left text-sm">
-            <thead className="border-b border-line text-xs text-muted">
+          <table className={table.table}>
+            <thead className={table.head}>
               <tr>
-                <th className="px-5 py-2.5 font-medium">Type</th>
-                <th className="px-3 py-2 font-medium">Total</th>
-                <th className="px-3 py-2 font-medium">Active</th>
-                <th className="px-3 py-2 font-medium">Size</th>
-                <th className="px-3 py-2 font-medium">Reclaimable</th>
+                <th className={table.th}>Type</th>
+                <th className={num}>Total</th>
+                <th className={num}>Active</th>
+                <th className={num}>Size</th>
+                <th className={num}>Reclaimable</th>
               </tr>
             </thead>
             <tbody>
               {diskRows.map(([key, label], i) => (
-                <tr key={key} className="border-t border-line">
-                  <th scope="row" className="px-5 py-2.5 font-medium">
+                <tr key={key} className="border-b border-line last:border-0">
+                  <th scope="row" className={`${cell} font-normal whitespace-nowrap`}>
                     <span aria-hidden="true" className={`mr-2 inline-block size-2 rounded-xs ${diskColors[i]}`} />
                     {label}
                   </th>
@@ -264,19 +323,19 @@ function DiskUse({ hostId }: { hostId: string }) {
           </table>
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 
 /** The engine's own facts, folded away: the line under the title already names the engine and the OS. */
 function EngineDetails({ info, base, networks, volumes }: { info: HostInfo; base: string; networks: number; volumes: number }) {
   return (
-    <details className="group min-w-0 rounded-lg border border-line bg-surface">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 [&::-webkit-details-marker]:hidden">
-        <h2 className="text-base font-semibold">Engine details</h2>
+    <details className={`group min-w-0 ${panelClass}`}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 [&::-webkit-details-marker]:hidden">
+        <h3 className="text-base font-semibold">Engine details</h3>
         <ChevronDown aria-hidden="true" className="size-4 text-muted transition-transform group-open:rotate-180" />
       </summary>
-      <div className="border-t border-line p-5">
+      <div className="border-t border-line p-4">
         <Facts
           rows={[
             ["Docker", info.serverVersion],
@@ -312,53 +371,78 @@ export function HostOverviewPage() {
   const base = `/hosts/${encodeURIComponent(hostId)}`;
   const qc = useQueryClient();
   const { host } = useHost(hostId);
-  const { data, error, isPending, dataUpdatedAt, isFetching } = useOverview(hostId);
+  const { data, error, dataUpdatedAt, isFetching, refetch } = useOverview(hostId);
   const online = !host || host.status === "online";
   const seen = lastSeenText(host);
   const line = engineLine(data?.info, host);
+  // Changes show by themselves: only while they do not, the page says how old it is and offers to read it again.
+  const live = useLive();
+  const cut = live.state === "reconnecting" && !live.connecting;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
-        title="Host overview"
+        title="Overview"
         description={
-          <>
-            {line}
-            {!online && (
-              <>
-                {line && " · "}
-                {seen ? `Offline, ${seen.charAt(0).toLowerCase()}${seen.slice(1)}` : sentenceCase(host?.status ?? "offline")}
-              </>
-            )}
-          </>
+          (!data || !host) && !error && online ? (
+            // Two lines on a phone, like the text.
+            <div className="max-sm:h-10">
+              <LineSkeleton className="w-72 max-w-full" />
+            </div>
+          ) : (
+            <>
+              {line}
+              {!online && (
+                <>
+                  {line && " · "}
+                  {seen ? `Offline, ${seen.charAt(0).toLowerCase()}${seen.slice(1)}` : sentenceCase(host?.status ?? "offline")}
+                </>
+              )}
+            </>
+          )
         }
         actions={
-          <>
-            {dataUpdatedAt > 0 && (
-              <span className="figures text-xs text-muted">
-                Updated {new Date(dataUpdatedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-              </span>
-            )}
-            <Button onClick={() => void qc.invalidateQueries()} disabled={isFetching || !online} title={online ? undefined : "The host is not connected"}>
-              <RefreshCw aria-hidden="true" className="size-4" strokeWidth={1.75} />
-              Refresh all
-            </Button>
-          </>
+          cut && (
+            <>
+              {dataUpdatedAt > 0 && <span className="figures text-xs text-muted">Updated {formatClock(dataUpdatedAt)}</span>}
+              <Button onClick={() => void refreshAll(qc)} disabled={isFetching || !online} title={online ? undefined : "The host is not connected"}>
+                <RefreshCw aria-hidden="true" className="size-4" strokeWidth={1.75} />
+                Refresh all
+              </Button>
+            </>
+          )
         }
       />
-      <Attention hostId={hostId} base={base} />
-      {error && <ErrorBanner>{error.message}</ErrorBanner>}
-      {isPending && !error && online && <p className="text-sm text-muted">Reading the host…</p>}
-      <Figures hostId={hostId} base={base} />
-      <div className="grid grid-cols-1 items-stretch gap-4 sm:gap-6 xl:grid-cols-2">
-        <LatestUpdateCard hostId={hostId} />
-        <HostResourcesCard hostId={hostId} cpus={data?.info.cpus} memTotal={data?.info.memTotal} />
-      </div>
-      <InventoryCard hostId={hostId} />
-      <RecentActivity hostId={hostId} online={host?.status === "online"} />
-      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-2">
-        <DiskUse hostId={hostId} />
-        {data && <EngineDetails info={data.info} base={base} networks={data.networks} volumes={data.volumes} />}
+      {/* A host that is away is explained by the banner above the page. */}
+      {data ? <NotRefreshed error={error} at={dataUpdatedAt} /> : error && online && (
+        <ErrorBanner>
+          Could not load the overview: {error.message}.{" "}
+          <button type="button" className="cursor-pointer font-medium underline" onClick={() => void refetch()}>
+            Try again
+          </button>
+        </ErrorBanner>
+      )}
+      <LiveStrip hostId={hostId} online={host?.status === "online"} cpus={data?.info.cpus} />
+      <Counts hostId={hostId} base={base} />
+      {/* Two columns that end where they end. Below 1280 px they fall apart and the order is: what is wrong, stacks, activity, storage, engine. */}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-4 max-xl:contents xl:col-span-2">
+          <Attention hostId={hostId} base={base} online={online} />
+          <StackPiles hostId={hostId} />
+          <div className="min-w-0 max-xl:order-2">
+            <DiskUse hostId={hostId} />
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 max-xl:contents">
+          <div className="min-w-0 max-xl:order-1">
+            <RecentActivity hostId={hostId} online={host?.status === "online"} />
+          </div>
+          {data && (
+            <div className="min-w-0 max-xl:order-3">
+              <EngineDetails info={data.info} base={base} networks={data.networks} volumes={data.volumes} />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

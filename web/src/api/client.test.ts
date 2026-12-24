@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, onUnauthorized, send, setCsrfToken } from "./client";
+import { ApiError, api, onStaleSession, onUnauthorized, send, setCsrfToken } from "./client";
+import { currentLive, resetLive } from "./live";
 
 const fetchMock = vi.fn();
 
@@ -85,5 +86,53 @@ describe("api client", () => {
     expect((fetchMock.mock.calls[0][1] as RequestInit).body).toBe(blob);
     expect(headersOf(0)["Content-Type"]).toBe("application/x-tar");
     expect(headersOf(0)["X-CSRF-Token"]).toBe("tok-123");
+  });
+
+  describe("with a token from an older session", () => {
+    const refused = () => reply(403, { error: "invalid csrf token", code: "csrf_token_invalid" });
+    afterEach(() => onStaleSession(null));
+
+    it("reads the session again and repeats the request for the same user", async () => {
+      onStaleSession(async () => {
+        setCsrfToken("tok-new");
+        return true;
+      });
+      fetchMock.mockResolvedValueOnce(refused()).mockResolvedValueOnce(reply(204));
+      await api.post("/hosts/local/containers/abc/stop");
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(headersOf(1)["X-CSRF-Token"]).toBe("tok-new");
+    });
+
+    it("does not repeat it for another user", async () => {
+      onStaleSession(async () => false);
+      fetchMock.mockResolvedValueOnce(refused());
+      await expect(api.post("/x")).rejects.toMatchObject({ status: 403, message: expect.stringContaining("Another user") });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves every other 403 alone", async () => {
+      const again = vi.fn(async () => true);
+      onStaleSession(again);
+      fetchMock.mockResolvedValueOnce(reply(403, { error: "password change required", code: "password_change_required" }));
+      await expect(api.post("/x")).rejects.toMatchObject({ message: "password change required" });
+      expect(again).not.toHaveBeenCalled();
+    });
+  });
+
+  it("notes whether BoxShip itself answered", async () => {
+    resetLive();
+    fetchMock.mockRejectedValueOnce(new TypeError("network"));
+    await expect(api.get("/hosts")).rejects.toMatchObject({ status: 0 });
+    expect(currentLive().state).toBe("offline");
+    fetchMock.mockResolvedValueOnce(reply(200, []));
+    await api.get("/hosts");
+    expect(currentLive().state).toBe("reconnecting");
+    // A proxy's page in front of a stopped server, against BoxShip's own word on an engine that is away.
+    fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 502, headers: { "Content-Type": "text/html" } }));
+    await expect(api.get("/hosts")).rejects.toMatchObject({ status: 502 });
+    expect(currentLive().state).toBe("offline");
+    fetchMock.mockResolvedValueOnce(new Response('{"error":"engine unreachable"}', { status: 503, headers: { "Content-Type": "application/json" } }));
+    await expect(api.get("/hosts/a/containers")).rejects.toMatchObject({ status: 503 });
+    expect(currentLive().state).toBe("reconnecting");
   });
 });

@@ -81,10 +81,12 @@ type Collector struct {
 
 // hostStatus is what the last tick learned about a host besides samples.
 type hostStatus struct {
-	source  string   // hostprobe.SourceHost | SourceContainer | "" (no answer)
-	notes   []string // probe notes or the probe's error
-	running int
-	at      time.Time
+	source string   // hostprobe.SourceHost | SourceContainer | "" (no answer)
+	notes  []string // probe notes or the probe's error
+	// running are the running containers when they could last be counted, at
+	// runningAt (nil: never).
+	running   *int
+	runningAt time.Time
 }
 
 // New returns a collector; call Run to start it.
@@ -316,6 +318,9 @@ func (c *Collector) tick(ctx context.Context) {
 			c.ctrPrev[r.id] = r.ctrPrev
 		}
 		if r.hasStatus {
+			if last := c.status[r.id]; r.status.running == nil {
+				r.status.running, r.status.runningAt = last.running, last.runningAt
+			}
 			c.status[r.id] = r.status
 		}
 		if r.hostRow != nil {
@@ -365,7 +370,7 @@ func (c *Collector) tick(ctx context.Context) {
 // (the tick commits the result only when the host met its deadline).
 func (c *Collector) collectHost(ctx context.Context, h hosts.Host, ts int64, now time.Time, s settings.Server) hostResult {
 	iv := interval(s)
-	res := hostResult{id: h.ID, hasStatus: true, status: hostStatus{at: now, notes: []string{}}}
+	res := hostResult{id: h.ID, hasStatus: true, status: hostStatus{notes: []string{}}}
 	c.mu.Lock()
 	var prevHost *hostSample
 	if p, ok := c.hostPrev[h.ID]; ok {
@@ -398,7 +403,7 @@ func (c *Collector) collectHost(ctx context.Context, h hosts.Host, ts int64, now
 	if gerr != nil {
 		api = nil
 	}
-	running := 0
+	var running *int // nil: the containers could not be listed
 	if api != nil {
 		var rows []store.MetricContainerRow
 		var next map[string]ctrSample
@@ -414,11 +419,12 @@ func (c *Collector) collectHost(ctx context.Context, h hosts.Host, ts int64, now
 			}
 		}
 	}
-	res.status.running = running
+	if running != nil {
+		res.status.running, res.status.runningAt = running, now
+	}
 
 	if point != nil {
-		n := running
-		point.Running = &n
+		point.Running = running
 		if d := c.dataRootDisk(h.ID); d != nil {
 			used, total := d.Used, d.Total
 			point.DiskUsed, point.DiskTotal = &used, &total
@@ -479,11 +485,13 @@ func cleanNote(s string) string {
 
 // collectContainers samples the running containers of a host: valid
 // names only, those with a stored series first, at most the per-host cap.
-func (c *Collector) collectContainers(ctx context.Context, h hosts.Host, api docker.API, ts int64, now time.Time, s settings.Server, prev map[string]ctrSample) (running int, rows []store.MetricContainerRow, next map[string]ctrSample) {
+// running is nil when the engine did not list its containers.
+func (c *Collector) collectContainers(ctx context.Context, h hosts.Host, api docker.API, ts int64, now time.Time, s settings.Server, prev map[string]ctrSample) (running *int, rows []store.MetricContainerRow, next map[string]ctrSample) {
 	list, err := api.ListContainers(ctx, false)
 	if err != nil {
-		return 0, nil, nil
+		return nil, nil, nil
 	}
+	running = new(int)
 	type ctr struct{ id, name string }
 	var cands []ctr
 	seenIDs := map[string]bool{}
@@ -492,7 +500,7 @@ func (c *Collector) collectContainers(ctx context.Context, h hosts.Host, api doc
 			continue
 		}
 		seenIDs[x.ID] = true
-		running++
+		*running++
 		name := strings.TrimPrefix(x.Name, "/")
 		if x.Labels[docker.HelperLabel] != "" || !validate.ContainerName(name) || !reContainerID.MatchString(x.ID) {
 			continue
@@ -584,15 +592,15 @@ func (c *Collector) HostStatus(hostID string) (source string, notes []string) {
 	return st.source, notes
 }
 
-// runningCount is the running containers of the host's last tick, if
-// recent.
+// runningCount is the running containers of the host's last tick that could
+// count them, if recent.
 func (c *Collector) runningCount(hostID string, iv time.Duration) *int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	st, ok := c.status[hostID]
-	if !ok || c.now().Sub(st.at) > countsFreshFor*iv {
+	if !ok || st.running == nil || c.now().Sub(st.runningAt) > countsFreshFor*iv {
 		return nil
 	}
-	n := st.running
+	n := *st.running
 	return &n
 }

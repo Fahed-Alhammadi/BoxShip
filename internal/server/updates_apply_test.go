@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -303,7 +304,22 @@ func TestB2uStackUpdateAndRollback(t *testing.T) {
 	if row := b2sMustRow(t, e.st, "blog"); row.DeployedHash == nil || row.LastError != "" {
 		t.Fatalf("deploy not recorded %+v", row)
 	}
-	id = b2uJobID(t, s.do(e.h, "POST", "/api/hosts/local/stacks/blog/rollback", ""))
+	// The services that go back are named before (GET), checked (body) and
+	// confirmed (answer).
+	var hu updates.HostUpdates
+	b2uCheck(t, e, s, &hu)
+	if len(hu.StackRollbacks) != 1 || hu.StackRollbacks[0].Stack != "blog" || strings.Join(hu.StackRollbacks[0].ServiceNames(), ",") != "web" ||
+		hu.StackRollbacks[0].Services[0].FromImage != b2uN || hu.StackRollbacks[0].Services[0].ToImage != b2uO {
+		t.Fatalf("offers %+v", hu.StackRollbacks)
+	}
+	if rec := s.do(e.h, "POST", "/api/hosts/local/stacks/blog/rollback", `{"services":["db","web"]}`); rec.Code != 409 || !strings.Contains(rec.Body.String(), `"code":"plan-changed"`) {
+		t.Fatalf("other services: %d %s", rec.Code, rec.Body)
+	}
+	rec := s.do(e.h, "POST", "/api/hosts/local/stacks/blog/rollback", `{"services":["web"]}`)
+	if !strings.Contains(rec.Body.String(), `"services":["web"]`) {
+		t.Fatalf("answer %s", rec.Body)
+	}
+	id = b2uJobID(t, rec)
 	if j := b2uWait(t, e.h, s, id); j.Status != updates.JobDone || j.Kind != updates.JobRollbackStack {
 		t.Fatalf("rollback %+v", j)
 	}
@@ -494,4 +510,134 @@ func (e *b2uEnv) srv() *server {
 	d.Settings, _ = settings.New(context.Background(), nil, nil)
 	d.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	return &server{Deps: d}
+}
+
+// b2uCheck checks the host (GET …/updates needs a checker) and reads its
+// updates.
+func b2uCheck(t *testing.T, e *b2uEnv, s session, hu *updates.HostUpdates) {
+	t.Helper()
+	// No Docker Hub here: the check ends with an error row, which names the
+	// container's image all the same.
+	c := updates.New(updates.Config{Store: e.deps.Store, Hosts: e.deps.Hosts, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Hub: updates.NewTestHub(updates.HubConfig{}, "http://127.0.0.1:1", "http://127.0.0.1:1/token", http.DefaultTransport)})
+	if err := c.CheckHost(context.Background(), "local"); err != nil {
+		t.Fatal(err)
+	}
+	d := e.deps
+	d.Updates = c
+	rec := s.do(New(d), "GET", "/api/hosts/local/updates", "")
+	if rec.Code != 200 {
+		t.Fatalf("updates: %d %s", rec.Code, rec.Body)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), hu); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Saving a container's settings: BoxShip's own update cannot start
+// meanwhile, a clean end leaves nothing in the history, and a container
+// that could not be put back is recovered.
+func TestRecreateIsRecovered(t *testing.T) {
+	e := b2uNewEnv(t, "")
+	id := e.addContainer("web", nil)
+	s := e.session()
+	spec := s.do(e.h, "GET", "/api/hosts/local/containers/web/spec", "").Body.String()
+	body := `{"spec":` + spec + `}`
+	jobs := func() []updates.Job {
+		t.Helper()
+		list, err := e.jobs.HostJobs(context.Background(), "local", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+
+	srv, err := e.jobs.Start(context.Background(), updates.JobServer, "local", "boxship", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2uWant(t, s.do(e.h, "POST", recreatePath("web"), body), 409, "a BoxShip update is running")
+	srv.Finish(updates.JobDone, nil)
+	n := len(jobs())
+
+	if rec := s.do(e.h, "POST", recreatePath("web"), body); rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if got := jobs(); len(got) != n {
+		t.Fatalf("jobs %+v", got)
+	}
+
+	web, _ := e.fake.Container("web")
+	if web.ID == id {
+		t.Fatal("not recreated")
+	}
+	id = web.ID
+	e.fake.Errs = map[string]error{"CreateContainer": errors.New("connection lost"), "ContainerAction:start": errors.New("connection lost")}
+	b2uWant(t, s.do(e.h, "POST", recreatePath("web"), body), 502, "BoxShip looks at the container again")
+	got := jobs()
+	if len(got) != n+1 || got[0].Kind != updates.JobEditContainer || got[0].Status != updates.JobFailed {
+		t.Fatalf("jobs %+v", got)
+	}
+	e.fake.Errs = nil
+	if err := e.deps.Updater.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if web, _ := e.fake.Container("web"); web.ID != id || web.State != "running" {
+		t.Fatalf("web %+v", web)
+	}
+}
+
+// A stack that was deployed by an earlier version and would be refused now
+// is refused before anything is downloaded, on every way to update it.
+func TestStackUpdateRefusesWhatCannotDeploy(t *testing.T) {
+	ctx := context.Background()
+	const home = "services:\n  web:\n    image: nginx:1.27\n    volumes: ['~/a:/a']\n"
+	for _, tt := range []struct{ name, env, want string }{
+		{"no HOME", "", "HOME=/home/you"},
+		{"old agent", "HOME=/home/you\n", "too old"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := b2uNewEnv(t, "")
+			e.create(t, "blog", b2sCompose, tt.env)
+			row := b2sMustRow(t, e.st, "blog")
+			seal, err := e.srv().sealStackEnv(tt.env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			row.Compose = home
+			if err := e.st.UpdateStack(ctx, row, row.UpdatedAt, seal); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.st.RecordDeploy(ctx, row.ID, stacks.ContentHash(home, tt.env), time.Now(), ""); err != nil {
+				t.Fatal(err)
+			}
+			e.addContainer("blog-web-1", map[string]string{stacks.LabelProject: "blog", stacks.LabelService: "web"})
+			s := e.session()
+			for _, path := range []string{"update", "rollback"} {
+				rec := s.do(e.h, "POST", "/api/hosts/local/stacks/blog/"+path, "")
+				if (rec.Code != 400 && rec.Code != 409) || !strings.Contains(rec.Body.String(), tt.want) {
+					t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+				}
+			}
+			srv := e.srv()
+			admin, err := e.st.UserByUsername(ctx, "admin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := srv.prepareStackUpdate("local", admin)(ctx, "blog"); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("prepare: %v", err)
+			}
+			if r, ok := srv.tryLockStack("local", "blog"); !ok {
+				t.Fatal("lock leaked")
+			} else {
+				r()
+			}
+			if n := e.fake.Calls("PullImage"); n != 0 {
+				t.Fatalf("%d pulls", n)
+			}
+			if len(e.runner.CallsOf("deploy")) != 0 {
+				t.Fatal("deployed")
+			}
+		})
+	}
 }

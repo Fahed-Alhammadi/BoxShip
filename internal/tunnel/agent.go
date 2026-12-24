@@ -211,6 +211,3 @@ func (a *AgentSession) Close() error {
 	a.cancel()
 	return err
 }
-
-// Done is closed when the session has ended.
-func (a *AgentSession) Done() <-chan struct{} { return a.mux.CloseChan() }

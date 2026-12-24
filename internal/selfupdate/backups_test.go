@@ -101,7 +101,7 @@ func TestUpdateServerWithoutBackup(t *testing.T) {
 	ctx := context.Background()
 	f := b3Bare(t, "1.1.0")
 	e := newB3Env(t, f, nil)
-	if err := e.o.Check(ctx); err != nil {
+	if err := e.check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	j, err := e.jobs.Start(ctx, updates.JobServer, hosts.LocalID, "boxship", 0)

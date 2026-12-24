@@ -1,6 +1,6 @@
 # What was tested
 
-So you know what to rely on, and where to look twice. As of BoxShip 1.21.
+So you know what to rely on, and where to look twice. As of BoxShip 1.22.
 
 ## On every change
 
@@ -12,13 +12,20 @@ GitHub Actions runs these for changes to the app. A release is published only wh
 - the `linux/amd64` image on a real Docker engine:
   - the server, with sign-in, containers, images, networks and volumes, and secrets from files
   - an agent, with pairing, reconnecting, users, two-factor sign-in and removal of the host
-  - stacks, with deploy, build, a private registry, Adopt and an agent host
+  - live updates: a container made or removed with the `docker` command is announced within two seconds, on the server's own host
+    and through an agent
+  - stacks, with deploy, build, a private registry, home folders, Adopt and an agent host
   - metrics of the host and its containers
   - updates and rollback of containers and stacks, updates of BoxShip and its agents, and a broken release that has to go back
 
 The dependencies are checked for known security problems on every change to them, and once a week.
 
 After a release, the published image is pulled again and started as a last check.
+
+## By hand for 1.22
+
+- The new pages were looked at in Chrome with sample data, in light and dark, at widths from 390 to 1920 pixels
+- Changes made from outside, on both hosts of the sample setup, showed up on open pages
 
 ## On a real server
 
@@ -27,8 +34,12 @@ After a release, the published image is pulled again and started as a last check
 - GPU readings on a host with an NVIDIA card. That card does not report its power, so BoxShip shows "Not reported"
 - The commands under [Quick start](../README.md#quick-start), on an x86-64 Linux server with a new, empty folder
 
+The notes above are from versions up to 1.21. Version 1.22 has not run on that server yet.
+
 ## Not tested yet
 
+- The new pages of 1.22 in Safari and Firefox, and on a list of a hundred containers or more
+- The live connection behind a real reverse proxy
 - The `linux/arm64` image is built for every release, but not started on ARM hardware by the tests
 - Emails through a real mail server
 - Passkeys with a real security key, phone or computer

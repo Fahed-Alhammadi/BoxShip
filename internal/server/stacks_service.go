@@ -243,6 +243,7 @@ func (s *server) createStack(ctx context.Context, u store.User, hostID string, i
 	case err != nil:
 		return StackJSON{}, err
 	}
+	s.publishStack(hostID, in.Name)
 	return s.stackJSON(ctx, row, in.Env, byProject(list)[in.Name], res.Services), nil
 }
 
@@ -374,24 +375,37 @@ type stackState struct {
 }
 
 // lockStack takes the operation lock of a stack; false when it is held.
-// The returned func releases it.
+// The returned func releases it. Taking and releasing it tells open pages
+// that an operation runs on the stack, or ended (its results are saved
+// before the release).
 func (s *server) lockStack(hostID, name string) (func(), bool) {
 	st := &s.stackState
 	key := hostID + "/" + name
 	st.mu.Lock()
-	defer st.mu.Unlock()
 	if st.busy[key] {
+		st.mu.Unlock()
 		return nil, false
 	}
 	if st.busy == nil {
 		st.busy = map[string]bool{}
 	}
 	st.busy[key] = true
+	st.mu.Unlock()
+	s.publishStack(hostID, name)
 	return func() {
 		st.mu.Lock()
 		delete(st.busy, key)
 		st.mu.Unlock()
+		s.publishStack(hostID, name)
 	}, true
+}
+
+// stackBusy reports whether an operation runs on the stack.
+func (s *server) stackBusy(hostID, name string) bool {
+	st := &s.stackState
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.busy[hostID+"/"+name]
 }
 
 // stackDir is the stacks folder the host's runner last reported (the

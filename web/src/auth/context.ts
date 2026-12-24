@@ -4,7 +4,10 @@ import type { User } from "../api/types";
 
 export type AuthState =
   | { status: "loading"; user: null }
-  | { status: "anonymous"; user: null }
+  /** The server does not answer, so nobody knows yet; asked again by itself. */
+  | { status: "unreachable"; user: null }
+  /** signedOut: the user chose to leave, so the page they were on is not offered after the next sign-in. */
+  | { status: "anonymous"; user: null; signedOut?: boolean }
   | { status: "authenticated"; user: User };
 
 export interface AuthContextValue {

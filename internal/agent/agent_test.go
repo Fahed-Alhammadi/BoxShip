@@ -471,7 +471,7 @@ func TestNoSecretsInLogs(t *testing.T) {
 	<-ta.done
 	ta.done <- nil
 	logs := ta.logs.String()
-	key, err := LoadOrCreateKey(ta.DataDir)
+	key, err := loadOrCreateKeyFile(filepath.Join(ta.DataDir, KeyFile))
 	if err != nil {
 		t.Fatal(err)
 	}

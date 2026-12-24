@@ -59,14 +59,14 @@ cleanup() {
     done
   fi
   if [ -n "$WATCH_PID" ]; then kill "$WATCH_PID" >/dev/null 2>&1 || true; fi
-  docker rm -f "$GPU" "$BUSY" "$IDLE" "$AGENT" "$SERVER2" "$SERVER" >/dev/null 2>&1 || true
+  docker rm -fv "$GPU" "$BUSY" "$IDLE" "$AGENT" "$SERVER2" "$SERVER" >/dev/null 2>&1 || true
   # A recreate that failed half-way keeps the old container as <name>-bs-old-<hex>.
   for id in $(docker ps -aq --filter "name=^/${GPU}-bs-old-" 2>/dev/null || true); do
-    docker rm -f "$id" >/dev/null 2>&1 || true
+    docker rm -fv "$id" >/dev/null 2>&1 || true
   done
   # Disk helpers the watcher saw (the servers remove them themselves).
   if [ -f "$WORK/helpers" ]; then
-    while read -r id _; do docker rm -f "$id" >/dev/null 2>&1 || true; done <"$WORK/helpers"
+    while read -r id _; do docker rm -fv "$id" >/dev/null 2>&1 || true; done <"$WORK/helpers"
   fi
   docker volume rm -f "$DATA" "$DATA2" "$AGENTDATA" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true

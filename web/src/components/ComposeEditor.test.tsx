@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { EditorView } from "@codemirror/view";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { ComposeEditor, type EditorDiagnostic } from "./ComposeEditor";
 
@@ -45,5 +46,25 @@ describe("ComposeEditor", () => {
     expect(container.querySelector(".cm-lineNumbers")).not.toBeNull();
     await waitFor(() => expect(container.querySelectorAll(".cm-lintRange-error").length).toBe(1));
     expect(container.querySelectorAll(".cm-lintRange-warning").length + container.querySelectorAll(".cm-lintPoint-warning").length).toBe(1);
+  });
+
+  it("never puts back an older text of its own, and takes one from outside without reporting it", async () => {
+    const onChange = vi.fn();
+    const editor = (value: string) => <ComposeEditor value={value} onChange={onChange} language="yaml" label="compose.yaml" />;
+    const { container, rerender } = render(editor("ab"));
+    await waitFor(() => expect(container.querySelector(".cm-editor")).not.toBeNull());
+    const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
+    const type = (text: string) => act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: text } }));
+    type("c");
+    type("d");
+    // React is behind: it renders the text of the first key only now.
+    rerender(editor("abc"));
+    expect(view.state.doc.toString()).toBe("abcd");
+    rerender(editor("abcd"));
+    expect(view.state.doc.toString()).toBe("abcd");
+    expect(onChange).toHaveBeenCalledTimes(2);
+    rerender(editor("theirs"));
+    expect(view.state.doc.toString()).toBe("theirs");
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 });

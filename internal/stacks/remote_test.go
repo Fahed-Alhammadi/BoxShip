@@ -137,12 +137,37 @@ func TestRemoteCancelStopsAgentProcess(t *testing.T) {
 	e.assertNoConfigLeft(t)
 }
 
+// An agent up to 1.21 runs compose with a temporary HOME: the server does
+// not send it a stack that would end up there.
+func TestRemoteOldAgentHome(t *testing.T) {
+	deployed, stackHome := 0, false
+	r := b1Tunnel(t, Handler(b1Stub{
+		info: func() (Info, error) { return Info{Enabled: true, StackHome: stackHome}, nil },
+		deploy: func(context.Context, string, DeployRequest, LineWriter) error {
+			deployed++
+			return nil
+		},
+	}))
+	ctx := context.Background()
+	home := DeployRequest{Compose: "services:\n  a:\n    image: x\n    volumes: ['~/a:/a']\n", Env: "HOME=/home/u\n"}
+	if err := r.Deploy(ctx, "web", home, Discard); err == nil || !strings.Contains(err.Error(), "Update the agent") || deployed != 0 {
+		t.Fatalf("old agent: %v, %d deploys", err, deployed)
+	}
+	if err := r.Deploy(ctx, "web", DeployRequest{Compose: testCompose}, Discard); err != nil || deployed != 1 {
+		t.Fatalf("a stack without a home folder: %v", err)
+	}
+	stackHome = true
+	if err := r.Deploy(ctx, "web", home, Discard); err != nil || deployed != 2 {
+		t.Fatalf("new agent: %v", err)
+	}
+}
+
 func TestRemoteOldAgent(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /agent/v1/info", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })
 	r := b1Tunnel(t, mux)
 	ctx := context.Background()
-	if _, err := r.Info(ctx); !errors.Is(err, ErrNotSupported) || !IsUnavailable(err) {
+	if _, err := r.Info(ctx); !errors.Is(err, ErrNotSupported) {
 		t.Errorf("info: %v", err)
 	}
 	if err := r.Deploy(ctx, "web", DeployRequest{}, Discard); !errors.Is(err, ErrNotSupported) {
@@ -173,7 +198,7 @@ func TestRemoteRefusals(t *testing.T) {
 		t.Errorf("busy: %v", err)
 	}
 	err := r.Act(ctx, "web", ActRequest{Action: ActStart}, Discard)
-	if !IsUnavailable(err) || err.Error() != "add the mount line" {
+	if !errors.Is(err, ErrUnavailable) || err.Error() != "add the mount line" {
 		t.Errorf("unavailable: %v", err)
 	}
 	if kept, err := r.RemoveFiles(ctx, "web"); err != nil || !slices.Equal(kept, []string{"/s/web/data"}) {

@@ -334,7 +334,7 @@ func TestStacksEndToEnd(t *testing.T) {
 			if up.Stdin != webCompose || up.EnvFileData != "GREETING=hi\n" {
 				t.Fatalf("compose got stdin %q, env file %q", up.Stdin, up.EnvFileData)
 			}
-			if got := envKeys(up); !slices.Equal(got, []string{"DOCKER_CLI_HINTS", "DOCKER_CONFIG", "DOCKER_HOST", "HOME", "PATH"}) {
+			if got := envKeys(up); !slices.Equal(got, []string{"DOCKER_CLI_HINTS", "DOCKER_CONFIG", "DOCKER_HOST", "PATH"}) {
 				t.Fatalf("compose environment %v", got)
 			}
 			if len(loginsOf(t, up)) != 0 {

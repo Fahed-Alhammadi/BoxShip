@@ -38,7 +38,10 @@ func (b *Backoff) Allow(key string, now time.Time) (ok bool, retryAt time.Time) 
 }
 
 // Fail records a rate limit of key at now; retryAfter is the registry's
-// Retry-After (0 when it sent none).
+// Retry-After (0 when it sent none). A refusal that arrives while key is
+// already held back answers a request sent before that: it is the same
+// event, so the wait is not doubled again (only a longer Retry-After still
+// counts).
 func (b *Backoff) Fail(key string, now time.Time, retryAfter time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -46,6 +49,13 @@ func (b *Backoff) Fail(key string, now time.Time, retryAfter time.Duration) {
 		b.state = map[string]backoffState{}
 	}
 	st := b.state[key]
+	if now.Before(st.until) {
+		if until := now.Add(min(retryAfter, backoffMax)); until.After(st.until) {
+			st.until = until
+			b.state[key] = st
+		}
+		return
+	}
 	st.fails++
 	wait := backoffBase
 	for i := 1; i < st.fails && wait < backoffMax; i++ {

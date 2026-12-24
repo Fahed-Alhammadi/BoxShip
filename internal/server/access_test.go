@@ -60,6 +60,7 @@ func (s session) do(h http.Handler, method, path, body string) *httptest.Respons
 // grants (their store methods belong to the users-and-teams area).
 type accessEnv struct {
 	h     http.Handler
+	s     *server
 	st    *store.Store
 	db    *sql.DB
 	fake  *dockertest.FakeAPI
@@ -116,8 +117,8 @@ func newAccessEnv(t *testing.T, mutate func(*Deps)) *accessEnv {
 	if mutate != nil {
 		mutate(&d)
 	}
-	h := New(d)
-	e := &accessEnv{h: h, st: st, db: db, fake: fake, bobID: bob.ID}
+	s, h := newServer(d)
+	e := &accessEnv{h: h, s: s, st: st, db: db, fake: fake, bobID: bob.ID}
 	e.admin = signIn(t, h, "admin")
 	e.bob = signIn(t, h, "bob")
 	return e

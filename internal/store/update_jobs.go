@@ -46,7 +46,10 @@ type JobRecord struct {
 // the middle of.
 const InterruptedJobError = "BoxShip stopped while this update ran"
 
-// SaveJob inserts or replaces a job (by ID).
+// SaveJob inserts or replaces a job (by ID). Who started it and when are
+// written once: a user deleted while the job runs is NULL in the row (and
+// must not make the later saves fail). A 'running' snapshot never replaces
+// a row that has moved on (ended, or handed over).
 func (s *Store) SaveJob(ctx context.Context, j JobRecord) error {
 	detail := j.Detail
 	if detail == nil {
@@ -61,11 +64,11 @@ func (s *Store) SaveJob(ctx context.Context, j JobRecord) error {
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO update_jobs
 		(id, kind, host_id, target, status, error, detail, started_by, started_at, ended_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM users WHERE id = ?), ?, ?)
 		ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, host_id = excluded.host_id,
 			target = excluded.target, status = excluded.status, error = excluded.error,
-			detail = excluded.detail, started_by = excluded.started_by,
-			started_at = excluded.started_at, ended_at = excluded.ended_at`,
+			detail = excluded.detail, ended_at = excluded.ended_at
+		WHERE excluded.status <> 'running' OR update_jobs.status = 'running'`,
 		j.ID, j.Kind, nullString(j.HostID), j.Target, j.Status, j.Error, string(detail),
 		nullInt64(j.StartedBy), j.StartedAt.Unix(), ended)
 	if err != nil {
@@ -139,6 +142,28 @@ func (s *Store) JobsWithStatus(ctx context.Context, status string) ([]JobRecord,
 		ORDER BY started_at, rowid`, status)
 }
 
+// JobsToRecover returns the ended jobs started since that may have left a
+// change half done, oldest first: they did not end as done and their detail
+// holds an update plan (internal/updates reads it).
+func (s *Store) JobsToRecover(ctx context.Context, since time.Time) ([]JobRecord, error) {
+	return s.queryJobs(ctx, `SELECT `+jobColumns+` FROM update_jobs
+		WHERE status IN ('interrupted','failed','rolled-back') AND host_id IS NOT NULL
+			AND started_at >= ? AND instr(detail, 'begin') > 0
+		ORDER BY started_at, rowid`, since.Unix())
+}
+
+// HostJobsSince returns every job of a host started since, newest first.
+func (s *Store) HostJobsSince(ctx context.Context, hostID string, since time.Time) ([]JobRecord, error) {
+	return s.queryJobs(ctx, `SELECT `+jobColumns+` FROM update_jobs WHERE host_id = ? AND started_at >= ?
+		ORDER BY started_at DESC, rowid DESC`, hostID, since.Unix())
+}
+
+// DeleteJob removes a job (no error when it does not exist).
+func (s *Store) DeleteJob(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM update_jobs WHERE id = ?`, id)
+	return err
+}
+
 func (s *Store) queryJobs(ctx context.Context, q string, args ...any) ([]JobRecord, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -170,13 +195,21 @@ func (s *Store) InterruptRunningJobs(ctx context.Context, now time.Time) (int, e
 }
 
 // PruneJobs keeps the newest keep jobs and deletes the others. Running and
-// handed-over jobs are never deleted.
-func (s *Store) PruneJobs(ctx context.Context, keep int) error {
+// handed-over jobs, and those in hold, are never deleted.
+func (s *Store) PruneJobs(ctx context.Context, keep int, hold ...string) error {
 	if keep < 0 {
 		keep = 0
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM update_jobs WHERE status NOT IN ('running','handed-over')
-		AND id NOT IN (SELECT id FROM update_jobs ORDER BY started_at DESC, rowid DESC LIMIT ?)`, keep)
+	q := `DELETE FROM update_jobs WHERE status NOT IN ('running','handed-over')
+		AND id NOT IN (SELECT id FROM update_jobs ORDER BY started_at DESC, rowid DESC LIMIT ?)`
+	args := []any{keep}
+	if len(hold) > 0 {
+		q += ` AND id NOT IN (?` + repeatPlaceholders(len(hold)-1) + `)`
+		for _, id := range hold {
+			args = append(args, id)
+		}
+	}
+	_, err := s.db.ExecContext(ctx, q, args...)
 	return err
 }
 

@@ -3,6 +3,7 @@ package updates
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -297,5 +298,29 @@ func TestB2RollbackStackImageGone(t *testing.T) {
 	}
 	if _, err := e.u.StackRollbacks(e.ctx, hosts.LocalID, "blog"); !errors.Is(err, ErrImageGone) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// A deploy that is refused before it starts is not tried again: only the
+// tags go back, and the error is the refusal.
+func TestStackUpdateRefusedDeploy(t *testing.T) {
+	e := b2NewStackEnv(t, nil)
+	refused := fmt.Errorf("the compose file has errors: line 4 (%w)", ErrDeployRefused)
+	calls := 0
+	j := e.start(JobStack, "blog")
+	err := e.u.UpdateStack(e.ctx, j, StackRequest{HostID: hosts.LocalID, Stack: "blog",
+		RegistryAuth: func(context.Context, string) (string, error) { return b2Auth, nil }},
+		func(context.Context, stacks.LineWriter) error { calls++; return refused })
+	if !errors.Is(err, ErrDeployRefused) || strings.Contains(err.Error(), "restoring") {
+		t.Fatalf("error %v", err)
+	}
+	if job := j.Snapshot(); job.Status != JobFailed || calls != 1 {
+		t.Fatalf("%s after %d deploys", job.Status, calls)
+	}
+	if m, err := e.fake.ImageMeta(e.ctx, "app:1"); err != nil || m.ID != b2O {
+		t.Fatalf("app:1 is %+v (%v)", m, err)
+	}
+	if rec, err := e.st.Job(e.ctx, j.ID()); err != nil || needsRecovery(rec) {
+		t.Fatalf("left open: %v", err)
 	}
 }

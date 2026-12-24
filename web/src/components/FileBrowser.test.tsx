@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
-import { decodeText } from "./FileBrowser";
+import { decodeText, FileBrowser } from "./FileBrowser";
 import { VolumeDetailPage } from "../pages/volumes/VolumeDetailPage";
 import { jsonResponse, mockFetch, renderWithProviders } from "../test-utils";
 
@@ -51,6 +51,7 @@ function Search() {
 function setup(route = "/hosts/local/volumes/data?tab=files") {
   const fetchFn = mockFetch((url) => {
     const u = new URL(url, "http://x");
+    if (u.pathname === "/api/hosts") return jsonResponse(200, []);
     if (u.pathname.endsWith("/files")) return jsonResponse(200, listings[u.searchParams.get("path") ?? ""]);
     if (u.pathname.endsWith("/files/content")) return new Response("<script>alert(1)</script><b>bold</b>", { status: 200 });
     return jsonResponse(200, volume);
@@ -135,7 +136,7 @@ describe("FileBrowser", () => {
     mockFetch((url) =>
       url.includes("/files")
         ? jsonResponse(501, { error: "volume browsing needs BoxShip to run as a container" })
-        : jsonResponse(200, volume),
+        : jsonResponse(200, url === "/api/hosts" ? [] : volume),
     );
     renderWithProviders(
       <Routes>
@@ -143,7 +144,7 @@ describe("FileBrowser", () => {
       </Routes>,
       "/hosts/local/volumes/data?tab=files",
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("volume browsing needs BoxShip to run as a container");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Volume browsing needs BoxShip to run as a container");
   });
 });
 
@@ -152,5 +153,30 @@ describe("decodeText", () => {
     expect(decodeText(new TextEncoder().encode("héllo").buffer as ArrayBuffer)).toBe("héllo");
     expect(decodeText(new Uint8Array([0x68, 0, 0x69]).buffer)).toBeNull();
     expect(decodeText(new Uint8Array([0xff, 0xfe, 0x41]).buffer)).toBeNull();
+  });
+});
+
+describe("FileBrowser preview", () => {
+  it("shows the file asked for last, not the answer that came last", async () => {
+    const answers: Record<string, (text: string) => void> = {};
+    mockFetch((url) => {
+      const path = new URL(url, "http://x").searchParams.get("path") ?? "";
+      if (!url.includes("/files/content")) return jsonResponse(200, { path: "", entries: [entry("a.txt", "file", 1), entry("b.txt", "file", 1)], truncated: false });
+      return new Promise<Response>((resolve) => (answers[path] = (text) => resolve(new Response(text))));
+    });
+    renderWithProviders(<FileBrowser hostId="local" volume="data" path="" onNavigate={() => {}} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Preview a.txt" }));
+    await user.click(screen.getByRole("button", { name: "Preview b.txt" }));
+    await act(async () => answers["b.txt"]("text of b"));
+    expect(await screen.findByText("text of b")).toBeInTheDocument();
+    await act(async () => answers["a.txt"]("text of a"));
+    expect(screen.queryByText("text of a")).not.toBeInTheDocument();
+
+    // Closed while loading: it stays closed.
+    await user.click(screen.getByRole("button", { name: "Preview a.txt" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await act(async () => answers["a.txt"]("text of a"));
+    expect(screen.queryByRole("region", { name: /Preview of/ })).not.toBeInTheDocument();
   });
 });

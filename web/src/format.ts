@@ -43,3 +43,13 @@ export function sentenceCase(s: string): string {
 export function shortId(id: string): string {
   return id.replace(/^sha256:/, "").slice(0, 12);
 }
+
+/** The local time of day without seconds ("3:38 PM"). */
+export function formatClock(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/** A volume's name in a list: whole, but an anonymous volume's 64 hex digits are cut like an ID. */
+export function shortName(name: string): string {
+  return /^(sha256:)?[0-9a-f]{64}$/.test(name) ? shortId(name) : name;
+}

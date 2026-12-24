@@ -87,6 +87,9 @@ describe("rates", () => {
   });
 });
 
+/** What the strip says beside a label. */
+const figure = (label: string) => screen.getByText(label, { selector: "dt span" }).closest("div")!.querySelector("dd")!;
+
 describe("StatsPanel", () => {
   it("streams samples into the tiles and shows the end of the stream", () => {
     render(<StatsPanel hostId="local" containerId="abc" running />);
@@ -95,10 +98,11 @@ describe("StatsPanel", () => {
     act(() => ws.onopen?.());
     act(() => ws.receive(sample(0, { cpuPercent: 12.345, memUsage: 1024 * 1024, memLimit: 4 * 1024 * 1024, memPercent: 25, netRx: 0 })));
     act(() => ws.receive(sample(1, { cpuPercent: 50, memUsage: 2 * 1024 * 1024, memLimit: 4 * 1024 * 1024, memPercent: 50, netRx: 2048 })));
-    expect(screen.getByText("50.0 %")).toBeInTheDocument();
-    expect(screen.getByText("2.0 MiB")).toBeInTheDocument();
+    expect(figure("CPU")).toHaveTextContent(/^50\.0 %100/);
+    expect(figure("Memory")).toHaveTextContent(/^2\.0 MiBof 4\.0 MiB/);
     expect(screen.getByText("of 4.0 MiB (50.0 %)")).toBeInTheDocument();
-    expect(screen.getByText("↓ 2.0 KiB/s")).toBeInTheDocument();
+    expect(figure("Network")).toHaveTextContent("↓ 2.0 KiB/s");
+    expect(figure("Block I/O")).toHaveTextContent(/^Read 0 B\/s/);
     act(() => ws.receive({ type: "end" }));
     expect(screen.getByRole("status")).toHaveTextContent("The container stopped.");
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
@@ -127,5 +131,24 @@ describe("StatsPanel", () => {
     });
     expect(MockWebSocket.instances).toHaveLength(2);
     vi.restoreAllMocks();
+  });
+
+  it("connects again by itself after a restart", () => {
+    vi.useFakeTimers();
+    try {
+      render(<StatsPanel hostId="local" containerId="abc" running />);
+      act(() => MockWebSocket.instances[0].onopen?.());
+      act(() => MockWebSocket.instances[0].receive({ type: "end" }));
+      act(() => MockWebSocket.instances[0].onclose?.());
+      expect(screen.getByRole("status")).toHaveTextContent("The container stopped.");
+      act(() => vi.advanceTimersByTime(1000));
+      expect(MockWebSocket.instances).toHaveLength(2);
+      act(() => MockWebSocket.instances[1].onopen?.());
+      act(() => MockWebSocket.instances[1].receive(sample(5, { cpuPercent: 7 })));
+      expect(screen.getByRole("status")).toHaveTextContent("Live");
+      expect(figure("CPU")).toHaveTextContent(/^7\.0 %/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

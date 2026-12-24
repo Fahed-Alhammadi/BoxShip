@@ -8,6 +8,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -121,8 +122,22 @@ type hostWatch struct {
 
 type hostDown struct {
 	since  time.Time
-	mailed bool // the "offline" mail went out: "back online" follows
+	mailed bool // the "offline" mail went out to someone: "back online" follows
+
+	done    bool      // nothing left to send
+	sending bool      // a try is under way
+	tries   int       // tries that did not reach everyone
+	next    time.Time // no try before this
+	failed  []string  // who is still to be told (nil before the first try: everyone)
 }
+
+// Tries of the "offline" mail: 30 s after the first failure, then twice as
+// long each time up to half an hour, for about half a day. The outage that
+// makes a host look offline is often the one that stops the mail.
+const (
+	hostMailTries    = 30
+	hostMailMaxPause = 30 * time.Minute
+)
 
 // watchHosts runs the offline host watch until ctx ends: one loop for all
 // hosts, however many there are.
@@ -164,8 +179,8 @@ func (s *server) checkHosts(ctx context.Context, list []hosts.Host, now time.Tim
 		d := w.down[h.ID]
 		switch h.Status {
 		case hosts.Online:
-			if d == nil {
-				continue
+			if d == nil || d.sending {
+				continue // a mail on its way: the next pass knows if it arrived
 			}
 			delete(w.down, h.ID)
 			if d.mailed && notify {
@@ -177,15 +192,14 @@ func (s *server) checkHosts(ctx context.Context, list []hosts.Host, now time.Tim
 				d = &hostDown{since: now}
 				w.down[h.ID] = d
 			}
-			if d.mailed || !notify || now.Sub(d.since) < delay {
+			if d.done || d.sending || !notify || now.Sub(d.since) < delay || now.Before(d.next) {
 				continue
 			}
-			d.mailed = true
 			body := fmt.Sprintf("The host %q has been offline since %s.", h.Name, mailTime(d.since))
 			if h.Error != "" {
 				body += "\n\nStatus: " + h.Error
 			}
-			s.mailAdmins("host offline", "BoxShip: host "+h.Name+" is offline", body+hostLink(v, h)+mailSignature)
+			s.mailHostOffline(h.ID, d, now, "BoxShip: host "+h.Name+" is offline", body+hostLink(v, h)+mailSignature)
 		default:
 			// Pending or refused: neither offline nor back. What is
 			// remembered about the host stays as it is.
@@ -200,6 +214,57 @@ func (s *server) checkHosts(ctx context.Context, list []hosts.Host, now time.Tim
 				delete(w.down, id)
 			}
 		}
+	}
+}
+
+// mailHostOffline sends the "offline" mail of an outage in the background to
+// the administrators who have not got it yet, and notes the result: a mail
+// that did not go out is tried again by a later pass. The caller holds
+// hostWatch.mu.
+func (s *server) mailHostOffline(hostID string, d *hostDown, now time.Time, subject, body string) {
+	const what = "host offline"
+	only := d.failed
+	retry := func(failed []string) {
+		d.tries++
+		d.failed = failed
+		d.next = now.Add(min(hostWatchInterval<<min(d.tries-1, 10), hostMailMaxPause))
+		if d.tries >= hostMailTries {
+			d.done = true
+			s.Logger.Warn("host offline email given up", "host", hostID, "tries", d.tries)
+		}
+	}
+	d.sending = true
+	queued := s.background(what, func(ctx context.Context) {
+		sent, failed := false, only
+		defer func() {
+			w := &s.hostWatch
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			d.sending = false
+			if w.down[hostID] != d {
+				return // the host was removed
+			}
+			d.mailed = d.mailed || sent
+			if sent && len(failed) == 0 {
+				d.done, d.failed = true, nil
+				return
+			}
+			retry(failed)
+		}()
+		to, err := s.Store.AdminEmails(ctx)
+		if err != nil {
+			s.Logger.Warn("email not sent", "what", what, "err", err)
+			return
+		}
+		if only != nil { // those who are left, if they still are administrators
+			to = slices.DeleteFunc(to, func(a string) bool { return !slices.Contains(only, a) })
+		}
+		failed = s.deliverEach(ctx, what, to, subject, body)
+		sent = len(failed) < len(to) || len(to) == 0
+	})
+	if !queued {
+		d.sending = false
+		retry(only)
 	}
 }
 

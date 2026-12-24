@@ -139,13 +139,6 @@ func (s *Store) ListStacks(ctx context.Context, hostID string) ([]StackRow, erro
 	return out, rows.Err()
 }
 
-// CountStacks returns how many stack records a host has.
-func (s *Store) CountStacks(ctx context.Context, hostID string) (int, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM stacks WHERE host_id = ?`, hostID).Scan(&n)
-	return n, err
-}
-
 // StackByName returns one stack of a host, or ErrNotFound.
 func (s *Store) StackByName(ctx context.Context, hostID, name string) (StackRow, error) {
 	r, err := scanStack(s.db.QueryRowContext(ctx,

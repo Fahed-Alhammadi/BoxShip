@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../../api/client";
+import { useHost } from "../../api/hosts";
+import { useActionsBlocked } from "../../api/live";
 import {
   NETWORK_DRIVERS,
   networkApi,
@@ -14,8 +16,12 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { Plus, Trash2, Network } from "lucide-react";
-import { Badge, Button, ErrorBanner, inputClass, IconButton, PageHeader, FilterSelect, SearchField, SortTh, sortRows, useSort, TableMessage, table } from "../../components/ui";
-import { ResourceIcon } from "../../components/ResourceIcon";
+import { Button, ErrorBanner, inputClass, IconButton, PageHeader, FilterSelect, SearchField, SortTh, sortRows, useSort, TableMessage, table, LineSkeleton, NotRefreshed, panelClass, Pill, Notice } from "../../components/ui";
+import { Toolbar } from "../../components/Toolbar";
+import { LoadFailed, useLoadFailed } from "../../components/LoadFailed";
+import { TableFrame } from "../../components/TableFrame";
+import { useChangedRows } from "../../components/liveRows";
+import { useRowFocus } from "../../components/useRowFocus";
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
@@ -111,6 +117,7 @@ function CreateNetworkDialog({ hostId, onClose }: { hostId: string; onClose: () 
   });
 
   function submit() {
+    if (create.isPending) return;
     const errs = validateNetworkForm(form);
     setErrors(errs);
     if (Object.keys(errs).length === 0) create.mutate();
@@ -119,7 +126,7 @@ function CreateNetworkDialog({ hostId, onClose }: { hostId: string; onClose: () 
   const input = (k: "name" | "subnet" | "gateway" | "ipRange" | "parent", label: string, placeholder = "") => (
     <div className="space-y-1">
       <label className="block space-y-1">
-        <span className="text-xs font-medium text-fg">{label}</span>
+        <span className="block text-sm font-medium text-fg">{label}</span>
         <input
           className={`${inputClass} w-full`}
           value={form[k]}
@@ -137,15 +144,16 @@ function CreateNetworkDialog({ hostId, onClose }: { hostId: string; onClose: () 
     <ConfirmDialog
       title="Create network"
       confirmLabel={create.isPending ? "Creating…" : "Create"}
+      busy={create.isPending}
       onConfirm={submit}
       onCancel={onClose}
     >
-      <div className="max-h-[70vh] space-y-3 overflow-y-auto pr-1 text-fg">
+      <div className="-mx-1 max-h-[70vh] space-y-3 overflow-y-auto px-1 pb-1 text-fg">
         {errors.form && <ErrorBanner>{errors.form}</ErrorBanner>}
         {input("name", "Name", "my-network")}
         <div className="space-y-1">
           <label className="block space-y-1">
-            <span className="text-xs font-medium">Driver</span>
+            <span className="block text-sm font-medium">Driver</span>
             <select className={`${inputClass} w-full`} value={form.driver} onChange={(e) => set("driver", e.target.value)}>
               {NETWORK_DRIVERS.map((d) => (
                 <option key={d} value={d}>
@@ -174,8 +182,8 @@ function CreateNetworkDialog({ hostId, onClose }: { hostId: string; onClose: () 
             IPv6
           </label>
         </div>
-        <KeyValueEditor label="Driver options" value={form.options} onChange={(v) => set("options", v)} />
-        <KeyValueEditor label="Labels" value={form.labels} onChange={(v) => set("labels", v)} />
+        <KeyValueEditor label="Driver options" value={form.options} onChange={(v) => set("options", v)} addLabel="Add driver option" />
+        <KeyValueEditor label="Labels" value={form.labels} onChange={(v) => set("labels", v)} addLabel="Add label" />
       </div>
     </ConfirmDialog>
   );
@@ -187,12 +195,18 @@ function subnetsText(n: NetworkSummary): string {
 }
 
 const NOUN = ["network", "networks"] as const;
+/** What makes a row count as changed. */
+const rowSign = (n: NetworkSummary) => `${n.name}|${n.containers}`;
 
 /** Network list, create and prune (M2 plan Task 13). */
 export function NetworksPage() {
   const { hostId = "" } = useParams();
   const qc = useQueryClient();
   const list = useNetworks(hostId);
+  const { host } = useHost(hostId);
+  const blocked = useActionsBlocked(host);
+  const tip = blocked || undefined;
+  const changed = useChangedRows(list.data, rowSign);
   const [creating, setCreating] = useState(false);
   const [pruning, setPruning] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<NetworkSummary | null>(null);
@@ -232,6 +246,7 @@ export function NetworksPage() {
     { name: (n) => n.name, driver: (n) => n.driver, scope: (n) => n.scope, containers: (n) => n.containers },
   );
   const page = `/hosts/${encodeURIComponent(hostId)}/networks`;
+  const rowFocus = useRowFocus(rows.map((n) => n.id));
   // Built-in networks cannot be removed, so they cannot be ticked.
   const selection = useSelection(rows.filter((n) => !n.predefined).map((n) => n.id));
   const bulk = useBulk(
@@ -243,114 +258,136 @@ export function NetworksPage() {
     },
     refresh,
   );
+  const shownText = list.data && rows.length !== list.data.length ? `${rows.length} of ${list.data.length} shown` : "";
   const chosen = rows.filter((n) => selection.has(n.id));
   const [bulkRemove, setBulkRemove] = useState(false);
-  const busy = remove.isPending || bulk.busy;
+  const busy = remove.isPending || bulk.busy || blocked !== "";
+
+  const failed = useLoadFailed(list);
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-4">
       <PageHeader
         title="Networks"
-        description={list.data ? `${list.data.length} networks` : undefined}
+        description={list.data ? `${list.data.length} networks` : failed ? undefined : <LineSkeleton />}
         actions={
           <>
-            <Button onClick={() => setPruning(true)} disabled={prune.isPending}>
-              Prune unused
+            <Button onClick={() => setPruning(true)} disabled={prune.isPending || busy} title={tip}>
+              Prune
             </Button>
-            <Button variant="primary" onClick={() => setCreating(true)}>
+            <Button variant="primary" disabled={blocked !== ""} title={tip} onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" />
               Create network
             </Button>
           </>
         }
       />
-      <div className="flex flex-wrap items-center gap-3">
-        <SearchField label="Search networks" placeholder="Search name, driver, subnet…" value={search} onChange={setSearch} />
-        <FilterSelect
-          label="Show"
-          value={useFilter}
-          onChange={setUseFilter}
-          options={[
-            { id: "all", label: "All networks" },
-            { id: "used", label: "In use" },
-            { id: "unused", label: "Unused" },
-            { id: "builtin", label: "Built-in" },
-          ]}
-        />
-      </div>
-
-      {list.error && <ErrorBanner>{list.error.message}</ErrorBanner>}
+      {list.data && <NotRefreshed error={list.error} at={list.dataUpdatedAt} />}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
-      {notice && (
-        <p role="status" className="text-sm text-muted">
-          {notice}
-        </p>
-      )}
+      {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
 
-      <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
-        <Button variant="danger" onClick={() => setBulkRemove(true)}>
-          <Trash2 aria-hidden="true" />
-          Remove
-        </Button>
-      </BulkBar>
-
-      <div className={table.wrap}>
-        <table className={`${table.table} min-w-[44rem]`}>
-          <thead className={table.head}>
-            <tr>
-              <SelectAllCell selection={selection} noun="networks" disabled={bulk.busy} />
-              <SortTh label="Name" k="name" sort={sort} onSort={onSort} />
-              <SortTh label="Driver" k="driver" sort={sort} onSort={onSort} />
-              <SortTh label="Scope" k="scope" sort={sort} onSort={onSort} />
-              <th scope="col" className={table.th}>Subnets</th>
-              <SortTh label="Containers" k="containers" sort={sort} onSort={onSort} />
-              <th scope="col" className={`${table.th} text-right`}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((n) => (
-              <tr
-                key={n.id}
-                className={`${table.row} ${selection.has(n.id) ? "bg-accent-soft/50" : ""}`}
-              >
-                <SelectCell selection={selection} id={n.predefined ? undefined : n.id} name={n.name} />
-                <td className="px-4 py-2.5 font-medium">
-                  <ResourceIcon kind="network" size="sm" className="mr-2.5 align-middle" />
-                  <Link to={`${page}/${encodeURIComponent(n.id)}`} className={table.name}>
-                    {n.name}
-                  </Link>
-                  {n.predefined && (
-                    <span className="ml-2">
-                      <Badge tone="idle">Built-in</Badge>
-                    </span>
+      <section className={panelClass}>
+        {failed ? (
+          <LoadFailed q={list} what="networks" />
+        ) : (
+          <>
+            <Toolbar
+              bulk={
+                <BulkBar selection={selection} noun={NOUN} progress={bulk.progress}>
+                  <Button variant="danger" disabled={busy} title={tip} onClick={() => setBulkRemove(true)}>
+                    <Trash2 aria-hidden="true" />
+                    Remove
+                  </Button>
+                </BulkBar>
+              }
+              end={
+                shownText && (
+                  <span role="status" className="figures text-xs text-muted max-sm:sr-only">
+                    {shownText}
+                  </span>
+                )
+              }
+            >
+              <SearchField label="Search networks" placeholder="Search name, driver, subnet…" value={search} onChange={setSearch} />
+              <FilterSelect
+                label="Show"
+                value={useFilter}
+                onChange={setUseFilter}
+                options={[
+                  { id: "all", label: "All networks" },
+                  { id: "used", label: "In use" },
+                  { id: "unused", label: "Unused" },
+                  { id: "builtin", label: "Built-in" },
+                ]}
+              />
+            </Toolbar>
+            <TableFrame stackBelow={720}>
+              <table className={table.table}>
+                <thead className={table.head}>
+                  <tr>
+                    <SelectAllCell selection={selection} noun="networks" disabled={bulk.busy} />
+                    <SortTh label="Name" k="name" sort={sort} onSort={onSort} />
+                    <SortTh label="Driver" k="driver" sort={sort} onSort={onSort} />
+                    <SortTh label="Scope" k="scope" sort={sort} onSort={onSort} />
+                    <th scope="col" className={table.th}>
+                      Subnets
+                    </th>
+                    <SortTh label="Containers" k="containers" sort={sort} onSort={onSort} />
+                    <th scope="col" className={table.th}>
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody {...rowFocus}>
+                  {rows.map((n) => (
+                    <tr
+                      key={n.id}
+                      data-row={n.id}
+                      data-live={changed.has(n.id) || undefined}
+                      className={`${table.row} ${selection.has(n.id) ? "bg-accent-soft/50" : ""}`}
+                    >
+                      <SelectCell selection={selection} id={n.predefined ? undefined : n.id} name={n.name} />
+                      <td className={`${table.td} max-w-[26rem] in-data-stacked:max-w-none`} data-line="1" data-grow="">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Link to={`${page}/${encodeURIComponent(n.id)}`} data-row-name="" className={`min-w-0 truncate ${table.name}`} title={n.name}>
+                            {n.name}
+                          </Link>
+                          {n.predefined && <Pill>Built-in</Pill>}
+                          {n.internal && <Pill>Internal</Pill>}
+                        </div>
+                      </td>
+                      <td className={`${table.td} in-data-stacked:min-w-14`} data-line="2">
+                        {n.driver}
+                      </td>
+                      <td className={`${table.td} text-muted`}>{n.scope}</td>
+                      <td className={`${table.td} font-mono text-xs in-data-stacked:truncate`} data-line="2" data-grow="">
+                        {subnetsText(n)}
+                      </td>
+                      <td className={`${table.td} figures in-data-stacked:mr-3`} data-line="2">
+                        {n.containers}
+                        <span className="hidden in-data-stacked:inline"> {n.containers === 1 ? "container" : "containers"}</span>
+                      </td>
+                      <td className="h-10 py-1 pr-2 pl-1 text-right" data-line="1">
+                        {!n.predefined && (
+                          <IconButton tone="danger" label="Remove" disabled={busy} onClick={() => setRemoveTarget(n)}>
+                            <Trash2 aria-hidden="true" />
+                          </IconButton>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {list.isPending && <TableMessage cols={7} loading />}
+                  {list.isSuccess && rows.length === 0 && (
+                    <TableMessage cols={7} icon={<Network />}>
+                      No networks to show.
+                    </TableMessage>
                   )}
-                  {n.internal && (
-                    <span className="ml-2">
-                      <Badge tone="warn">Internal</Badge>
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-2.5">{n.driver}</td>
-                <td className="px-4 py-2.5 text-muted">{n.scope}</td>
-                <td className="px-4 py-2.5 font-mono text-code">{subnetsText(n)}</td>
-                <td className="px-4 py-2.5 tabular-nums">{n.containers}</td>
-                <td className="px-4 py-1.5 text-right">
-                  {!n.predefined && (
-                    <IconButton tone="danger" label="Remove" disabled={busy} onClick={() => setRemoveTarget(n)}>
-                      <Trash2 aria-hidden="true" />
-                    </IconButton>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {list.isSuccess && rows.length === 0 && (
-              <TableMessage cols={7} icon={<Network />}>
-No networks to show.
-</TableMessage>
-            )}
-          </tbody>
-        </table>
-      </div>
+                </tbody>
+              </table>
+            </TableFrame>
+          </>
+        )}
+      </section>
 
       {creating && <CreateNetworkDialog hostId={hostId} onClose={() => setCreating(false)} />}
       {removeTarget && (
@@ -366,8 +403,8 @@ No networks to show.
         >
           {removeTarget.containers > 0 ? (
             <p>
-              {removeTarget.containers} container{removeTarget.containers === 1 ? " is" : "s are"} still connected. Disconnect
-              them first, or the engine refuses.
+              {removeTarget.containers} container{removeTarget.containers === 1 ? " is" : "s are"} still connected. Disconnect them first, or the
+              engine refuses.
             </p>
           ) : (
             <p>The network is removed from this host.</p>
@@ -382,7 +419,13 @@ No networks to show.
           onCancel={() => setBulkRemove(false)}
           onConfirm={() => {
             setBulkRemove(false);
-            void bulk.run("Removing", "Removed", chosen, (n) => n.name, (n) => networkApi.remove(hostId, n.id));
+            void bulk.run(
+              "Removing",
+              "Removed",
+              chosen,
+              (n) => n.name,
+              (n) => networkApi.remove(hostId, n.id),
+            );
           }}
         >
           <p>These networks are removed from this host:</p>

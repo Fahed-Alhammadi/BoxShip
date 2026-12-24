@@ -55,10 +55,11 @@ export async function deleteAccount(password: string, code?: string): Promise<vo
   await send("DELETE", "/account", { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 }
 
+/** The changed fields; the server keeps the ones left out. */
 export interface ProfileChange {
-  firstName: string;
-  lastName: string;
-  email: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
   /** The current password: needed only when the email address changes. */
   password?: string;
 }

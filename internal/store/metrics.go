@@ -56,6 +56,12 @@ func (s *Store) WriteTick(ctx context.Context, hostRows []MetricHostRow, contain
 	}
 	defer tx.Rollback()
 
+	// A no-op write first: a transaction that starts with a read (container
+	// rows without host rows) is refused at once while another writer is
+	// active, and the whole tick would be lost.
+	if _, err := tx.ExecContext(ctx, `UPDATE hosts SET id = id WHERE id = 'local'`); err != nil {
+		return 0, fmt.Errorf("write tick: %w", err)
+	}
 	if len(hostRows) > 0 {
 		st, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO metric_host
 			(host_id, ts, cpu, load1, mem_used, mem_total, swap_used, swap_total, net_rx, net_tx, disk_used, disk_total, running)

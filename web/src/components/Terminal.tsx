@@ -55,8 +55,8 @@ export default function Terminal({ path, onState }: Props) {
     const report = (s: ConsoleState) => stateRef.current?.(s);
     const term = new XTerm({
       cursorBlink: true,
-      fontSize: 14,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+      fontSize: 13,
+      fontFamily: '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
       theme: themeFromCss(),
       scrollback: 5000,
     });
@@ -150,7 +150,7 @@ export default function Terminal({ path, onState }: Props) {
       ref={box}
       role="application"
       aria-label="Container console"
-      className="h-[28rem] w-full overflow-hidden rounded-md border border-line bg-bg p-2"
+      className="min-h-0 w-full flex-1 overflow-hidden bg-bg py-2 pl-4 [&_.xterm-viewport]:!bg-bg"
     />
   );
 }

@@ -33,8 +33,6 @@ const (
 	// UnknownVersion is what VersionLabel returns for a label that is not a
 	// version.
 	UnknownVersion = "unknown"
-	// MaxStackUpdateServices caps the services of one stack update body.
-	MaxStackUpdateServices = 64
 )
 
 // Digest: a content digest "sha256:" + 64 lowercase hex (a registry

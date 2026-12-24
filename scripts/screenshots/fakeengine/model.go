@@ -5,8 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -64,7 +62,7 @@ type Ctr struct {
 	Mounts     []Mount
 	Load       Load
 	LogKind    string
-	StackOnly  string // visible only when <stacks>/<StackOnly>/.up exists
+	StackOnly  string // hidden until this stack is deployed for the first time
 	Helper     bool
 	helperCmd  []string
 }
@@ -179,17 +177,9 @@ type Profile struct {
 // GPU is one fake NVIDIA GPU.
 type GPU struct{ Model, UUID, Bus string }
 
-// visible reports whether a stack-only object exists right now.
-func (e *Engine) visible(stack string) bool {
-	if stack == "" {
-		return true
-	}
-	if e.stacksDir == "" {
-		return false
-	}
-	_, err := os.Stat(filepath.Join(e.stacksDir, stack, ".up"))
-	return err == nil
-}
+// visible reports whether a stack-only object exists yet: the first deploy
+// of its stack (compose.go) clears the mark.
+func (e *Engine) visible(stack string) bool { return stack == "" }
 
 func (e *Engine) containers(all bool) []*Ctr {
 	out := []*Ctr{}
@@ -325,14 +315,11 @@ func (e *Engine) emit(typ, action, id string, attrs map[string]string) {
 	}
 }
 
+// ctrAttrs are a container event's attributes: all its labels, its image and
+// its name, as the engine sends them.
 func ctrAttrs(c *Ctr) map[string]string {
-	a := map[string]string{"name": c.Name, "image": c.image()}
-	for k, v := range c.labels() {
-		if strings.HasPrefix(k, "com.docker.compose.project") && !strings.Contains(k, "config") && !strings.Contains(k, "working") ||
-			k == "com.docker.compose.service" || strings.HasPrefix(k, "org.opencontainers.image.title") {
-			a[k] = v
-		}
-	}
+	a := copyMap(c.labels())
+	a["name"], a["image"] = c.Name, c.image()
 	return a
 }
 

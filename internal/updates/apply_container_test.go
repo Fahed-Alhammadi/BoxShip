@@ -455,6 +455,10 @@ func TestB2UpdateTwiceReplacesRollback(t *testing.T) {
 	if got := e.tagOf("boxship-rollback:c.web"); got != b2N {
 		t.Fatalf("pin on %s", got)
 	}
+	// The image the first record kept goes with that record.
+	if _, ok := e.fake.ImageByRef(b2O); ok {
+		t.Fatal("the image from two updates ago is still there")
+	}
 	// A failing update keeps the record and its pin.
 	d4 := "sha256:" + strings.Repeat("4", 64)
 	n4 := "sha256:" + strings.Repeat("d", 64)

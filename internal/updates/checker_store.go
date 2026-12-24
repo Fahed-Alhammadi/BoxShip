@@ -3,6 +3,7 @@ package updates
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/fahed-alhammadi/boxship/internal/hosts"
 	"github.com/fahed-alhammadi/boxship/internal/store"
@@ -13,8 +14,9 @@ import (
 // ID) pairs the run collected, finished or not: rows of other pairs are
 // deleted even when the run stopped early, so an engine that lists new
 // images every run while stalling the checks cannot grow the results
-// (the store also caps them per host).
-func (c *Checker) persist(hostID, onlyRef string, rows []Check, seen []rowKey, complete bool) error {
+// (the store also caps them per host). Results newer than started, the
+// start of the run, stay: another check wrote them meanwhile.
+func (c *Checker) persist(hostID, onlyRef string, rows []Check, seen []rowKey, complete bool, started time.Time) error {
 	if c.cfg.Store == nil {
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -23,7 +25,10 @@ func (c *Checker) persist(hostID, onlyRef string, rows []Check, seen []rowKey, c
 		for _, k := range seen {
 			keep[k] = true
 		}
-		for k := range st.rows {
+		for k, chk := range st.rows {
+			if onlyRef == "" && chk.CheckedAt.After(started) {
+				continue
+			}
 			if (onlyRef == "" || k.ref == onlyRef) && !keep[k] {
 				delete(st.rows, k)
 			}
@@ -46,7 +51,7 @@ func (c *Checker) persist(hostID, onlyRef string, rows []Check, seen []rowKey, c
 		for _, k := range seen {
 			pairs = append(pairs, [2]string{k.ref, k.imageID})
 		}
-		err = c.cfg.Store.PutCheckRun(ctx, hostID, srows, pairs)
+		err = c.cfg.Store.PutCheckRun(ctx, hostID, srows, pairs, started)
 	case complete:
 		err = c.cfg.Store.PutRefChecks(ctx, hostID, onlyRef, srows)
 	default:

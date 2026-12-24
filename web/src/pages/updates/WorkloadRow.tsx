@@ -1,18 +1,19 @@
 import { useId } from "react";
 import { Link } from "react-router";
-import { ChevronDown, Eye, EyeOff, RefreshCw, Undo2 } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, RefreshCw, Undo2 } from "lucide-react";
 import { displayRef, isOutdated, shortDigest } from "../../api/updates";
-import type { UpdateJob, UpdateTarget } from "../../api/types";
-import { Badge, Button, IconButton, Switch, table, When, WrappingRef } from "../../components/ui";
+import type { StackRollback, UpdateJob, UpdateTarget } from "../../api/types";
+import { Badge, Button, IconButton, Pill, Switch, table, When, WrappingRef } from "../../components/ui";
 import { AccentPill, KeptUntil, StatusChip } from "../../components/updates/shared";
 import { verdictLook, jobVerdict } from "../../components/updates/jobOutcome";
 import { formatDate } from "../../format";
 import { changeText, isOwnWorkload, isReviewable, type Unit, unitLabel, unitTarget, type Workload } from "./updateUnits";
-import { ResourceIcon } from "../../components/ResourceIcon";
+import { ImageName } from "../../components/ImageName";
 
 /** A change the page asks about first (rollback, automatic on) or runs at once. */
 export type Action =
-  | { kind: "rollback"; unit: Unit; target: UpdateTarget }
+  /** stack: what goes back, for a BoxShip stack; oldImageId: for a container. */
+  | { kind: "rollback"; unit: Unit; stack?: StackRollback; oldImageId?: string }
   | { kind: "ignore"; target: UpdateTarget }
   | { kind: "unignore"; target: UpdateTarget }
   | { kind: "auto"; unit: Unit; enabled: boolean; pending: boolean };
@@ -23,7 +24,8 @@ export interface RowProps {
   isAdmin: boolean;
   /** Updates and rollbacks may start (host online, no job running). */
   canAct: boolean;
-  offline: boolean;
+  /** Why nothing can be done now (host or server away), or "". */
+  away: string;
   /** Something else is busy (an ignore, an automatic switch): the small actions wait. */
   busy: boolean;
   /** The image ref being checked on its own, if any. */
@@ -34,6 +36,8 @@ export interface RowProps {
   nextRun?: string;
   /** The newest automatic job that ran this workload, if any. */
   lastAuto?: UpdateJob;
+  /** What Roll back does to this stack, when it is one and an update is kept. */
+  stackRollback?: StackRollback;
   expanded: boolean;
   onToggle: () => void;
   onReview: (w: Workload) => void;
@@ -46,7 +50,13 @@ function ChangeChip({ w }: { w: Workload }) {
   const text = changeText(w);
   switch (w.state) {
     case "update":
-      return <AccentPill>{text}</AccentPill>;
+      // "Update" is enough where the row is two lines.
+      return (
+        <AccentPill>
+          <span className={w.unit.kind === "container" ? "in-data-stacked:hidden" : ""}>{text}</span>
+          {w.unit.kind === "container" && <span className="hidden in-data-stacked:inline">Update</span>}
+        </AccentPill>
+      );
     case "error":
       return <Badge tone="warn">{text}</Badge>;
     case "current":
@@ -57,14 +67,22 @@ function ChangeChip({ w }: { w: Workload }) {
 }
 
 /** The Automatic switch for administrators; On or Off for everyone else. */
-function AutoControl({ w, isAdmin, busy, onAction }: Pick<RowProps, "isAdmin" | "busy" | "onAction"> & { w: Workload }) {
+function AutoControl({ w, isAdmin, busy, away, onAction }: Pick<RowProps, "isAdmin" | "busy" | "away" | "onAction"> & { w: Workload }) {
   const checkable = w.targets.some((t) => t.status !== "not-checkable");
-  if (isOwnWorkload(w) || !checkable) return <span className="text-muted">—</span>;
+  if (isOwnWorkload(w) || !checkable)
+    return (
+      <span className="text-muted">
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">Not available</span>
+      </span>
+    );
   if (!isAdmin) return w.unit.auto ? <Badge tone="idle">On</Badge> : <span className="text-muted">Off</span>;
   return (
     <Switch
+      className="align-middle"
       checked={w.unit.auto}
-      disabled={busy}
+      disabled={busy || away !== ""}
+      title={away || undefined}
       aria-label={`Update ${unitLabel(w.unit)} automatically`}
       onChange={(e) =>
         onAction({ kind: "auto", unit: w.unit, enabled: e.target.checked, pending: w.state === "update" && !w.unit.autoFailedAt })
@@ -79,7 +97,7 @@ function Automation({ w, nextRun, lastAuto }: { w: Workload; nextRun?: string; l
   const waiting = w.state === "update";
   const last = lastAuto ? verdictLook[jobVerdict(lastAuto)] : undefined;
   return (
-    <div className="mt-1.5 max-w-[26rem] space-y-0.5 text-xs text-muted">
+    <div className="mt-1 max-w-[30rem] space-y-0.5 text-xs text-muted">
       {waiting && !w.unit.autoFailedAt && (
         <p>Updates automatically at the next scheduled check{nextRun ? ` (${nextRun})` : ""}.</p>
       )}
@@ -122,8 +140,8 @@ function ImageDetails({
   const checking = props.checkingRef === target.imageRef;
   const base = `/hosts/${encodeURIComponent(props.hostId)}`;
   return (
-    <li className="grid gap-x-6 gap-y-1 py-2.5 sm:grid-cols-[minmax(8rem,12rem)_1fr_auto] sm:items-start">
-      <div className="min-w-0">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1 py-2.5 sm:grid-cols-[minmax(8rem,14rem)_minmax(0,1fr)_auto] sm:items-start">
+      <div className="min-w-0 max-sm:col-span-2">
         {w.unit.kind === "stack" && <p className="font-medium text-fg">{svcName}</p>}
         <Link to={`${base}/containers/${encodeURIComponent(containerId)}`} className="text-xs text-accent hover:underline">
           {container}
@@ -133,7 +151,7 @@ function ImageDetails({
         <p className="font-mono text-code text-fg [overflow-wrap:anywhere]" title={target.imageRef}>
           <WrappingRef text={ref} />
         </p>
-        <p className="font-mono text-code text-muted tabular-nums">
+        <p className="font-mono text-xs text-muted">
           {changed ? (
             <span title={`${target.localDigest ?? ""} → ${target.remoteDigest}`}>
               {shortDigest(target.localDigest) || "—"} <span aria-label="to">→</span>{" "}
@@ -160,7 +178,7 @@ function ImageDetails({
       {first && (
         <div className="flex items-center gap-1 sm:justify-end">
           <IconButton
-            disabled={props.offline || !!props.checkingRef || props.hostChecking}
+            disabled={props.away !== "" || !!props.checkingRef || props.hostChecking}
             label={checking ? `Checking ${ref}…` : `Check ${ref} now`}
             onClick={() => props.onCheckImage(target.imageRef)}
           >
@@ -168,7 +186,7 @@ function ImageDetails({
           </IconButton>
           {isOutdated(target) && target.remoteDigest && (
             <IconButton
-              disabled={props.busy}
+              disabled={props.busy || props.away !== ""}
               label={`Ignore this version of ${ref}`}
               onClick={() => props.onAction({ kind: "ignore", target })}
             >
@@ -177,7 +195,7 @@ function ImageDetails({
           )}
           {target.status === "ignored" && (
             <IconButton
-              disabled={props.busy}
+              disabled={props.busy || props.away !== ""}
               label={`Show updates of ${ref} again`}
               onClick={() => props.onAction({ kind: "unignore", target })}
             >
@@ -194,86 +212,101 @@ function ImageDetails({
  * One workload: a standalone container or a BoxShip stack. The row says
  * what changed and offers Review; the disclosure holds the images, their
  * digests and check results, Ignore, the per-image check and Roll back.
- * Below sm the row stacks: workload, status and one labelled action.
+ * On a narrow screen the row is two lines, and the disclosure also holds
+ * the Automatic switch.
  */
 export function WorkloadRow(props: RowProps) {
-  const { workload: w, hostId, isAdmin, canAct, expanded, onToggle, onReview, onAction } = props;
+  const { workload: w, hostId, isAdmin, canAct, away, expanded, onToggle, onReview, onAction } = props;
   const detailsId = useId();
   const base = `/hosts/${encodeURIComponent(hostId)}`;
+  const isStack = w.unit.kind === "stack";
   const to = w.unit.kind === "stack" ? `${base}/stacks/${encodeURIComponent(w.unit.name)}` : `${base}/containers/${encodeURIComponent(w.unit.id)}`;
   const own = isOwnWorkload(w);
-  const rollback = w.targets.find((t) => t.rollback);
+  const rollback = isStack ? props.stackRollback : w.targets.find((t) => t.rollback)?.rollback;
   const n = w.services.length;
-  const toggleText = w.unit.kind === "stack" ? `${expanded ? "Hide" : "Show"} services (${n})` : expanded ? "Hide details" : "Show details";
+  const toggleText = isStack ? `${expanded ? "Hide" : "Show"} services (${n})` : expanded ? "Hide details" : "Show details";
   const seen = new Set<UpdateTarget>();
-  const under =
-    w.unit.kind === "stack"
-      ? `Stack · ${n} ${n === 1 ? "service" : "services"}`
-      : displayRef(w.services[0]?.target.imageRef ?? w.targets[0]?.imageRef ?? "");
+  const image = displayRef(w.services[0]?.target.imageRef ?? w.targets[0]?.imageRef ?? "");
+  const reason = w.state === "error" ? w.targets.find((t) => t.status === "error")?.reason : undefined;
 
   return (
     <tbody className="border-b border-line last:border-0">
-      <tr
-        data-workload={w.key}
-        className="hover:bg-surface-2/60 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:px-4 max-sm:py-3"
-      >
-        <th scope="row" className={`${table.td} text-left font-normal max-sm:contents`}>
-          <div className="flex flex-wrap items-center gap-x-2 max-sm:col-start-1 max-sm:row-start-1">
-            <ResourceIcon kind={w.unit.kind === "stack" ? "stack" : "container"} size="sm" className="mr-0.5" />
-            <Link to={to} className={table.name}>
+      <tr data-workload={w.key} className="hover:bg-surface-2/60">
+        <th scope="row" className={`${table.td} max-w-[24rem] py-1 pl-2 text-left font-normal first:pl-2 in-data-stacked:max-w-none`} data-line="1" data-grow="">
+          <div className="flex min-w-0 items-center gap-1">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              aria-label={`${toggleText} of ${unitLabel(w.unit)}`}
+              title={toggleText}
+              onClick={onToggle}
+              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-idle-bg hover:text-fg in-data-stacked:-ml-3 lg:size-8"
+            >
+              <ChevronRight aria-hidden="true" className={`size-4 transition-transform motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`} />
+            </button>
+            <Link to={to} title={unitTarget(w.unit)} className={`min-w-0 truncate ${table.name}`}>
               {unitTarget(w.unit)}
             </Link>
-            {own && <Badge tone="idle">BoxShip</Badge>}
+            {own && (
+              <span className="ml-1.5">
+                <Pill>BoxShip</Pill>
+              </span>
+            )}
           </div>
-          <p className="mt-0.5 truncate text-xs text-muted max-sm:col-start-1 max-sm:row-start-2 sm:max-w-[22rem]" title={under}>
-            {under}
-          </p>
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={detailsId}
-            aria-label={`${toggleText} of ${unitLabel(w.unit)}`}
-            onClick={onToggle}
-            className="mt-1 inline-flex cursor-pointer items-center gap-1 justify-self-start rounded-sm text-xs font-medium text-accent hover:underline max-sm:col-start-1 max-sm:row-start-4 max-sm:min-h-10"
-          >
-            <ChevronDown aria-hidden="true" className={`size-3.5 transition-transform motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`} />
-            {toggleText}
-          </button>
         </th>
-        <td className={`${table.td} max-sm:col-start-1 max-sm:row-start-3 max-sm:p-0 max-sm:pt-1.5`}>
+        <td
+          className={`${table.td} w-full max-w-32 text-muted in-data-stacked:max-w-none`}
+          data-line="2"
+          data-grow=""
+        >
+          {/* Under the name on a narrow screen, not under the arrow. */}
+          <div className="in-data-stacked:pl-8">
+            {isStack ? (
+              `Stack, ${n} ${n === 1 ? "service" : "services"}`
+            ) : (
+              <span className="block font-mono text-xs leading-5" title={image}>
+                <ImageName image={image} />
+              </span>
+            )}
+          </div>
+        </td>
+        <td className={`${table.td} in-data-stacked:mr-2`} data-line="2">
           <ChangeChip w={w} />
-          {w.state === "error" && w.targets.find((t) => t.status === "error")?.reason && (
-            <p className="mt-1 max-w-[20rem] text-xs text-warn">{w.targets.find((t) => t.status === "error")?.reason}</p>
-          )}
-          <Automation w={w} nextRun={props.nextRun} lastAuto={props.lastAuto} />
+          {reason && <p className="mt-0.5 max-w-[20rem] text-xs text-warn in-data-stacked:max-w-[11rem]">{reason}</p>}
+          <div className="in-data-stacked:hidden">
+            <Automation w={w} nextRun={props.nextRun} lastAuto={props.lastAuto} />
+          </div>
         </td>
-        <td className={`${table.td} max-sm:hidden`}>
-          <AutoControl w={w} isAdmin={isAdmin} busy={props.busy} onAction={onAction} />
+        <td className={table.td}>
+          <AutoControl w={w} isAdmin={isAdmin} busy={props.busy} away={away} onAction={onAction} />
         </td>
-        <td className={`${table.td} text-right max-sm:col-start-2 max-sm:row-span-4 max-sm:row-start-1 max-sm:self-center max-sm:p-0`}>
+        <td className="h-10 py-1 pr-4 pl-3 text-right whitespace-nowrap in-data-stacked:pr-2" data-line="1">
           {isReviewable(w) ? (
-            <Button disabled={!canAct} aria-label={`Review ${unitLabel(w.unit)}`} onClick={() => onReview(w)}>
-              Review
-            </Button>
+            <div className="in-data-stacked:pb-1">
+              <Button disabled={!canAct} title={away || undefined} aria-label={`Review ${unitLabel(w.unit)}`} onClick={() => onReview(w)}>
+                Review
+              </Button>
+            </div>
           ) : own && w.state === "update" ? (
             isAdmin ? (
-              <Link to="/settings/updates" className="text-sm font-medium whitespace-nowrap text-accent hover:underline">
-                BoxShip maintenance
+              <Link to="/settings/updates" className="inline-flex min-h-8 items-center text-sm text-accent hover:underline">
+                Maintenance
               </Link>
             ) : (
-              <span className="text-xs text-muted">Administrators</span>
+              <span className="inline-flex min-h-8 items-center text-xs text-muted">Administrators</span>
             )
           ) : (
-            <span className="text-muted">
+            <span className="inline-flex min-h-8 items-center text-muted">
               <span aria-hidden="true">—</span>
               <span className="sr-only">No action</span>
             </span>
           )}
         </td>
       </tr>
-      <tr id={detailsId} hidden={!expanded} className="bg-surface-2/40">
+      <tr id={detailsId} hidden={!expanded}>
         {expanded && (
-          <td colSpan={4} className="px-5 pt-1 pb-3 max-sm:block max-sm:px-4">
+          <td colSpan={5} className="border-t border-line bg-bg py-1 pr-4 pl-11 in-data-stacked:pl-4">
             <ul aria-label={`Images of ${unitLabel(w.unit)}`} className="divide-y divide-line">
               {w.services.map((s) => {
                 const first = !seen.has(s.target);
@@ -292,15 +325,18 @@ export function WorkloadRow(props: RowProps) {
                 );
               })}
             </ul>
-            {rollback?.rollback && !own && (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-xs text-muted">
+            {rollback && !own && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-xs text-muted">
                 <span>
-                  Updated {formatDate(rollback.rollback.at)}. <KeptUntil expires={rollback.rollback.expires} />
+                  Updated {formatDate(rollback.at)}. <KeptUntil expires={rollback.expires} />
                 </span>
                 <Button
                   disabled={!canAct}
+                  title={away || undefined}
                   aria-label={`Roll back ${unitLabel(w.unit)}`}
-                  onClick={() => onAction({ kind: "rollback", unit: w.unit, target: rollback })}
+                  onClick={() =>
+                    onAction({ kind: "rollback", unit: w.unit, ...("services" in rollback ? { stack: rollback } : { oldImageId: rollback.oldImageId }) })
+                  }
                 >
                   <Undo2 aria-hidden="true" />
                   Roll back
@@ -308,14 +344,17 @@ export function WorkloadRow(props: RowProps) {
               </div>
             )}
             {!own && (
-              <div className="mt-2 flex items-center gap-3 text-sm sm:hidden">
-                <span className="text-muted">Automatic</span>
-                <AutoControl w={w} isAdmin={isAdmin} busy={props.busy} onAction={onAction} />
+              <div className="hidden border-t border-line py-2 text-sm in-data-stacked:block">
+                <div className="flex min-h-10 items-center justify-between gap-3">
+                  <span className="text-muted">Automatic</span>
+                  <AutoControl w={w} isAdmin={isAdmin} busy={props.busy} away={away} onAction={onAction} />
+                </div>
+                <Automation w={w} nextRun={props.nextRun} lastAuto={props.lastAuto} />
               </div>
             )}
             {own && (
-              <p className="mt-2 text-xs text-muted">
-                BoxShip's own container updates from Settings → BoxShip maintenance, not from this list.
+              <p className="border-t border-line py-2 text-xs text-muted">
+                BoxShip's own container updates from Settings → Maintenance, not from this list.
               </p>
             )}
           </td>

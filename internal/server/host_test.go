@@ -76,3 +76,70 @@ func TestDiskUsageErrorNotCached(t *testing.T) {
 		t.Fatalf("second: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// A prune, an image or a volume removal and a build make the measured disk
+// use old, and so does a measurement that ran meanwhile (live-updates-19).
+func TestDiskUsageMeasuredAgainAfterRemovals(t *testing.T) {
+	e := newAccessEnv(t, nil)
+	read := func() int {
+		t.Helper()
+		if rec := e.admin.do(e.h, "GET", "/api/hosts/local/disk-usage", ""); rec.Code != 200 {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		return e.fake.Calls("DiskUsage")
+	}
+	n := read()
+	if read() != n {
+		t.Fatal("not cached")
+	}
+	for _, path := range []string{"/images/prune", "/volumes/prune"} {
+		if rec := e.admin.do(e.h, "POST", "/api/hosts/local"+path, `{}`); rec.Code != 200 {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+		if got := read(); got != n+1 {
+			t.Fatalf("%s: disk use not measured again", path)
+		}
+		n++
+	}
+	// Not the business of a user without access.
+	e.bob.do(e.h, "POST", "/api/hosts/local/images/prune", `{}`)
+	if read() != n {
+		t.Fatal("dropped by a user without access")
+	}
+}
+
+// Only a request for a host the user may use, that exists, drops the
+// measured disk use: many handlers refuse a bad ID before they look at the
+// host.
+func TestDiskUsageKeptForUnresolvedHosts(t *testing.T) {
+	e := newAccessEnv(t, nil)
+	path := "/api/hosts/" + remoteID
+	if rec := e.admin.do(e.h, "GET", path+"/disk-usage", ""); rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	cached := func() (hit bool, gens int) {
+		e.s.diskMu.Lock()
+		defer e.s.diskMu.Unlock()
+		_, hit = e.s.diskCache[remoteID]
+		return hit, len(e.s.diskGen)
+	}
+	_, before := cached()
+	if rec := e.bob.do(e.h, "GET", path+"/disk-usage", ""); rec.Code != 404 {
+		t.Fatalf("bob may use the host: %d", rec.Code)
+	}
+	for _, s := range []session{e.bob, e.admin} {
+		for _, host := range []string{"/api/hosts/" + strings.Repeat("x", 5000), "/api/hosts/bbbbbbbbbbbb"} {
+			if rec := s.do(e.h, "DELETE", host+"/containers/!", ""); rec.Code != 400 {
+				t.Fatalf("unknown host: %d %s", rec.Code, rec.Body)
+			}
+		}
+	}
+	for _, rt := range [][2]string{{"DELETE", "/containers/!"}, {"DELETE", "/volumes/!"}, {"POST", "/images/pull"}} {
+		if rec := e.bob.do(e.h, rt[0], path+rt[1], `{}`); rec.Code != 400 && rec.Code != 404 {
+			t.Fatalf("%s: %d %s", rt[1], rec.Code, rec.Body)
+		}
+	}
+	if hit, gens := cached(); !hit || gens != before {
+		t.Fatalf("cached %v, %d hosts remembered (%d before)", hit, gens, before)
+	}
+}

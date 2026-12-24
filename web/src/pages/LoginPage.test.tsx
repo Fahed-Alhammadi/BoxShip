@@ -79,26 +79,24 @@ describe("Forgot password link", () => {
 describe("LoginPage", () => {
   it("shows the BoxShip logo", async () => {
     simpleLogin(401, { error: "x" });
-    expect(await screen.findByRole("heading", { name: "BoxShip" })).toHaveClass("sr-only");
-    const wordmark = screen.getByTestId("boxship-wordmark");
-    const [light, dark] = Array.from(wordmark.querySelectorAll("img"));
-    expect(light).toHaveAttribute("src", "/boxship-logo.png");
-    expect(light).toHaveClass("dark:hidden");
-    expect(dark).toHaveAttribute("src", "/boxship-logo-white.png");
-    expect(dark).toHaveClass("hidden", "dark:block");
+    expect(await screen.findByRole("heading", { name: "Sign in to BoxShip" })).toBeInTheDocument();
+    // On the navy side in both themes: the white artwork.
+    const [logo, ...more] = Array.from(screen.getByTestId("boxship-wordmark").querySelectorAll("img"));
+    expect(logo).toHaveAttribute("src", "/boxship-logo-white.png");
+    expect(more).toHaveLength(0);
     expect(screen.queryByTestId("boxship-logo")).toBeNull();
   });
 
   it("shows server error message on 401", async () => {
     simpleLogin(401, { error: "invalid username or password" });
     await submitCredentials();
-    expect(await screen.findByRole("alert")).toHaveTextContent("invalid username or password");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid username or password");
   });
 
   it("shows rate-limit message on 429", async () => {
     simpleLogin(429, { error: "too many failed attempts, try again later" });
     await submitCredentials();
-    expect(await screen.findByRole("alert")).toHaveTextContent("too many failed attempts, try again later");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many failed attempts, try again later");
   });
 
   it("signs in directly without two-factor", async () => {
@@ -122,7 +120,7 @@ describe("LoginPage", () => {
 
     await user.type(code, "000000");
     await user.click(screen.getByRole("button", { name: "Verify" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("wrong code");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wrong code");
 
     await user.clear(screen.getByLabelText("Code"));
     await user.type(screen.getByLabelText("Code"), "12a3456");
@@ -232,7 +230,7 @@ describe("Passkey sign-in", () => {
     stubPasskeys({ get: () => Promise.resolve(credential) });
     renderWith(true, () => jsonResponse(401, { error: "this passkey was not accepted" }));
     await userEvent.setup().click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("this passkey was not accepted");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This passkey was not accepted");
     expect(screen.queryByText("home page")).not.toBeInTheDocument();
   });
 

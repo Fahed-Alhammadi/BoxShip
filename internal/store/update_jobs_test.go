@@ -127,3 +127,85 @@ func TestHostJobsInterruptAndPrune(t *testing.T) {
 		t.Fatalf("after prune %v, want %v", left, want)
 	}
 }
+
+func addUser(t *testing.T, s *Store, name string) int64 {
+	t.Helper()
+	u, err := s.CreateUser(context.Background(), name, "h", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.ID
+}
+
+// A job is saved whether or not the user who started it still exists.
+func TestSaveJobWithDeletedUser(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	start := time.Unix(1_800_000_000, 0).UTC()
+	before, during := addUser(t, s, "before"), addUser(t, s, "during")
+	if err := s.DeleteUser(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	a := JobRecord{ID: "aaaaaaaaaaaaaaaa", Kind: "stack", HostID: "local", Status: JobRunning, StartedBy: &before, StartedAt: start}
+	b := JobRecord{ID: "bbbbbbbbbbbbbbbb", Kind: "stack", HostID: "local", Status: JobRunning, StartedBy: &during, StartedAt: start}
+	for _, j := range []JobRecord{a, b} {
+		if err := s.SaveJob(ctx, j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeleteUser(ctx, during); err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range []JobRecord{a, b} {
+		j.Status = JobDone
+		if err := s.SaveJob(ctx, j); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Job(ctx, j.ID); got.Status != JobDone || got.StartedBy != nil {
+			t.Fatalf("%+v", got)
+		}
+	}
+	// The same user's hidden version is stored too.
+	if err := s.Ignore(ctx, "local", "x:1", "sha256:1", during); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An older 'running' snapshot never replaces a row that moved on.
+func TestSaveJobKeepsTheEnd(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	j := JobRecord{ID: "aaaaaaaaaaaaaaaa", Kind: "server", HostID: "local", Status: JobRunning, StartedAt: time.Unix(1_800_000_000, 0)}
+	for _, to := range []string{JobRunning, JobHandedOver, JobDone} {
+		j.Status = to
+		if err := s.SaveJob(ctx, j); err != nil {
+			t.Fatal(err)
+		}
+		late := j
+		late.Status = JobRunning
+		if err := s.SaveJob(ctx, late); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Job(ctx, j.ID); got.Status != to {
+			t.Fatalf("%s became %s", to, got.Status)
+		}
+	}
+}
+
+func TestPruneJobsHold(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	for i := range 5 {
+		if err := s.SaveJob(ctx, JobRecord{ID: fmt.Sprintf("%016x", i), Kind: "container", HostID: "local", Status: JobInterrupted,
+			StartedAt: time.Unix(1_800_000_000+int64(i), 0)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.PruneJobs(ctx, 1, fmt.Sprintf("%016x", 1), "unknown"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.HostJobs(ctx, "local", 10)
+	if len(got) != 2 || got[1].ID != fmt.Sprintf("%016x", 1) {
+		t.Fatalf("%+v", got)
+	}
+}

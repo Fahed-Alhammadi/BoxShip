@@ -17,12 +17,12 @@ import type { UpdateJobStarted, UpdateTarget } from "../../api/types";
 import { formatDate } from "../../format";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Button, ErrorBanner } from "../ui";
+import { UpdateBanner } from "./UpdateBanner";
 import { actionError, KeptUntil } from "./shared";
 import { UpdateJobDialog } from "./UpdateJobDialog";
 
 type Confirm = "update" | "rollback" | "forget" | null;
 
-const bannerClass = "flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm";
 
 /** "nginx:1.27 (running 0123…, registry 4567…)". */
 function UpdateText({ t }: { t: UpdateTarget }) {
@@ -39,7 +39,7 @@ function UpdateText({ t }: { t: UpdateTarget }) {
         </>
       )}
       {t.remoteDigest && (
-        <span className="ml-1 font-mono text-code text-muted">
+        <span className="ml-1 font-mono text-code text-muted max-sm:hidden">
           ({shortDigest(t.localDigest) || "?"} → {shortDigest(t.remoteDigest)})
         </span>
       )}
@@ -50,18 +50,21 @@ function UpdateText({ t }: { t: UpdateTarget }) {
 /**
  * Container detail: "A newer image is available" with Update, or "Updated
  * <time>: Roll back" while a rollback is kept. A protected (BoxShip)
- * container links to Settings → BoxShip maintenance instead.
+ * container links to Settings → Maintenance instead.
  */
 export function ContainerUpdateBanner({
   hostId,
   containerId,
   containerName,
   isProtected,
+  blocked = "",
 }: {
   hostId: string;
   containerId: string;
   containerName: string;
   isProtected: boolean;
+  /** Why nothing can be changed now (the host or the server is away), or "". */
+  blocked?: string;
 }) {
   const index = useUpdateIndex(hostId);
   const queryClient = useQueryClient();
@@ -104,62 +107,71 @@ export function ContainerUpdateBanner({
   if (isProtected) {
     if (!outdated) return null;
     return (
-      <div role="status" className={`${bannerClass} border-line bg-surface-2`}>
-        <span>
+      <UpdateBanner look="new">
           A newer BoxShip image is available. BoxShip updates itself from{" "}
           <Link to="/settings/updates" className="font-medium text-accent hover:underline">
-            Settings → BoxShip maintenance
+            Settings → Maintenance
           </Link>{" "}
           (administrators).
-        </span>
-      </div>
+      </UpdateBanner>
     );
   }
 
   const rb = t.rollback;
   if (!outdated && !rb) return dialog || null;
-  const busy = mutation.isPending;
+  const busy = mutation.isPending || blocked !== "";
+  const why = blocked || undefined;
   const err = mutation.error && !(mutation.error instanceof ApiError && mutation.error.field === "force") ? mutation.error : null;
 
   return (
     <div className="space-y-2">
       {outdated && (
-        <div role="status" className={`${bannerClass} border-accent/40 bg-accent/10`}>
-          <UpdateText t={t} />
-          <div className="flex flex-wrap gap-1">
-            <Button variant="primary" disabled={busy} onClick={() => setConfirm("update")}>
-              Update
-            </Button>
-            {t.remoteDigest && (
-              <Button disabled={busy} onClick={() => mutation.mutate({ kind: "ignore" })}>
-                Ignore this version
+        <UpdateBanner
+          look="new"
+          actions={
+            <>
+              <Button variant="primary" disabled={busy} title={why} onClick={() => setConfirm("update")}>
+                Update
               </Button>
-            )}
-          </div>
-        </div>
+              {t.remoteDigest && (
+                <Button disabled={busy} title={why} onClick={() => mutation.mutate({ kind: "ignore" })}>
+                  Ignore this version
+                </Button>
+              )}
+            </>
+          }
+        >
+          <UpdateText t={t} />
+        </UpdateBanner>
       )}
       {rb && (
-        <div role="status" className={`${bannerClass} border-line bg-surface-2`}>
-          <span>
-            Updated {formatDate(rb.at)}. <KeptUntil expires={rb.expires} />
-          </span>
-          <div className="flex flex-wrap gap-1">
-            <Button disabled={busy} onClick={() => setConfirm("rollback")}>
-              Roll back
-            </Button>
-            <Button disabled={busy} onClick={() => setConfirm("forget")}>
-              Keep this version
-            </Button>
-          </div>
-        </div>
+        <UpdateBanner
+          look="done"
+          actions={
+            <>
+              <Button disabled={busy} title={why} onClick={() => setConfirm("rollback")}>
+                Roll back
+              </Button>
+              <Button disabled={busy} title={why} onClick={() => setConfirm("forget")}>
+                Keep this version
+              </Button>
+            </>
+          }
+        >
+          Updated {formatDate(rb.at)}. <KeptUntil expires={rb.expires} />
+        </UpdateBanner>
       )}
       {needsForce && (
-        <div role="alert" className={`${bannerClass} border-warn/40 bg-warn-bg text-warn`}>
-          <span>{mutation.error?.message} Updating recreates it; the containers that depend on it lose their link until restarted.</span>
-          <Button disabled={busy} onClick={() => mutation.mutate({ kind: "update", force: true })}>
-            Update anyway
-          </Button>
-        </div>
+        <UpdateBanner
+          look="warn"
+          actions={
+            <Button disabled={busy} title={why} onClick={() => mutation.mutate({ kind: "update", force: true })}>
+              Update anyway
+            </Button>
+          }
+        >
+          {mutation.error?.message} Updating recreates it; the containers that depend on it lose their link until restarted.
+        </UpdateBanner>
       )}
       {err && <ErrorBanner onDismiss={() => mutation.reset()}>{actionError(err)}</ErrorBanner>}
 

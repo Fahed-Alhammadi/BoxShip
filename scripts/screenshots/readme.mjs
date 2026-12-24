@@ -27,53 +27,54 @@ async function draw(html, file) {
 
 // ---- Header: containers piled like cargo on a quay. The quay is the real list of hosts.
 // The boxes are those of the app's own project chart (components/Yard.tsx): blue runs,
-// amber has an update, a dashed one is stopped.
+// a cyan lid has an update, a dashed one is stopped.
 const BOX = { w: 62, h: 28, gap: 5 };
-const blue = "#2f7bf0", deep = "#015ad0", cyan = "#1ed9ff", amber = "#f5a524";
+const blue = "#2f7bf0", deep = "#015ad0", cyan = "#1ed9ff", lid = "lid";
 const piles = [
   [blue, deep],
-  [deep, amber, blue, deep],
-  [blue, blue, deep, cyan, blue],
-  [deep, blue, amber],
+  [deep, lid, blue, deep],
+  [blue, blue, deep, lid, blue],
+  [deep, blue, lid],
   [blue, deep, blue, deep],
-  [amber, blue],
+  [lid, blue],
   ["", blue].reverse(),
 ];
 const quay = 238; // y of the top edge of the list of hosts
 const box = (x, y, fill) =>
   fill
-    ? `<g transform="translate(${x} ${y})"><rect width="${BOX.w}" height="${BOX.h}" rx="4" fill="${fill}"/>${[1, 2, 3, 4, 5, 6]
-        .map((i) => `<path d="M${(i * BOX.w) / 7} 6V${BOX.h - 6}" stroke="#09224a" stroke-opacity=".38" stroke-width="2.5"/>`)
+    ? `<g transform="translate(${x} ${y})"><rect width="${BOX.w}" height="${BOX.h}" rx="4" fill="${fill === lid ? deep : fill}"/>${fill === lid ? `<path d="M0 8V4a4 4 0 0 1 4-4H${BOX.w - 4}a4 4 0 0 1 4 4V8Z" fill="${cyan}"/>` : ""}${[1, 2, 3, 4, 5, 6]
+        .map((i) => `<path d="M${(i * BOX.w) / 7} ${fill === lid ? 11 : 6}V${BOX.h - 6}" stroke="#09224a" stroke-opacity=".38" stroke-width="2.5"/>`)
         .join("")}</g>`
     : `<rect x="${x + 1}" y="${y + 1}" width="${BOX.w - 2}" height="${BOX.h - 2}" rx="4" fill="none" stroke="#7f9cc4" stroke-width="2" stroke-dasharray="5 5"/>`;
 const cargo = piles
   .flatMap((pile, col) => pile.map((fill, row) => box(740 + col * (BOX.w + BOX.gap), quay - (row + 1) * (BOX.h + BOX.gap) + 3, fill)))
   .join("");
 // The list of hosts in 32-hosts-dark, in CSS pixels of the 1440 px wide screenshot.
-const list = { x: 272, y: 178, w: 1137, h: 344 };
+const list = { x: 256, y: 140, w: 1160, h: 268 };
+const k = 1136 / list.w; // the header is a little narrower than the list
 await draw(
   `<style>
 @font-face{font-family:Inter;src:url(${url("Website/fonts/inter-latin-wght-normal.woff2")});font-weight:100 900}
-#c{position:relative;width:1280px;height:620px;border-radius:22px;overflow:hidden;background:linear-gradient(180deg,#09224a 0%,#0e2d59 100%);font-family:Inter;color:#fff;-webkit-font-smoothing:antialiased}
+#c{position:relative;width:1280px;height:${quay + Math.round(list.h * k) + 38}px;border-radius:22px;overflow:hidden;background:linear-gradient(180deg,#09224a 0%,#0e2d59 100%);font-family:Inter;color:#fff;-webkit-font-smoothing:antialiased}
 .logo{position:absolute;left:68px;top:34px;width:214px}
 h1{position:absolute;left:72px;top:106px;font-size:50px;line-height:58px;letter-spacing:-.032em;font-weight:700}
 h1 span{color:#6bb4ff}
 svg{position:absolute;inset:0}
-.quay{position:absolute;left:72px;top:${quay}px;width:${list.w}px;height:${list.h}px;border-radius:13px;overflow:hidden;box-shadow:0 26px 60px -24px #000c}
-.quay img{position:absolute;width:1440px;left:-${list.x}px;top:-${list.y}px}</style>
+.quay{position:absolute;left:72px;top:${quay}px;width:${list.w * k}px;height:${Math.round(list.h * k)}px;border-radius:9px;overflow:hidden;box-shadow:0 26px 60px -24px #000c}
+.quay img{position:absolute;width:${1440 * k}px;left:-${list.x * k}px;top:-${list.y * k}px}</style>
 <div id="c"><img class="logo" src="${url("assets/brand/boxship-logo-white.png")}">
 <h1>Every Docker host.<br><span>One browser tab.</span></h1>
-<svg viewBox="0 0 1280 620">${cargo}</svg>
+<svg width="1280" height="560" viewBox="0 0 1280 560">${cargo}</svg>
 <div class="quay"><img src="${shot("32-hosts-dark")}"></div></div>`,
   "header",
 );
 
 // ---- Features: x, y, width and height of the part worth showing, in CSS pixels.
 const cuts = [
-  ["04-containers", "containers", 273, 289, 1134, 490],
-  ["64-update-review", "updates", 256, 176, 1168, 548],
-  ["35-stack-editor", "stacks", 294, 424, 640, 447],
-  ["43-host-metrics", "resources", 256, 282, 1168, 601],
+  ["04-containers", "containers", 256, 140, 1160, 510],
+  ["64-update-review", "updates", 320, 190, 800, 520],
+  ["35-stack-editor", "stacks", 256, 424, 640, 447],
+  ["43-host-metrics", "resources", 240, 126, 1192, 520],
 ];
 for (const [name, file, x, y, w, h] of cuts) {
   await draw(

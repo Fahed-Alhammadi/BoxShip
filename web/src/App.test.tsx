@@ -108,7 +108,7 @@ describe("App routes", () => {
   const registryCases: [string, RegExp][] = [
     ["/settings/registries", /^Registries$/],
     ["/settings/registries/new", /^Add registry$/],
-    ["/settings/registries/4", /^Registry$/],
+    ["/settings/registries/4", /^Work$/],
   ];
   it.each(registryCases)("%s renders its page (registries)", async (route, heading) => {
     renderApp(route, {}, registryMock);
@@ -122,7 +122,7 @@ describe("App routes", () => {
       ? jsonResponse(200, { source: { url: "", fetchedAt: null, error: "" }, skipped: 0, templates: [] })
       : undefined;
   const templateCases: [string, RegExp][] = [
-    ["/hosts/local/templates", /^App templates$/],
+    ["/hosts/local/templates", /^Templates$/],
     ["/hosts/local/templates/abc123", /^App template$/],
   ];
   it.each(templateCases)("%s renders its page (templates)", async (route, heading) => {
@@ -140,7 +140,7 @@ describe("App routes", () => {
       return jsonResponse(200, { host: { range: "6h", step: 60, points: [] }, disk: [], source: "", notes: [] });
     return undefined;
   };
-  const metricsCases: [string, RegExp][] = [["/hosts/local/metrics", /^Metrics$/]];
+  const metricsCases: [string, RegExp][] = [["/hosts/local/metrics", /^Resources$/]];
   it.each(metricsCases)("%s renders its page (metrics)", async (route, heading) => {
     // The live socket is never opened for real in tests.
     vi.stubGlobal(
@@ -154,7 +154,7 @@ describe("App routes", () => {
     await waitFor(() => expect(screen.queryByLabelText("Loading page")).not.toBeInTheDocument());
   });
 
-  // Milestone 6 routes. Area B4: image updates and BoxShip maintenance (it
+  // Milestone 6 routes. Area B4: image updates and Maintenance (it
   // adds its API answers to updatesMock when the pages replace the
   // placeholders; the headings stay).
   const updatesMock: ExtraMock = (url) => {
@@ -170,8 +170,8 @@ describe("App routes", () => {
     return undefined;
   };
   const updatesCases: [string, RegExp][] = [
-    ["/hosts/local/updates", /Workload updates$/],
-    ["/settings/updates", /^BoxShip maintenance$/],
+    ["/hosts/local/updates", /^Updates$/],
+    ["/settings/updates", /^Maintenance$/],
   ];
   it.each(updatesCases)("%s renders its page (updates)", async (route, heading) => {
     renderApp(route, {}, updatesMock);

@@ -4,6 +4,7 @@ import { displayName } from "../api/types";
 import { useAuth } from "../auth/context";
 import { Avatar } from "../components/Avatar";
 import { ActionRow, NavRow, RowGroup, Tile, settingsPage } from "../components/SettingsList";
+import { pageTitleClass } from "../components/ui";
 import { Logo } from "../components/Logo";
 import { APP_NAME } from "../config";
 import { THEME_CHOICES, useThemeChoice, type ThemeChoice } from "../theme";
@@ -16,21 +17,26 @@ export function SettingsPage() {
   if (state.status !== "authenticated") return null;
   const { user } = state;
   const name = displayName(user);
-  // Second line of the account card: the username when the full name is shown above it.
-  const cardDetails = [name !== user.username ? user.username : "", user.isAdmin ? "Administrator" : "User", window.location.host];
+  // Under the name: who that is (the username only when the full name is shown above it), then where.
+  const who = [name !== user.username ? user.username : "", user.isAdmin ? "Administrator" : "User"];
+  const where = [user.email ?? "", window.location.host];
 
   return (
     <section className={settingsPage.narrow}>
-      <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
+      <h1 className={pageTitleClass}>Settings</h1>
 
       <Link
         to="/settings/account"
-        className="group flex items-center gap-4 rounded-lg border border-line bg-surface p-5 shadow-xs transition-colors hover:border-line-strong hover:bg-surface-2"
+        className="group flex items-center gap-4 rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong hover:bg-surface-2"
       >
         <Avatar name={name} size={52} />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate text-base font-semibold">{name}</span>
-          <span className="truncate text-xs text-muted">{cardDetails.filter(Boolean).join(" · ")}</span>
+          {[who, where].map((parts, i) => (
+            <span key={i} className="truncate text-xs text-muted">
+              {parts.filter(Boolean).join(" · ")}
+            </span>
+          ))}
         </span>
         <ChevronRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted group-hover:text-fg" />
         <span className="sr-only">Account</span>
@@ -101,7 +107,7 @@ export function SettingsPage() {
                 <CircleArrowUp />
               </Tile>
             }
-            title="BoxShip maintenance"
+            title="Maintenance"
             detail="New versions for this installation and its agents"
           />
         </RowGroup>

@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router";
+import { Link, Route, Routes } from "react-router";
 import type { Host } from "../../api/types";
 import { AuthContext, type AuthContextValue } from "../../auth/context";
+import { ToastArea } from "../../components/ToastArea";
 import { HostSettingsPage } from "./HostSettingsPage";
-import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
+import { jsonResponse, mockFetch, refetchAll, renderWithProviders } from "../../test-utils";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -58,6 +59,8 @@ function renderAt(hostId: string, extra?: Extra, isAdmin = true) {
   });
   renderWithProviders(
     <AuthContext.Provider value={auth(isAdmin)}>
+      <ToastArea />
+      <Link to="/hosts/local/settings">Other host</Link>
       <Routes>
         <Route path="/" element={<p>hosts list</p>} />
         <Route path="/hosts/:hostId/settings" element={<HostSettingsPage />} />
@@ -75,14 +78,19 @@ describe("HostSettingsPage", () => {
     expect(screen.getByText("nas-1")).toBeInTheDocument();
     expect(screen.getByText("198.51.100.7")).toBeInTheDocument();
     expect(screen.getByText("198.51.100.8")).toBeInTheDocument();
-    expect(await screen.findByText("bob")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "bob" })).toHaveAttribute("href", "/settings/users/2");
+    expect(screen.getByRole("link", { name: "ops" })).toHaveAttribute("href", "/settings/teams/1");
     expect(screen.getByText(/amy/)).toBeInTheDocument();
   });
 
   it("saves the address published ports are opened at", async () => {
-    const fetch = renderAt("aaaaaaaaaaaa", (url, init) =>
-      init.method === "PUT" && url.endsWith("/address") ? jsonResponse(200, { ...nas, address: "nas.example.com" }) : undefined,
-    );
+    let now = nas;
+    const fetch = renderAt("aaaaaaaaaaaa", (url, init) => {
+      if (url === "/api/hosts") return jsonResponse(200, [local, now]);
+      if (init.method !== "PUT" || !url.endsWith("/address")) return undefined;
+      now = { ...nas, address: "nas.example.com" };
+      return jsonResponse(200, now);
+    });
     const input = await screen.findByRole("textbox", { name: "IP address or domain name" });
     expect(screen.getByText(/ports on this host are not links/)).toBeInTheDocument();
     await userEvent.type(input, "NAS.example.com");
@@ -90,7 +98,7 @@ describe("HostSettingsPage", () => {
     const call = fetch.mock.calls.find(([, i]) => i?.method === "PUT");
     expect(String(call?.[0])).toBe("/api/hosts/aaaaaaaaaaaa/address");
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ address: "NAS.example.com" });
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Address saved.")).toBeInTheDocument();
     expect(input).toHaveValue("nas.example.com");
   });
 
@@ -117,6 +125,7 @@ describe("HostSettingsPage", () => {
     const call = fetch.mock.calls.find(([, i]) => i?.method === "PATCH");
     expect(call?.[0]).toBe("/api/hosts/aaaaaaaaaaaa");
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ name: "storage" });
+    expect(await screen.findByText("Host renamed.")).toBeInTheDocument();
   });
 
   it("re-pairs after a confirmation and shows the new snippet", async () => {
@@ -160,4 +169,49 @@ describe("HostSettingsPage", () => {
     renderAt("aaaaaaaaaaaa", undefined, false);
     expect(await screen.findByText("Only admins can change host settings.")).toBeInTheDocument();
   });
+
+  it("keeps the typed name and shows a rename by someone else", async () => {
+    let now = nas;
+    renderAt("aaaaaaaaaaaa", (url) => (url === "/api/hosts" ? jsonResponse(200, [local, now]) : undefined));
+    const input = await screen.findByRole("textbox", { name: "Name" });
+    now = { ...nas, name: "attic" };
+    await refetchAll();
+    expect(input).toHaveValue("attic"); // untouched: follows the server
+    await userEvent.type(input, "-1");
+    now = { ...nas, name: "cellar" };
+    await refetchAll();
+    expect(input).toHaveValue("attic-1");
+    expect(screen.getByRole("alert")).toHaveTextContent("The name is now cellar");
+    await userEvent.click(screen.getByRole("button", { name: "Use the new values" }));
+    expect(input).toHaveValue("cellar");
+  });
+
+  it("does not close the new join token by a click outside or Escape", async () => {
+    renderAt("aaaaaaaaaaaa", (url) =>
+      url.endsWith("/token")
+        ? jsonResponse(200, { joinToken: "bsj_new", expiresAt: "2026-12-01T00:00:00Z", image: "ghcr.io/x/boxship:1" })
+        : undefined,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Re-pair" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Re-pair" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair nas again" });
+    fireEvent.mouseDown(dialog.parentElement!);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Pair nas again" })).toBeInTheDocument();
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+it("asks before an unsaved address is left behind, and does not carry it to another host", async () => {
+  renderAt("aaaaaaaaaaaa");
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("IP address or domain name"), "10.0.0.9");
+  await user.click(screen.getByRole("link", { name: "Other host" }));
+  const dialog = screen.getByRole("dialog", { name: "Leave without saving?" });
+  expect(dialog).toHaveTextContent("the host settings");
+  await user.click(within(dialog).getByRole("button", { name: "Leave" }));
+  expect(await screen.findByDisplayValue("server")).toBeInTheDocument();
+  expect(screen.getByLabelText("IP address or domain name")).toHaveValue("");
 });

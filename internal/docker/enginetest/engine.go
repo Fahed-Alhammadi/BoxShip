@@ -120,7 +120,6 @@ type Engine struct {
 	images         []Image
 	distCalls      []DistCall
 	pulls          []string
-	tags           []string
 
 	openConns   atomic.Int64
 	ExecStarted atomic.Int64

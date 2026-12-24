@@ -37,7 +37,7 @@ func TestOpenRunsMigrationsIdempotently(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, _ := migrationsFS.ReadDir("migrations")
-	if n != len(files) || n != 10 {
+	if n != len(files) || n != 11 {
 		t.Fatalf("schema_migrations rows = %d, want %d (one per migration file)", n, len(files))
 	}
 }
@@ -144,7 +144,7 @@ func TestOpenSetsPragmas(t *testing.T) {
 	}
 	s.db.QueryRow(`PRAGMA foreign_keys`).Scan(&fk)
 	s.db.QueryRow(`PRAGMA busy_timeout`).Scan(&busy)
-	if mode != "wal" || fk != 1 || busy != 5000 {
+	if mode != "wal" || fk != 1 || busy != int(busyTimeout.Milliseconds()) {
 		t.Fatalf("journal_mode=%s foreign_keys=%d busy_timeout=%d", mode, fk, busy)
 	}
 }

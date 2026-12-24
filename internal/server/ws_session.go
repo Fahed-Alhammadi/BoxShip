@@ -12,8 +12,9 @@ import (
 )
 
 // wsSessionRecheck is how often a long-lived socket (console, stats)
-// re-validates the sign-in session it was opened with, so sign-out, session
-// revocation or a password change also ends open sockets. Nanoseconds; an
+// checks the sign-in session it was opened with, so sign-out, session
+// revocation or a password change also ends open sockets. The check does not
+// count as use: a tab left open does not keep a session alive. Nanoseconds; an
 // atomic so tests can shorten it while sockets from earlier tests run.
 var wsSessionRecheck atomic.Int64
 
@@ -61,7 +62,7 @@ func (s *server) watchSocket(ctx context.Context, token, hostID string, adminOnl
 			return
 		case <-t.C:
 		}
-		_, user, err := s.Sessions.Validate(ctx, token)
+		user, err := s.Sessions.Check(ctx, token)
 		if errors.Is(err, auth.ErrInvalidSession) {
 			ended(reasonSessionEnded)
 			return

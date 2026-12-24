@@ -24,7 +24,6 @@ const (
 	MediaOCIIndex      = "application/vnd.oci.image.index.v1+json"
 	MediaDockerList    = "application/vnd.docker.distribution.manifest.list.v2+json"
 	MediaDockerV2      = "application/vnd.docker.distribution.manifest.v2+json"
-	MediaOCIManifest   = "application/vnd.oci.image.manifest.v1+json"
 	ServiceName        = "registry.docker.io"
 	defaultTokenExpiry = 300
 )
@@ -98,9 +97,6 @@ func (h *Hub) Realm() string {
 
 // Client is an HTTP client that trusts the fake's certificate.
 func (h *Hub) Client() *http.Client { return h.srv.Client() }
-
-// Server is the underlying test server (its TLS config, certificate…).
-func (h *Hub) Server() *httptest.Server { return h.srv }
 
 // SetManifest scripts repo:tag ("library/nginx", "1.27").
 func (h *Hub) SetManifest(repo, tag string, m Manifest) {

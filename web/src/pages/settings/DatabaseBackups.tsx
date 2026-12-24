@@ -4,11 +4,12 @@ import { DatabaseBackup as BackupIcon, Download, Trash2 } from "lucide-react";
 import { backupDownloadUrl, backupsKey, deleteBackup, useBackups, type DatabaseBackup } from "../../api/updates";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { FormSection } from "../../components/SettingsList";
+import { TableFrame } from "../../components/TableFrame";
 import { ErrorBanner, IconButton, iconButtonClass, table, TableMessage, When } from "../../components/ui";
 import { formatBytes } from "../../format";
 
 /**
- * Settings → BoxShip maintenance: the database copies made before server
+ * Settings → Maintenance: the database copies made before server
  * updates, to download or delete. Restoring one is done on the server
  * (docs/guide.md, "Backups"): BoxShip cannot swap its own database while
  * it runs.
@@ -43,8 +44,8 @@ export function DatabaseBackups() {
           </ErrorBanner>
         </div>
       )}
-      <div className="overflow-x-auto">
-        <table className={`${table.table} min-w-[32rem]`}>
+      <TableFrame stackBelow={640}>
+        <table className={table.table}>
           <caption className="sr-only">Database backups</caption>
           <thead className={table.head}>
             <tr>
@@ -72,12 +73,12 @@ export function DatabaseBackups() {
             ) : (
               backups.map((b) => (
                 <tr key={b.name} className={table.row}>
-                  <td className={`${table.td} font-mono text-code [overflow-wrap:anywhere]`}>{b.name}</td>
-                  <td className={table.td}>
+                  <td className={`${table.td} font-mono text-code [overflow-wrap:anywhere]`} data-line="1" data-grow="">{b.name}</td>
+                  <td className={`${table.td} text-muted`} data-line="2">
                     <When iso={b.createdAt} />
                   </td>
-                  <td className={`${table.td} text-right tabular-nums whitespace-nowrap`}>{formatBytes(b.size)}</td>
-                  <td className={`${table.td} text-right whitespace-nowrap`}>
+                  <td className={`${table.td} figures text-right whitespace-nowrap`} data-line="2">{formatBytes(b.size)}</td>
+                  <td className="h-10 py-1 pr-2 pl-1 text-right whitespace-nowrap" data-line="1">
                     <div className="inline-flex gap-1">
                       <a
                         href={backupDownloadUrl(b.name)}
@@ -103,7 +104,7 @@ export function DatabaseBackups() {
             )}
           </tbody>
         </table>
-      </div>
+      </TableFrame>
       {confirm && (
         <ConfirmDialog
           title="Delete this backup?"

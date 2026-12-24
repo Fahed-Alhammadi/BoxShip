@@ -46,17 +46,12 @@ type liveSub struct {
 // MaxLivePerHost and MaxLiveTotal), so one account cannot take every slot.
 const MaxLivePerUser = 8
 
-// Live subscribes to a host's live frames, sent every metricsLiveSeconds by
-// one poller per host shared by all its subscribers. cancel unsubscribes
-// (the poller stops 10 s after the last one leaves) and closes frames.
-// ErrBusy beyond MaxLivePerHost or MaxLiveTotal subscribers. The caller has
+// LiveUser subscribes the user userID to a host's live frames, sent every
+// metricsLiveSeconds by one poller per host shared by all its subscribers.
+// cancel unsubscribes (the poller stops 10 s after the last one leaves) and
+// closes frames. ErrBusy beyond MaxLivePerHost, MaxLiveTotal or the user's
+// MaxLivePerUser subscribers; userID 0 means no per-user cap. The caller has
 // checked host access.
-func (c *Collector) Live(hostID string) (frames <-chan HostLive, cancel func(), err error) {
-	return c.LiveUser(hostID, 0)
-}
-
-// LiveUser is Live for the user userID (> 0), who may hold at most
-// MaxLivePerUser subscriptions of the host; 0 means no per-user cap.
 func (c *Collector) LiveUser(hostID string, userID int64) (frames <-chan HostLive, cancel func(), err error) {
 	if c == nil {
 		return nil, func() {}, errClosed

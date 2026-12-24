@@ -77,6 +77,7 @@ const (
 	MaxInfoRuntimes   = 64
 	MaxInfoCDIDevices = 256
 	MaxInfoNameBytes  = 256
+	MaxInfoTextBytes  = 128 // version, kernel, engine ID…
 )
 
 // DiskUsageRow is one line of `docker system df`.

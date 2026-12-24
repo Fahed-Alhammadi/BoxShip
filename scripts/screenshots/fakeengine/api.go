@@ -61,15 +61,14 @@ func (e *Engine) routes() *http.ServeMux {
 
 	m.HandleFunc("GET /containers/json", e.listContainers)
 	m.HandleFunc("POST /containers/create", e.createContainer)
-	m.HandleFunc("POST /containers/prune", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, 200, map[string]any{"ContainersDeleted": []string{}, "SpaceReclaimed": 0})
-	})
+	m.HandleFunc("POST /containers/prune", e.pruneContainers)
 	m.HandleFunc("GET /containers/{id}/json", e.inspectContainer)
 	m.HandleFunc("GET /containers/{id}/logs", e.logs)
 	m.HandleFunc("GET /containers/{id}/stats", e.stats)
 	m.HandleFunc("GET /containers/{id}/top", e.top)
 	m.HandleFunc("POST /containers/{id}/exec", e.execCreate)
 	m.HandleFunc("POST /containers/{id}/attach", e.attach)
+	m.HandleFunc("POST /containers/{id}/update", e.updateContainer)
 	m.HandleFunc("POST /containers/{id}/{action}", e.containerAction)
 	m.HandleFunc("DELETE /containers/{id}", e.removeContainer)
 	m.HandleFunc("POST /exec/{id}/start", e.execStart)
@@ -89,9 +88,7 @@ func (e *Engine) routes() *http.ServeMux {
 
 	m.HandleFunc("GET /networks", e.listNetworks)
 	m.HandleFunc("POST /networks/create", e.createNetwork)
-	m.HandleFunc("POST /networks/prune", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, 200, map[string]any{"NetworksDeleted": []string{}})
-	})
+	m.HandleFunc("POST /networks/prune", e.pruneNetworks)
 	m.HandleFunc("GET /networks/{id}", e.inspectNetwork)
 	m.HandleFunc("DELETE /networks/{id}", e.removeNetwork)
 	m.HandleFunc("POST /networks/{id}/connect", e.connectNetwork)
@@ -99,11 +96,10 @@ func (e *Engine) routes() *http.ServeMux {
 
 	m.HandleFunc("GET /volumes", e.listVolumes)
 	m.HandleFunc("POST /volumes/create", e.createVolume)
-	m.HandleFunc("POST /volumes/prune", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, 200, map[string]any{"VolumesDeleted": []string{}, "SpaceReclaimed": 0})
-	})
+	m.HandleFunc("POST /volumes/prune", e.pruneVolumes)
 	m.HandleFunc("GET /volumes/{name}", e.inspectVolume)
 	m.HandleFunc("DELETE /volumes/{name}", e.removeVolume)
+	m.HandleFunc("POST /_rig/compose/{sub}", e.compose) // the fake docker CLI
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		errJSON(w, 404, "page not found: "+r.Method+" "+r.URL.Path)
 	})
@@ -498,7 +494,19 @@ func (e *Engine) createContainer(w http.ResponseWriter, r *http.Request) {
 		errJSON(w, 400, err.Error())
 		return
 	}
-	name := strings.TrimPrefix(r.URL.Query().Get("name"), "/")
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	c, code, msg := e.newCtr(strings.TrimPrefix(r.URL.Query().Get("name"), "/"), body)
+	if c == nil {
+		errJSON(w, code, msg)
+		return
+	}
+	writeJSON(w, 201, map[string]any{"Id": c.ID, "Warnings": []string{}})
+}
+
+// newCtr creates a container from an engine create request. Without a
+// container it returns the HTTP status and the engine's message.
+func (e *Engine) newCtr(name string, body map[string]any) (*Ctr, int, string) {
 	hc, _ := body["HostConfig"].(map[string]any)
 	nc, _ := body["NetworkingConfig"].(map[string]any)
 	delete(body, "HostConfig")
@@ -506,17 +514,13 @@ func (e *Engine) createContainer(w http.ResponseWriter, r *http.Request) {
 	if hc == nil {
 		hc = map[string]any{}
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
 	imgRef, _ := body["Image"].(string)
 	img := e.findImg(imgRef)
 	if img == nil {
-		errJSON(w, 404, "No such image: "+imgRef)
-		return
+		return nil, 404, "No such image: " + imgRef
 	}
 	if name != "" && e.findCtr(name) != nil && e.findCtr(name).Name == name {
-		errJSON(w, 409, fmt.Sprintf("Conflict. The container name \"/%s\" is already in use by container \"%s\". You have to remove (or rename) that container to be able to reuse that name.", name, e.findCtr(name).ID))
-		return
+		return nil, 409, fmt.Sprintf("Conflict. The container name \"/%s\" is already in use by container \"%s\". You have to remove (or rename) that container to be able to reuse that name.", name, e.findCtr(name).ID)
 	}
 	e.seq++
 	id := hexID(fmt.Sprintf("new:%s:%d:%d", name, e.seq, time.Now().UnixNano()))
@@ -631,8 +635,7 @@ func (e *Engine) createContainer(w http.ResponseWriter, r *http.Request) {
 				c.Mounts = append(c.Mounts, Mount{Type: "volume", Name: src, Source: "/var/lib/docker/volumes/" + src + "/_data", Dest: dst, RW: !ro})
 			case "bind":
 				if !c.Helper && !strings.HasPrefix(src, "/") {
-					errJSON(w, 400, "invalid mount config for type \"bind\": invalid mount path: '"+src+"' mount path must be absolute")
-					return
+					return nil, 400, "invalid mount config for type \"bind\": invalid mount path: '" + src + "' mount path must be absolute"
 				}
 				c.Mounts = append(c.Mounts, Mount{Type: "bind", Source: src, Dest: dst, RW: !ro})
 			default:
@@ -650,8 +653,7 @@ func (e *Engine) createContainer(w http.ResponseWriter, r *http.Request) {
 		for name, v := range eps {
 			n := e.findNet(name)
 			if n == nil {
-				errJSON(w, 404, "network "+name+" not found")
-				return
+				return nil, 404, "network " + name + " not found"
 			}
 			var aliases []string
 			if m, ok := v.(map[string]any); ok {
@@ -663,10 +665,8 @@ func (e *Engine) createContainer(w http.ResponseWriter, r *http.Request) {
 		c.Networks[nm] = &Endpoint{}
 	}
 	e.ctrs = append(e.ctrs, c)
-	if !c.Helper {
-		e.emit("container", "create", c.ID, ctrAttrs(c))
-	}
-	writeJSON(w, 201, map[string]any{"Id": id, "Warnings": []string{}})
+	e.emitCtr(c, "create")
+	return c, 201, ""
 }
 
 // byImageRepo finds an existing container of the same repository (so a
@@ -734,79 +734,70 @@ func (e *Engine) containerAction(w http.ResponseWriter, r *http.Request) {
 		errJSON(w, 404, "No such container: "+r.PathValue("id"))
 		return
 	}
-	attrs := ctrAttrs(c)
-	now := time.Now()
-	switch a := r.PathValue("action"); a {
+	switch r.PathValue("action") {
 	case "start":
-		if c.State == "running" {
+		if live(c) {
 			w.WriteHeader(304)
 			return
 		}
-		c.State, c.StartedAt, c.ExitCode = "running", now, 0
-		e.allocIPs(c)
-		if c.Helper {
-			c.State = "exited"
-			c.FinishedAt = now
-		} else {
-			e.emit("container", "start", c.ID, attrs)
-			if c.Health != "" {
-				c.Health = "starting"
-				go func(id string) {
-					time.Sleep(2 * time.Second)
-					e.mu.Lock()
-					if x := e.findCtr(id); x != nil && x.State == "running" {
-						x.Health = "healthy"
-						a := ctrAttrs(x)
-						e.emit("container", "health_status: healthy", x.ID, a)
-					}
-					e.mu.Unlock()
-				}(c.ID)
-			}
-		}
-	case "stop", "kill":
-		if c.State != "running" && c.State != "paused" {
+		e.startCtr(c)
+	case "stop":
+		if !live(c) {
 			w.WriteHeader(304)
 			return
 		}
-		if a == "kill" {
-			e.emit("container", "kill", c.ID, merge(attrs, "signal", "9"))
-			c.ExitCode = 137
-		} else {
-			e.emit("container", "kill", c.ID, merge(attrs, "signal", "15"))
-			c.ExitCode = 0
+		e.stopCtr(c)
+	case "kill":
+		if !live(c) {
+			errJSON(w, 409, "cannot kill container: "+r.PathValue("id")+": container "+c.ID+" is not running")
+			return
 		}
-		c.State, c.FinishedAt = "exited", now
-		e.emit("container", "die", c.ID, merge(attrs, "exitCode", strconv.Itoa(c.ExitCode)))
-		e.emit("container", "stop", c.ID, attrs)
-		for _, ep := range c.Networks {
-			ep.IP = ""
-		}
+		e.killCtr(c, r.URL.Query().Get("signal"))
 	case "restart":
-		e.emit("container", "kill", c.ID, merge(attrs, "signal", "15"))
-		e.emit("container", "die", c.ID, merge(attrs, "exitCode", "0"))
-		c.State, c.StartedAt = "running", now
-		e.allocIPs(c)
-		e.emit("container", "start", c.ID, attrs)
-		e.emit("container", "restart", c.ID, attrs)
-	case "pause":
-		c.State = "paused"
-		e.emit("container", "pause", c.ID, attrs)
-	case "unpause":
-		c.State = "running"
-		e.emit("container", "unpause", c.ID, attrs)
+		if live(c) {
+			e.stopCtr(c)
+		}
+		if !slices.Contains(e.ctrs, c) {
+			errJSON(w, 404, "No such container: "+c.ID)
+			return
+		}
+		if !live(c) {
+			e.startCtr(c)
+		}
+		e.emitCtr(c, "restart")
+	case "pause", "unpause":
+		from, to := "running", "paused"
+		if r.PathValue("action") == "unpause" {
+			from, to = to, from
+		}
+		if c.State != from {
+			errJSON(w, 409, "container "+c.ID+" is not "+from)
+			return
+		}
+		c.State = to
+		e.emitCtr(c, r.PathValue("action"))
 	case "rename":
-		old := c.Name
-		c.Name = strings.TrimPrefix(r.URL.Query().Get("name"), "/")
-		e.emit("container", "rename", c.ID, merge(ctrAttrs(c), "oldName", "/"+old))
+		name := strings.TrimPrefix(r.URL.Query().Get("name"), "/")
+		if x := e.findCtr(name); x != nil && x.Name == name {
+			errJSON(w, 409, fmt.Sprintf("Conflict. The container name \"/%s\" is already in use by container \"%s\". You have to remove (or rename) that container to be able to reuse that name.", name, x.ID))
+			return
+		}
+		e.renameCtr(c, name)
 	case "wait":
 		writeJSON(w, 200, map[string]any{"StatusCode": c.ExitCode})
 		return
-	case "resize", "update":
+	case "resize":
 	default:
 		errJSON(w, 404, "page not found")
 		return
 	}
 	w.WriteHeader(204)
+}
+
+func (e *Engine) renameCtr(c *Ctr, name string) {
+	old := c.Name
+	c.Name = name
+	e.emitCtr(c, "rename", "oldName", "/"+old)
 }
 
 func merge(m map[string]string, k, v string) map[string]string {
@@ -823,14 +814,11 @@ func (e *Engine) removeContainer(w http.ResponseWriter, r *http.Request) {
 		errJSON(w, 404, "No such container: "+r.PathValue("id"))
 		return
 	}
-	if c.State == "running" && !qbool(r, "force") {
+	if live(c) && !qbool(r, "force") {
 		errJSON(w, 409, "cannot remove container \"/"+c.Name+"\": container is running: stop the container before removing or force remove")
 		return
 	}
-	e.ctrs = slices.DeleteFunc(e.ctrs, func(x *Ctr) bool { return x == c })
-	if !c.Helper {
-		e.emit("container", "destroy", c.ID, ctrAttrs(c))
-	}
+	e.destroyCtr(c, qbool(r, "v"))
 	w.WriteHeader(204)
 }
 
@@ -1085,13 +1073,13 @@ func (e *Engine) removeImage(w http.ResponseWriter, r *http.Request) {
 		errJSON(w, 404, "No such image: "+ref)
 		return
 	}
-	out := []map[string]string{}
-	// Removing by tag or digest with other references left only untags.
+	// Removing by tag or digest with other references left only untags. The
+	// last tag takes the digests of its pull with it.
 	n := normRef(ref)
 	for _, t := range i.Tags {
-		if normRef(t) == n && len(i.Tags)+len(i.Digests) > 1 {
+		if normRef(t) == n && len(i.Tags) > 1 {
 			i.Tags = slices.DeleteFunc(i.Tags, func(x string) bool { return x == t })
-			e.emit("image", "untag", i.ID, map[string]string{"name": t})
+			e.emit("image", "untag", i.ID, map[string]string{"name": i.ID})
 			writeJSON(w, 200, []map[string]string{{"Untagged": t}})
 			return
 		}
@@ -1099,39 +1087,16 @@ func (e *Engine) removeImage(w http.ResponseWriter, r *http.Request) {
 	for _, d := range i.Digests {
 		if normRef(d) == n && len(i.Tags)+len(i.Digests) > 1 {
 			i.Digests = slices.DeleteFunc(i.Digests, func(x string) bool { return x == d })
+			e.emit("image", "untag", i.ID, map[string]string{"name": i.ID})
 			writeJSON(w, 200, []map[string]string{{"Untagged": d}})
 			return
 		}
 	}
-	for _, c := range e.containers(true) {
-		if c.Config["__imageID"] == i.ID || e.findImg(c.image()) == i {
-			errJSON(w, 409, fmt.Sprintf("conflict: unable to delete %s (cannot be forced) - image is being used by running container %s", strings.TrimPrefix(i.ID, "sha256:")[:12], c.ID[:12]))
-			return
-		}
+	if c := e.imgUser(i); c != nil {
+		errJSON(w, 409, fmt.Sprintf("conflict: unable to delete %s (cannot be forced) - image is being used by running container %s", strings.TrimPrefix(i.ID, "sha256:")[:12], c.ID[:12]))
+		return
 	}
-	for _, t := range i.Tags {
-		out = append(out, map[string]string{"Untagged": t})
-	}
-	out = append(out, map[string]string{"Deleted": i.ID})
-	e.imgs = slices.DeleteFunc(e.imgs, func(x *Img) bool { return x == i })
-	e.emit("image", "delete", i.ID, map[string]string{"name": i.ID})
-	writeJSON(w, 200, out)
-}
-
-func (e *Engine) pruneImages(w http.ResponseWriter, _ *http.Request) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	del := []map[string]string{}
-	var space int64
-	e.imgs = slices.DeleteFunc(e.imgs, func(i *Img) bool {
-		if len(i.Tags) == 0 && strings.HasPrefix(i.ID, "sha256:"+hexID("dangling:" + e.P.Name)[:4]) {
-			del = append(del, map[string]string{"Deleted": i.ID})
-			space += i.Size
-			return true
-		}
-		return false
-	})
-	writeJSON(w, 200, map[string]any{"ImagesDeleted": del, "SpaceReclaimed": space})
+	writeJSON(w, 200, e.destroyImg(i))
 }
 
 func (e *Engine) pull(w http.ResponseWriter, r *http.Request) {
@@ -1156,6 +1121,9 @@ func (e *Engine) pull(w http.ResponseWriter, r *http.Request) {
 	existing := e.findImg(ref)
 	e.mu.Unlock()
 	if existing != nil && !isDigest {
+		e.mu.Lock()
+		e.addPulled(ref)
+		e.mu.Unlock()
 		send(map[string]any{"status": "Pulling from " + strings.TrimPrefix(from, "docker.io/"), "id": tag})
 		send(map[string]any{"status": "Digest: " + strings.SplitN(firstStr(existing.Digests), "@", 2)[len(strings.SplitN(firstStr(existing.Digests), "@", 2))-1]})
 		send(map[string]any{"status": "Status: Image is up to date for " + ref})
@@ -1208,22 +1176,10 @@ func (e *Engine) pull(w http.ResponseWriter, r *http.Request) {
 		} else if e.findImg(ref) == nil {
 			e.imgs = append(e.imgs, newPulledImg(from, "", tag))
 		}
+		e.emitPull(from, "@"+tag, e.findImg(ref))
 	} else {
-		digest = "sha256:" + hexID("digest:"+ref)
-		// A stack image pulled by tag before it is "deployed".
-		found := false
-		for _, i := range e.imgs {
-			for _, t := range i.Tags {
-				if normRef(t) == normRef(ref) {
-					found = true
-				}
-			}
-		}
-		if !found {
-			e.imgs = append(e.imgs, newPulledImg(from, tag, digest))
-		}
+		_, digest, _ = strings.Cut(firstStr(e.addPulled(ref).Digests), "@")
 	}
-	e.emit("image", "pull", ref, map[string]string{"name": ref})
 	e.mu.Unlock()
 	send(map[string]any{"status": "Digest: " + digest})
 	send(map[string]any{"status": "Status: Downloaded newer image for " + strings.TrimPrefix(ref, "docker.io/")})
@@ -1254,6 +1210,7 @@ func (e *Engine) load(w http.ResponseWriter, r *http.Request) {
 	e.mu.Lock()
 	img := makeImg(imgSpec{Ref: "backup-tools:local", MB: max(1, n/MiB), Ago: 2 * day}, "loaded:", "loaded:")
 	img.Digests = nil
+	e.imgs = slices.DeleteFunc(e.imgs, func(x *Img) bool { return x.ID == img.ID })
 	e.imgs = append(e.imgs, img)
 	e.emit("image", "load", img.ID, map[string]string{"name": "backup-tools:local"})
 	e.mu.Unlock()
@@ -1347,7 +1304,16 @@ func (e *Engine) build(w http.ResponseWriter, r *http.Request) {
 	e.mu.Lock()
 	img := makeImg(imgSpec{Ref: firstStr(tags), MB: 58, Ago: 0}, "built:", "built:")
 	img.ID, img.Digests, img.Tags = id, nil, tags
+	e.imgs = slices.DeleteFunc(e.imgs, func(x *Img) bool { return x.ID == id })
+	for _, o := range e.imgs { // the names move to the new image
+		o.Tags = slices.DeleteFunc(o.Tags, func(t string) bool {
+			return slices.ContainsFunc(tags, func(n string) bool { return normRef(n) == normRef(t) })
+		})
+	}
 	e.imgs = append(e.imgs, img)
+	for _, t := range tags {
+		e.emit("image", "tag", id, map[string]string{"name": t})
+	}
 	e.mu.Unlock()
 	for _, t := range tags {
 		send(map[string]any{"stream": fmt.Sprintf("Successfully tagged %s\n", t)})
@@ -1452,25 +1418,11 @@ func (e *Engine) createNetwork(w http.ResponseWriter, r *http.Request) {
 		errJSON(w, 409, "network with name "+body.Name+" already exists")
 		return
 	}
-	n := &Net{ID: hexID("net:new:" + body.Name), Name: body.Name, Driver: body.Driver, Scope: "local", Internal: body.Internal, Attachable: body.Attachable,
-		Created: time.Now(), Labels: body.Labels, Options: body.Options}
-	if n.Driver == "" {
-		n.Driver = "bridge"
-	}
+	spec := Net{Name: body.Name, Driver: body.Driver, Internal: body.Internal, Attachable: body.Attachable, Labels: body.Labels, Options: body.Options}
 	if len(body.IPAM.Config) > 0 {
-		n.Subnet, n.Gateway = body.IPAM.Config[0].Subnet, body.IPAM.Config[0].Gateway
-	} else {
-		k := 40 + len(e.nets)
-		n.Subnet, n.Gateway = fmt.Sprintf("172.%d.0.0/16", k), fmt.Sprintf("172.%d.0.1", k)
+		spec.Subnet, spec.Gateway = body.IPAM.Config[0].Subnet, body.IPAM.Config[0].Gateway
 	}
-	if n.Labels == nil {
-		n.Labels = map[string]string{}
-	}
-	if n.Options == nil {
-		n.Options = map[string]string{}
-	}
-	e.nets = append(e.nets, n)
-	e.emit("network", "create", n.ID, map[string]string{"name": n.Name, "type": n.Driver})
+	n := e.newNet(spec)
 	writeJSON(w, 201, map[string]string{"Id": n.ID, "Warning": ""})
 }
 
@@ -1482,8 +1434,15 @@ func (e *Engine) removeNetwork(w http.ResponseWriter, r *http.Request) {
 		errJSON(w, 404, "network not found")
 		return
 	}
-	e.nets = slices.DeleteFunc(e.nets, func(x *Net) bool { return x == n })
-	e.emit("network", "destroy", n.ID, map[string]string{"name": n.Name, "type": n.Driver})
+	if predefined(n) {
+		errJSON(w, 403, n.Name+" is a pre-defined network and cannot be removed")
+		return
+	}
+	if e.netUsers(n, true) > 0 {
+		errJSON(w, 403, "error while removing network: network "+n.Name+" has active endpoints")
+		return
+	}
+	e.destroyNet(n)
 	w.WriteHeader(204)
 }
 
@@ -1505,7 +1464,7 @@ func (e *Engine) connectNetwork(w http.ResponseWriter, r *http.Request) {
 	if c.State == "running" {
 		e.allocIPs(c)
 	}
-	e.emit("network", "connect", n.ID, map[string]string{"name": n.Name, "type": n.Driver, "container": c.ID})
+	e.emitNet(n, "connect", c.ID)
 	w.WriteHeader(200)
 }
 
@@ -1521,7 +1480,7 @@ func (e *Engine) disconnectNetwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	delete(c.Networks, n.Name)
-	e.emit("network", "disconnect", n.ID, map[string]string{"name": n.Name, "type": n.Driver, "container": c.ID})
+	e.emitNet(n, "disconnect", c.ID)
 	w.WriteHeader(200)
 }
 
@@ -1588,8 +1547,7 @@ func (e *Engine) removeVolume(w http.ResponseWriter, r *http.Request) {
 		errJSON(w, 409, "remove "+v.Name+": volume is in use")
 		return
 	}
-	e.vols = slices.DeleteFunc(e.vols, func(x *Vol) bool { return x == v })
-	e.emit("volume", "destroy", v.Name, map[string]string{"driver": "local"})
+	e.destroyVol(v)
 	w.WriteHeader(204)
 }
 
@@ -1690,6 +1648,12 @@ func (e *Engine) events(w http.ResponseWriter, r *http.Request) {
 	match := func(ev Event) bool {
 		if t := f["type"]; len(t) > 0 && !t[ev.Type] {
 			return false
+		}
+		if as := f["event"]; len(as) > 0 && !as[ev.Action] {
+			// "health_status" and "exec_*" match whatever follows them.
+			if kind, _, ok := strings.Cut(ev.Action, ": "); !ok || !as[kind] {
+				return false
+			}
 		}
 		if cs := f["container"]; len(cs) > 0 {
 			if ev.Type != "container" || !(cs[ev.ID] || cs[ev.Attrs["name"]]) {

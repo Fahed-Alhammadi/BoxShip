@@ -39,6 +39,7 @@ const (
 	planTag       = "tag"       // an image reference moved from Before to After
 	planPin       = "pin"       // a rollback tag moved from Before to After
 	planContainer = "container" // container Name (ID OldID) recreated from image Before to After
+	planCreated   = "created"   // the recreated container exists: its ID is NewID
 )
 
 // planEntry is one change a job is about to make, saved before it makes
@@ -52,6 +53,13 @@ type planEntry struct {
 	Name       string `json:"name,omitempty"`   // container: its name
 	OldID      string `json:"oldId,omitempty"`  // container: the old container's ID
 	WasRunning bool   `json:"wasRunning,omitempty"`
+	// StartedAt is when the old container was last started, by the host's
+	// clock: a different value later says someone started it since.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	NewName   string     `json:"newName,omitempty"` // container: the new one's name, when an edit renames it
+	NewID     string     `json:"newId,omitempty"`   // created: the new container's ID
+	// Recovered marks a "done" that recovery wrote, not the update itself.
+	Recovered bool `json:"recovered,omitempty"`
 }
 
 // planSetter is how a job keeps its plan as structured data in its saved
@@ -64,8 +72,10 @@ type planSetter interface {
 
 // planBook holds the plans of the running jobs (zero value ready).
 type planBook struct {
-	mu sync.Mutex
-	m  map[string][]planEntry
+	mu   sync.Mutex
+	m    map[string][]planEntry
+	open map[string]bool // jobs whose current update left something undone
+	left map[string]bool // jobs with any such update
 }
 
 // addPlan saves e in j's plan before the change it describes is made.
@@ -97,7 +107,35 @@ func (u *Updater) addPlan(ctx context.Context, j *JobHandle, e planEntry) error 
 func (u *Updater) dropPlan(j *JobHandle) {
 	u.plans.mu.Lock()
 	delete(u.plans.m, j.ID())
+	delete(u.plans.open, j.ID())
+	delete(u.plans.left, j.ID())
 	u.plans.mu.Unlock()
+}
+
+// leaveOpen says the current update of j left something it could not undo
+// (or cannot be sure it undid): its plan is not marked done, and recovery
+// looks at it again once the job has ended and the host answers.
+func (u *Updater) leaveOpen(j *JobHandle) {
+	u.plans.mu.Lock()
+	defer u.plans.mu.Unlock()
+	if u.plans.open == nil {
+		u.plans.open, u.plans.left = map[string]bool{}, map[string]bool{}
+	}
+	u.plans.open[j.ID()], u.plans.left[j.ID()] = true, true
+}
+
+// isOpen reports whether j's current update was left open.
+func (u *Updater) isOpen(j *JobHandle) bool {
+	u.plans.mu.Lock()
+	defer u.plans.mu.Unlock()
+	return u.plans.open[j.ID()]
+}
+
+// leftOpen reports whether any update of j was left open.
+func (u *Updater) leftOpen(j *JobHandle) bool {
+	u.plans.mu.Lock()
+	defer u.plans.mu.Unlock()
+	return u.plans.left[j.ID()]
 }
 
 // planOf reads a saved job's plan: the detail's "plan", else the plan
@@ -161,6 +199,9 @@ func tagTarget(ctx context.Context, api docker.API, ref string) (string, error) 
 	return m.ID, nil
 }
 
+// errTagChanged is restoreTag's refusal: trying again would not help.
+var errTagChanged = errors.New("it was changed meanwhile")
+
 // restoreTag points ref back to before (removes it when before is ""),
 // but only while it points to after: a tag changed by someone else since
 // is left alone (an error says so).
@@ -173,7 +214,7 @@ func restoreTag(ctx context.Context, api docker.API, ref, before, after string) 
 	case cur == before:
 		return nil
 	case cur != after:
-		return fmt.Errorf("%s was changed meanwhile (it points to %s); left as it is", ref, shortDigest(cur))
+		return fmt.Errorf("%s points to %s now: %w; left as it is", ref, shortDigest(cur), errTagChanged)
 	case before == "":
 		return untag(ctx, api, ref)
 	}
@@ -215,6 +256,9 @@ func (u *Updater) unpin(ctx context.Context, j *JobHandle, api docker.API, e pla
 	}
 	if err != nil {
 		j.Log(LevelWarn, "Could not undo %s: %v", e.Ref, err)
+		if !errors.Is(err, errTagChanged) {
+			u.leaveOpen(j)
+		}
 	}
 }
 
@@ -271,6 +315,24 @@ func dropRecorded(ctx context.Context, api docker.API, r store.RollbackRow) erro
 // updates when the previous image is not kept.
 func DropRollback(ctx context.Context, api docker.API, r store.RollbackRow) error {
 	return dropRecorded(ctx, api, r)
+}
+
+// dropEarlier removes the image prev kept, once the record that replaced
+// it is saved: its pin moved on to the newer previous image, so nothing
+// else would ever remove it. Images that row still names stay, and so does
+// one that is tagged or used (ErrImageInUse).
+func dropEarlier(ctx context.Context, api docker.API, prev *store.RollbackRow, row store.RollbackRow) error {
+	if prev == nil || prev.OldImageID == row.OldImageID || prev.OldImageID == row.NewImageID {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, dropTimeout)
+	defer cancel()
+	return removeUnnamed(ctx, api, prev.OldImageID)
+}
+
+// DropEarlier is dropEarlier for BoxShip's own updates.
+func DropEarlier(ctx context.Context, api docker.API, prev *store.RollbackRow, row store.RollbackRow) error {
+	return dropEarlier(ctx, api, prev, row)
 }
 
 // ErrImageInUse: the old image is still used by a container; it stays.

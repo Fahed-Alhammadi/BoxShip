@@ -6,7 +6,7 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web/ ./
-# The About page bundles BoxShip's own license (web/src/pages/LicensePage.tsx).
+# The About page bundles BoxShip's own license (web/src/pages/LicensePages.tsx).
 COPY LICENSE /src/LICENSE
 # vite writes to ../internal/webui/dist, i.e. /src/internal/webui/dist
 RUN npm run build

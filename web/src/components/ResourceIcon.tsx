@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType } from "react";
 import { Box, Cable, HardDrive, Layers, Network, Package, RefreshCw, type LucideProps } from "lucide-react";
 
 /** The families a symbol is coloured by. Everything else stays neutral. */
@@ -19,8 +19,8 @@ export type Resource =
   | "settings"
   | "neutral";
 
-/** Text colour of each family's symbol (Tailwind classes from the --res-* tokens). */
-export const resourceText: Record<Resource, string> = {
+/** Text colour of each family's symbol (Tailwind classes from the --res-* tokens): only on its tile. */
+const resourceText: Record<Resource, string> = {
   container: "text-res-container",
   stack: "text-res-stack",
   image: "text-res-image",
@@ -84,36 +84,10 @@ export function ResourceIcon({
   className?: string;
 }) {
   const I = icon ?? icons[kind] ?? Box;
-  const box = size === "sm" ? "size-7 rounded-md" : "size-8 rounded-lg";
+  const box = size === "sm" ? "size-6 rounded-sm" : "size-7 rounded-md";
   return (
     <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${box} ${tileBg[kind]} ${resourceText[kind]} ${className}`}>
-      <I className={size === "sm" ? "size-3.5" : "size-4"} strokeWidth={1.9} />
-    </span>
-  );
-}
-
-/**
- * A row's own name with its symbol tile and an optional quiet line under it
- * ("Container", "Stack · 2 services", an image reference).
- */
-export function ResourceName({
-  kind,
-  icon,
-  sub,
-  children,
-}: {
-  kind: Resource;
-  icon?: ComponentType<LucideProps>;
-  sub?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <span className="flex min-w-0 items-center gap-3">
-      <ResourceIcon kind={kind} icon={icon} />
-      <span className="min-w-0">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{children}</span>
-        {sub && <span className="block truncate text-xs text-muted">{sub}</span>}
-      </span>
+      <I className={size === "sm" ? "size-3.5" : "size-4"} strokeWidth={1.75} />
     </span>
   );
 }

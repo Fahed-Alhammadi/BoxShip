@@ -308,7 +308,22 @@ func (s *server) handleRecreateContainer(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
-	newID, warnings, err := docker.Recreate(ctx, api, d.Summary.ID, spec, opts)
+	// The edit keeps a plan like an update: a server stop or a lost
+	// connection in the middle is recovered, and no BoxShip update starts
+	// meanwhile.
+	engine, oldID, end := api, d.Summary.ID, func(error) bool { return false }
+	if s.Updater != nil && s.Jobs != nil {
+		u, _ := currentUser(ctx)
+		edit, err := s.Updater.BeginEdit(ctx, hostID, oldID, spec.Name, u.ID)
+		if err != nil {
+			s.writeUpdateError(w, err, "container")
+			return
+		}
+		defer edit.Close()
+		engine, end = edit.API(), func(err error) bool { return edit.End(ctx, err) }
+	}
+	newID, warnings, err := docker.Recreate(ctx, engine, oldID, spec, opts)
+	unfinished := end(err)
 	if err != nil {
 		var re *docker.RecreateError
 		if !errors.As(err, &re) {
@@ -317,6 +332,10 @@ func (s *server) handleRecreateContainer(w http.ResponseWriter, r *http.Request)
 		}
 		if re.RestoreErr != nil {
 			s.Logger.Error("recreate: restoring the old container failed", "container", id, "kept_as", re.KeptAs, "err", re.RestoreErr)
+		}
+		if unfinished {
+			writeEngineError(w, wrapMessage(err, err.Error()+". BoxShip looks at the container again as soon as the host answers; see the host's update history"))
+			return
 		}
 		var dep *docker.DependantsError
 		if errors.As(err, &dep) {

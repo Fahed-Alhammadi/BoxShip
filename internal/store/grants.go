@@ -64,6 +64,15 @@ func lockRow(ctx context.Context, tx *sql.Tx, table string, id int64) error {
 	return oneRow(res)
 }
 
+// lockHostRow is lockRow for a host, whose id is a text.
+func lockHostRow(ctx context.Context, tx *sql.Tx, id string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE hosts SET id = id WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	return oneRow(res)
+}
+
 // rowExists runs an EXISTS query inside tx.
 func rowExists(ctx context.Context, tx *sql.Tx, q string, arg any) (bool, error) {
 	var ok bool

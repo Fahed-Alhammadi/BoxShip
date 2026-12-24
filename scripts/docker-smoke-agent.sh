@@ -27,7 +27,9 @@ VOL="${PREFIX}-vol"         # created through the agent host
 BUILD="${PREFIX}-build"     # image built through the agent host
 BUILD_ID=""
 PULLED=""                   # set when the pull check downloaded busybox:latest
+LIVEBOX="${PREFIX}-live"     # made and removed with the docker CLI
 EVENTS_PID=""
+LIVE_PID=""                 # curl on the live stream
 SOFT_FAILS=()
 
 PUID=1234
@@ -49,7 +51,8 @@ cleanup() {
     done
   fi
   if [ -n "$EVENTS_PID" ]; then kill "$EVENTS_PID" >/dev/null 2>&1 || true; fi
-  docker rm -f "$WORKLOAD" "$AGENT2" "$AGENT" "$SERVER" >/dev/null 2>&1 || true
+  if [ -n "$LIVE_PID" ]; then kill "$LIVE_PID" >/dev/null 2>&1 || true; fi
+  docker rm -fv "$LIVEBOX" "$WORKLOAD" "$AGENT2" "$AGENT" "$SERVER" >/dev/null 2>&1 || true
   docker volume rm -f "$DATA" "$AGENTDATA" "$AGENTDATA2" "$VOL" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker rmi "$BUILD:1" >/dev/null 2>&1 || true
@@ -315,6 +318,41 @@ if ! wait "$EVENTS_PID"; then
 fi
 EVENTS_PID=""
 
+step "live stream: containers made and removed with the docker CLI arrive within 2 s, for both hosts"
+live_open() { # appends, so emptying the file starts a clean one
+  curl -sS -N --max-time 600 -b "$JAR" "$BASE/api/updates/events" >>"$WORK/live.raw" 2>/dev/null &
+  LIVE_PID=$!
+}
+live_open
+live() { sed -n 's/^data: //p' "$WORK/live.raw" | jq -c "$@" 2>/dev/null; }
+# live_wait SECONDS JQ [ARGS]: one message matches within the time.
+live_wait() {
+  local end=$(($(date +%s%N) / 1000000 + $1 * 1000)) filter="$2"
+  shift 2
+  while :; do
+    [ -z "$(live "$@" "select($filter)")" ] || return 0
+    [ $(($(date +%s%N) / 1000000)) -lt "$end" ] || return 1
+    sleep 0.05
+  done
+}
+# shellcheck disable=SC2016
+live_wait 10 '.type == "hello" and .version == $v' --arg v "$VERSION" || fail "the stream did not start with hello: $(cat "$WORK/live.raw")"
+[ "$(live '.type' | head -n 1)" = '"hello"' ] || fail "hello is not the first message: $(head -c 500 "$WORK/live.raw")"
+for h in local "$HOST_ID"; do
+  # shellcheck disable=SC2016
+  live_wait 20 '.type == "host" and .hostId == $h and .watching' --arg h "$h" || fail "the events of host $h are not read: $(cat "$WORK/live.raw")"
+done
+sleep 3 # the first message of all kinds is out
+docker create --name "$LIVEBOX" busybox:latest true >"$WORK/live.id"
+for what in created removed; do
+  [ "$what" = created ] || { sleep 3; : >"$WORK/live.raw"; docker rm "$LIVEBOX" >/dev/null; }
+  for h in local "$HOST_ID"; do
+    # shellcheck disable=SC2016
+    live_wait 2 '.type == "engine" and .hostId == $h and (.kinds | index("container")) and ((.ids // []) | index($id))' \
+      --arg h "$h" --arg id "$(cat "$WORK/live.id")" || fail "no engine message within 2 s for a container $what on $h: $(cat "$WORK/live.raw")"
+  done
+done
+
 step "image build through the agent (Dockerfile mode)"
 printf 'FROM busybox:latest\nRUN echo built > /built\n' >"$WORK/Dockerfile"
 code="$(curl --max-time 300 -sS -b "$JAR" -H 'X-Requested-With: boxship' -H "X-CSRF-Token: $CSRF" \
@@ -508,6 +546,21 @@ call GET /hosts
 if jq -e --arg h "$HOST_ID" 'any(.[]; .id == $h)' <<<"$BODY" >/dev/null; then fail "the removed host is still listed"; fi
 call GET "$AH/containers"
 want 404 "a removed host"
+
+step "docker stop with an open live stream ends within 5 s, exit code 0, and ends the stream"
+kill "$LIVE_PID" 2>/dev/null || true
+wait "$LIVE_PID" 2>/dev/null || true
+: >"$WORK/live.raw"
+live_open
+live_wait 10 '.type == "hello"' || fail "the live stream did not open: $(cat "$WORK/live.raw")"
+before="$(date +%s%N)"
+docker stop -t 30 "$SERVER" >/dev/null
+took=$((($(date +%s%N) - before) / 1000000))
+echo "stopped after $took ms"
+[ "$took" -lt 5000 ] || fail "docker stop took $took ms with an open stream"
+[ "$(docker inspect -f '{{.State.ExitCode}}' "$SERVER")" = 0 ] || fail "exit code $(docker inspect -f '{{.State.ExitCode}}' "$SERVER") after docker stop"
+wait "$LIVE_PID" || true
+LIVE_PID=""
 
 if [ "${#SOFT_FAILS[@]}" -gt 0 ]; then
   echo "--- ${#SOFT_FAILS[@]} check(s) failed:" >&2

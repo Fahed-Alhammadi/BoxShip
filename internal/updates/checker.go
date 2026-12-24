@@ -39,6 +39,9 @@ import (
 // The error returned is a *TooSoonError, which says when to try again.
 var ErrTooSoon = errors.New("checked less than a minute ago")
 
+// errCheckRunning: a full check of the host is running already.
+var errCheckRunning = errors.New("a check of this host is already running")
+
 // ErrUnknownRef: no container on the host uses that image reference.
 var ErrUnknownRef = errors.New("no container on this host uses that image")
 
@@ -132,6 +135,7 @@ type hostState struct {
 	queued    int                       // checks accepted (Check now), not yet ended
 	refStart  map[string]time.Time      // last CheckImage per image reference
 	full      bool                      // a full check is in progress
+	again     bool                      // containers changed during it: it looks again at its end
 }
 
 // view applies the ignore list to a stored result.
@@ -274,7 +278,7 @@ func (c *Checker) runHosts(ctx context.Context, ids []string, scheduled bool) {
 				return
 			}
 			defer c.release()
-			if err := c.checkHost(ctx, id, "", rs); err != nil && !errors.Is(err, ErrHostOffline) {
+			if err := c.checkHost(ctx, id, "", rs); err != nil && !errors.Is(err, ErrHostOffline) && !errors.Is(err, errCheckRunning) {
 				c.cfg.Logger.Warn("update check", "host", id, "err", err)
 			}
 		})
@@ -294,7 +298,8 @@ func (c *Checker) acquire(ctx context.Context) bool {
 func (c *Checker) release() { <-c.slots }
 
 // CheckHost checks one host now and returns when it is done (ErrTooSoon
-// within a minute of the host's last check, ErrHostOffline).
+// within a minute of the host's last check, ErrHostOffline). It returns at
+// once, without an error, when a full check of the host is running.
 func (c *Checker) CheckHost(ctx context.Context, hostID string) error {
 	if err := c.reserveHost(ctx, hostID); err != nil {
 		return err
@@ -327,7 +332,10 @@ func (c *Checker) runOne(ctx context.Context, hostID string) error {
 		return ctx.Err()
 	}
 	defer c.release()
-	return c.checkHost(ctx, hostID, "", newRunState(false))
+	if err := c.checkHost(ctx, hostID, "", newRunState(false)); !errors.Is(err, errCheckRunning) {
+		return err
+	}
+	return nil
 }
 
 // reserveHost applies the Check now limit of a host.
@@ -350,17 +358,8 @@ func (c *Checker) reserveHost(ctx context.Context, hostID string) error {
 	return nil
 }
 
-// CheckAll checks every online host now and returns when it is done
-// (ErrTooSoon within a minute of the last CheckAll).
-func (c *Checker) CheckAll(ctx context.Context) error {
-	if err := c.reserveAll(); err != nil {
-		return err
-	}
-	c.runHosts(ctx, c.onlineHosts(ctx), false)
-	return nil
-}
-
-// StartCheckAll is CheckAll in the background.
+// StartCheckAll starts a check of every online host in the background
+// (ErrTooSoon within a minute of the last one).
 func (c *Checker) StartCheckAll(ctx context.Context) error {
 	if err := c.reserveAll(); err != nil {
 		return err

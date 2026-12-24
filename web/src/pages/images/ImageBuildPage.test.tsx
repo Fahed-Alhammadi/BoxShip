@@ -35,7 +35,7 @@ const regs: Registry[] = [
 
 /** mockFetch that also answers the registries list. */
 function mockBuild(handler: Handler, list: Registry[] = regs) {
-  return mockFetch((url, init) => (url === "/api/registries" ? jsonResponse(200, list) : handler(url, init)));
+  return mockFetch((url, init) => (url === "/api/registries" ? jsonResponse(200, list) : url === "/api/hosts" ? jsonResponse(200, []) : handler(url, init)));
 }
 
 /** The build request among the calls. */
@@ -140,7 +140,7 @@ describe("ImageBuildPage", () => {
     await user.type(screen.getByRole("textbox", { name: "Tags item 1" }), "app:1");
     await user.click(screen.getByRole("button", { name: "Build" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("returned a non-zero code: 1");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Returned a non-zero code: 1");
     const form = buildCall(fetchFn)[1].body as FormData;
     expect([...form.keys()]).toEqual(["options"]);
     expect(JSON.parse(form.get("options") as string)).toMatchObject({
@@ -228,6 +228,6 @@ describe("ImageBuildPage", () => {
     const user = userEvent.setup();
     await user.type(screen.getByRole("textbox", { name: "Tags item 1" }), "app:1");
     await user.click(screen.getByRole("button", { name: "Build" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("upload larger than 1 MB");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Upload larger than 1 MB");
   });
 });

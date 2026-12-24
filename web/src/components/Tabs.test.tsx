@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router";
 import { TabPanel, Tabs, useTabParam } from "./Tabs";
@@ -50,4 +50,18 @@ describe("Tabs", () => {
     expect(screen.getByRole("tab", { name: "Info" })).toHaveFocus();
     expect(screen.getByTestId("search")).toHaveTextContent("?path=a");
   });
+});
+
+it("fades the side on which there are more tabs", () => {
+  renderWithProviders(<Demo />, "/x");
+  const list = screen.getByRole("tablist");
+  Object.defineProperties(list, { scrollWidth: { value: 503 }, clientWidth: { value: 358 } });
+  fireEvent.scroll(list);
+  expect(list).toHaveAttribute("data-more", "right");
+  list.scrollLeft = 60;
+  fireEvent.scroll(list);
+  expect(list).toHaveAttribute("data-more", "both");
+  list.scrollLeft = 145;
+  fireEvent.scroll(list);
+  expect(list).toHaveAttribute("data-more", "left");
 });

@@ -41,7 +41,7 @@ function show(g: GpuInfo, readings: GpuReadings | null) {
 }
 
 function cell(list: HTMLElement, name: string) {
-  return within(list).getByText(name).parentElement as HTMLElement;
+  return within(list).getByText(name).closest("div") as HTMLElement;
 }
 
 describe("HostGpusPage", () => {
@@ -55,10 +55,11 @@ describe("HostGpusPage", () => {
     const list = await screen.findByLabelText("Readings of GPU 0");
     await vi.waitFor(() => expect(cell(list, "Load")).toHaveTextContent("37 %"));
     expect(cell(list, "Temperature")).toHaveTextContent("61 °C");
-    expect(cell(list, "Memory")).toHaveTextContent(/1(\.0)? GiB of 16(\.0)? GiB/);
+    expect(cell(list, "Memory")).toHaveTextContent(/1(\.0)? GiB\s*of 16(\.0)? GiB, 6 %/);
     expect(cell(list, "Power")).toHaveTextContent("42 W");
-    expect(cell(list, "Fan")).toHaveTextContent("44 %");
-    expect(screen.getByText("On")).toBeInTheDocument();
+    expect(cell(list, "Temperature")).toHaveTextContent("Fan 44 %");
+    expect(list).toHaveTextContent("Read every 10 seconds");
+    expect(screen.getByText(/^1 GPU, ready for containers/)).toBeInTheDocument();
   });
 
   it("a value the GPU does not report is not shown as zero", async () => {
@@ -68,7 +69,7 @@ describe("HostGpusPage", () => {
     });
     const list = await screen.findByLabelText("Readings of GPU 0");
     await vi.waitFor(() => expect(cell(list, "Load")).toHaveTextContent("0 %"));
-    expect(cell(list, "Fan")).toHaveTextContent("Not reported");
+    expect(cell(list, "Temperature")).toHaveTextContent("Fan not reported");
     expect(cell(list, "Power")).toHaveTextContent("Not reported");
     expect(cell(list, "Memory")).toHaveTextContent("Not reported");
   });
@@ -88,13 +89,14 @@ describe("HostGpusPage", () => {
     });
     const { client } = renderPage();
     expect(await screen.findByText(/The charts appear with the second reading/)).toBeInTheDocument();
+    expect(await screen.findByText("Read every 10 seconds while this page is open")).toBeInTheDocument();
     await client.refetchQueries({ queryKey: ["gpus", "h1", "readings"] });
     const section = (await screen.findByRole("heading", { name: "Since you opened this page" })).closest("section") as HTMLElement;
-    expect(await within(section).findByText("Load")).toBeInTheDocument();
-    expect(within(section).getByText("Temperature")).toBeInTheDocument();
-    expect(within(section).getByText("Memory")).toBeInTheDocument();
+    expect(await within(section).findByRole("group", { name: "Load chart" })).toBeInTheDocument();
+    expect(within(section).getByRole("group", { name: "Temperature chart" })).toBeInTheDocument();
+    expect(within(section).getByRole("group", { name: "Memory chart" })).toBeInTheDocument();
     // A value the GPU never reported gets no chart.
-    expect(within(section).queryByText("Power")).not.toBeInTheDocument();
+    expect(within(section).queryByRole("group", { name: "Power chart" })).not.toBeInTheDocument();
     expect(fetchFn.mock.calls.filter(([u]) => u === "/api/hosts/h1/gpus/readings").length).toBe(2);
   });
 
@@ -103,7 +105,7 @@ describe("HostGpusPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("GPU readings are not available: nvidia-smi could not be started");
     const list = screen.getByLabelText("Readings of GPU 0");
     expect(cell(list, "Load")).toHaveTextContent("Not reported");
-    expect(screen.getAllByText("Not available").length).toBeGreaterThan(0);
+    expect(list).not.toHaveTextContent("Read every 10 seconds");
   });
 
   it("does not ask for readings where Docker cannot give a container a GPU", async () => {

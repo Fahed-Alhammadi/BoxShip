@@ -66,6 +66,9 @@ describe("ChangePasswordPage", () => {
     expect(screen.getByText(/An administrator set the password/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Account/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    // No other page opens yet, so there is no menu and no search either.
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Your account" })).not.toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Current password"), "the admin's password");
@@ -89,7 +92,7 @@ describe("ChangePasswordPage", () => {
     await user.click(screen.getByRole("button", { name: "Change password" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("do not match");
     expect(fetch.mock.calls.some(([u]) => String(u) === "/api/account/password")).toBe(false);
-    expect(screen.getByRole("link", { name: /Account/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getAllByRole("link", { name: /Account/ })[0]).toHaveAttribute("href", "/settings/account");
   });
 
   it("shows a wrong current password on its field", async () => {
@@ -101,7 +104,7 @@ describe("ChangePasswordPage", () => {
     await user.type(screen.getByLabelText("New password"), "long enough password");
     await user.type(screen.getByLabelText("Confirm new password"), "long enough password");
     await user.click(screen.getByRole("button", { name: "Change password" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("wrong password");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wrong password");
     expect(screen.getByLabelText("Current password")).toHaveAttribute("aria-invalid", "true");
   });
 });
@@ -159,7 +162,7 @@ describe("TwoFactorPage", () => {
     await user.type(screen.getByLabelText("Password"), "my password!!");
     await user.type(screen.getByLabelText("Authenticator code or recovery code"), "000000");
     await user.click(screen.getByRole("button", { name: "Turn off" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("wrong code");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wrong code");
     await user.clear(screen.getByLabelText("Authenticator code or recovery code"));
     await user.type(screen.getByLabelText("Authenticator code or recovery code"), "123456");
     await user.click(screen.getByRole("button", { name: "Turn off" }));
@@ -189,10 +192,10 @@ describe("AccountPage", () => {
       "/settings/account/two-factor",
     );
     const buttons = within(screen.getByRole("main")).getAllByRole("button");
-    expect(buttons).toHaveLength(3);
-    expect(buttons[0]).toHaveAccessibleName("Save"); // the Profile section comes first
-    expect(buttons[1]).toHaveAccessibleName("Sign out");
-    expect(buttons[2]).toHaveAccessibleName("Delete account");
+    // Nothing changed yet, so the Profile section has no Save.
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveAccessibleName("Sign out");
+    expect(buttons[1]).toHaveAccessibleName("Delete account");
   });
 
   it("saves the names without asking for the password", async () => {
@@ -206,15 +209,14 @@ describe("AccountPage", () => {
     const user = userEvent.setup();
     expect(await screen.findByRole("heading", { name: "Bob" })).toBeInTheDocument();
     const section = screen.getByRole("group", { name: "Profile" });
-    const save = within(section).getByRole("button", { name: "Save" });
-    expect(save).toBeDisabled();
+    expect(within(section).queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await user.type(within(section).getByLabelText("Last name"), " Stone ");
     expect(within(section).queryByLabelText("Current password")).not.toBeInTheDocument();
-    await user.click(save);
+    await user.click(within(section).getByRole("button", { name: "Save" }));
 
-    expect(await within(section).findByText("Profile saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Profile saved.")).toBeInTheDocument();
     const call = fetch.mock.calls.find(([u]) => String(u) === "/api/account/profile")!;
-    expect(body(call[1]!)).toEqual({ firstName: "Bob", lastName: "Stone", email: "bob@example.com" });
+    expect(body(call[1]!)).toEqual({ lastName: "Stone" });
     // The new name shows everywhere: the page title and the top bar.
     expect(screen.getByRole("heading", { name: "Bob Stone" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Your account" })).toHaveTextContent("Bob Stone");
@@ -243,15 +245,15 @@ describe("AccountPage", () => {
     // A wrong password is the server's field error on that field.
     await user.type(password, "not it");
     await user.click(within(section).getByRole("button", { name: "Save" }));
-    expect(await within(section).findByText("wrong password")).toBeInTheDocument();
+    expect(await within(section).findByText(/^wrong password$/i)).toBeInTheDocument();
     expect(password).toHaveAttribute("aria-invalid", "true");
 
     await user.clear(password);
     await user.type(password, "my password!!");
     await user.click(within(section).getByRole("button", { name: "Save" }));
-    expect(await within(section).findByText("Profile saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Profile saved.")).toBeInTheDocument();
     const calls = fetch.mock.calls.filter(([u]) => String(u) === "/api/account/profile");
-    expect(body(calls[1][1]!)).toEqual({ firstName: "", lastName: "", email: "bob@new.example", password: "my password!!" });
+    expect(body(calls[1][1]!)).toEqual({ email: "bob@new.example", password: "my password!!" });
     expect(within(section).queryByLabelText("Current password")).not.toBeInTheDocument();
   });
 
@@ -398,7 +400,7 @@ describe("Passkeys on the Account page", () => {
     const dialog = screen.getByRole("dialog", { name: "Add a passkey" });
     await user.type(within(dialog).getByLabelText("Current password"), "not my password");
     await user.click(within(dialog).getByRole("button", { name: "Continue" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("wrong password");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Wrong password");
     expect(within(dialog).getByLabelText("Current password")).toHaveAttribute("aria-invalid", "true");
     expect(credentials.create).not.toHaveBeenCalled();
   });
@@ -450,4 +452,13 @@ describe("Passkeys on the Account page", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add a passkey" })).not.toBeInTheDocument();
   });
+});
+
+it("asks before typed profile fields are left behind", async () => {
+  renderAt("/settings/account", {}, notFound);
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("First name"), "Bob");
+  await user.click(screen.getByRole("link", { name: "Change password" }));
+  expect(screen.getByRole("dialog", { name: "Leave without saving?" })).toHaveTextContent("your profile");
+  expect(screen.getByLabelText("First name")).toHaveValue("Bob");
 });

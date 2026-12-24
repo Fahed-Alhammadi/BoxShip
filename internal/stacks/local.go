@@ -47,6 +47,7 @@ type LocalConfig struct {
 const (
 	infoTTL         = 30 * time.Second
 	infoTTLDisabled = 5 * time.Second
+	infoTimeout     = 20 * time.Second // of the check itself
 )
 
 type local struct {
@@ -145,7 +146,11 @@ func (l *local) Info(ctx context.Context) (Info, error) {
 	if !l.infoAt.IsZero() && time.Since(l.infoAt) < ttl {
 		return l.info, nil
 	}
-	l.info = l.check(ctx)
+	// The result is cached for everyone, so a caller going away must not
+	// poison it: check detached from the request's cancellation.
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), infoTimeout)
+	defer cancel()
+	l.info = l.check(cctx)
 	l.infoAt = time.Now()
 	return l.info, nil
 }
@@ -156,7 +161,7 @@ func (l *local) mountLine() string {
 }
 
 func (l *local) check(ctx context.Context) Info {
-	in := Info{Dir: l.cfg.Dir}
+	in := Info{Dir: l.cfg.Dir, StackHome: true}
 	selfID := l.cfg.SelfID
 	if selfID == "" && l.cfg.SelfIDFunc != nil {
 		selfID = l.cfg.SelfIDFunc(ctx)
@@ -245,7 +250,7 @@ func (l *local) composeVersion(ctx context.Context) (string, error) {
 	err = cliRun{
 		docker:    l.cfg.Docker,
 		args:      []string{"compose", "version", "--short"},
-		env:       cliEnv(l.path, cfgDir, l.cfg.DockerHost),
+		env:       cliEnv(l.path, cfgDir, l.cfg.DockerHost, ""),
 		dir:       cfgDir,
 		waitDelay: time.Second,
 	}.run(ctx, LineWriterFunc(func(ln Line) error {
@@ -388,7 +393,9 @@ func (l *local) compose(ctx context.Context, name string, files *stackFiles, aut
 	}
 	defer os.RemoveAll(cfgDir)
 	envFile := filepath.Join(cfgDir, envFileName)
+	home := ""
 	if files != nil {
+		home = compose.EnvHome(files.env)
 		if err := os.WriteFile(envFile, []byte(files.env), 0o600); err != nil {
 			return fmt.Errorf("write the stack's .env: %w", err)
 		}
@@ -401,7 +408,7 @@ func (l *local) compose(ctx context.Context, name string, files *stackFiles, aut
 		run := cliRun{
 			docker:    l.cfg.Docker,
 			args:      nameArgs(name, sub...),
-			env:       cliEnv(l.path, cfgDir, l.cfg.DockerHost),
+			env:       cliEnv(l.path, cfgDir, l.cfg.DockerHost, home),
 			dir:       cfgDir,
 			waitDelay: l.cfg.WaitDelay,
 			relay:     rl,

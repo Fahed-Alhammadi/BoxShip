@@ -1,6 +1,6 @@
-import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { areaPath, linePath, maxOf, nearestIndex, xOf, yOf, type Frame } from "./path";
-import { formatDateTime, formatTime, formatValue, niceTicks, timeTicks, type Unit } from "./scale";
+import { formatDateTime, formatTime, formatValue, niceTicks, placeLabels, timeTicks, type Unit } from "./scale";
 
 // Inline-SVG time series chart (no chart library). Loaded lazily with the
 // dashboard pages (LazyTimeSeriesChart); the home page never imports it.
@@ -41,9 +41,9 @@ export interface TimeSeriesChartProps {
  * also dashed/dotted, so colour is never the only difference.
  */
 export const SERIES_STYLES = [
-  { className: "text-accent", dash: undefined },
+  { className: "text-chart-1", dash: undefined },
   { className: "text-chart-2", dash: "6 4" },
-  { className: "text-teal-600 dark:text-teal-400", dash: "2 3" },
+  { className: "text-muted", dash: "2 3" },
 ] as const;
 
 const VIEW_W = 1000;
@@ -93,6 +93,17 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
     };
   }, [series, times, step, from, to, unit, top, height]);
 
+  const axis = useRef<HTMLDivElement>(null);
+  const [axisWidth, setAxisWidth] = useState(480);
+  useLayoutEffect(() => {
+    const el = axis.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    setAxisWidth(el.clientWidth);
+    const watch = new ResizeObserver(() => setAxisWidth(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
   const xTicks = useMemo(() => timeTicks(from, to, 5), [from, to]);
   const summary = chartSummary(title, unit, series, span);
   const idx = active !== null && active < times.length ? active : null;
@@ -132,7 +143,7 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
   const tableStart = Math.max(0, times.length - TABLE_ROWS);
 
   return (
-    <figure className={bare ? "min-w-0" : "min-w-0 rounded-lg border border-line bg-surface px-5 pt-4 pb-3"}>
+    <figure className={bare ? "min-w-0" : "min-w-0 rounded-lg border border-line bg-surface px-4 pt-3 pb-3"}>
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span>
           <span className="text-sm font-semibold">{title}</span>
@@ -247,7 +258,7 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
             <div
               aria-hidden="true"
               data-testid="chart-tooltip"
-              className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs shadow-md"
+              className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-lg border border-line-strong bg-surface px-2 py-1.5 text-xs shadow-pop"
               style={right ? { right: `calc(${100 - pct(times[idx])}% + 8px)` } : { left: `calc(${pct(times[idx])}% + 8px)` }}
             >
               <p className="mb-1 text-muted">{formatDateTime(times[idx])}</p>
@@ -265,16 +276,12 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
         </div>
       </div>
 
-      <div className="relative mt-1 ml-[4.5rem] h-4 text-xs text-muted tabular-nums" aria-hidden="true">
-        {xTicks.map((t) => {
-          const p = pct(t);
-          const shift = p < 6 ? "0%" : p > 94 ? "-100%" : "-50%";
-          return (
-            <span key={t} className="absolute whitespace-nowrap" style={{ left: `${p}%`, transform: `translateX(${shift})` }}>
-              {formatTime(t, span)}
-            </span>
-          );
-        })}
+      <div ref={axis} className="relative mt-1 ml-[4.5rem] h-4 text-xs text-muted tabular-nums" aria-hidden="true">
+        {placeLabels(xTicks.map((t) => ({ at: pct(t) / 100, text: formatTime(t, span) })), axisWidth).map((l) => (
+          <span key={l.text + l.left} className="absolute whitespace-nowrap" style={{ left: l.left }}>
+            {l.text}
+          </span>
+        ))}
       </div>
 
       <p id={`${id}-sum`} className="sr-only">

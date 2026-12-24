@@ -72,8 +72,10 @@ bash scripts/docker-smoke-updates.sh boxship:dev
 - Database migrations are additive within a major version (new tables, new columns with defaults),
   so a rolled-back server still runs on a newer database.
 - Behaviour and limits belong in **Settings → Server**, not in new environment variables.
-- The web UI uses the shared primitives in `web/src/ui.tsx` and colour tokens only (no raw hex);
+- The web UI uses the shared primitives in `web/src/components/ui.tsx` and colour tokens only (no raw hex);
   check light and dark mode and a phone width.
+- A new API route that changes something gets a line in `internal/server/live_routes.go`, so that open pages hear of it (a test
+  checks this).
 - GitHub Actions are pinned by commit SHA.
 
 | Part | Technology |

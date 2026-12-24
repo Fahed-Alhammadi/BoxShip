@@ -424,3 +424,64 @@ func TestFingerprint(t *testing.T) {
 		t.Fatalf("fingerprint %q", fp)
 	}
 }
+
+// OnChange fires for every change of a host's status, and Recheck finds a
+// change before the next regular probe.
+func TestHubOnChangeAndRecheck(t *testing.T) {
+	st := b2Store(t)
+	key := b2Enrolled(t, st, b2ID, "nas")
+	sock, _ := enginetest.Start(t)
+	sw := &b2EngineSwitch{sock: sock}
+	h := b2Hub(t, st)
+	h.ProbeInterval = time.Hour
+	changed := make(chan struct{}, 100)
+	h.OnChange(func() { changed <- struct{}{} })
+	wait := func(want Status) {
+		t.Helper()
+		deadline := time.After(10 * time.Second)
+		for {
+			select {
+			case <-changed:
+				if host, _, err := h.Get(context.Background(), b2ID); err == nil && host.Status == want {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("no change to %s", want)
+			}
+		}
+	}
+	h.Recheck(b2ID) // not connected: nothing happens
+	p := tunnel.NewPair(t, tunnel.PairOptions{Key: key, Hello: tunnel.Hello{Version: "0.3.0"}, Handlers: sw.handlers()})
+	h.Attach(b2ID, p.Server, AgentInfo{})
+	wait(Online)
+	sw.set(true)
+	h.Recheck(b2ID)
+	wait(Unreachable)
+	sw.set(false)
+	h.Recheck(b2ID)
+	wait(Online)
+	p.Server.Close(tunnel.CloseGoingAway, "bye")
+	wait(Offline)
+}
+
+// An agent host's engine cannot fill the host list with its error text.
+func TestHubProbeErrorIsCut(t *testing.T) {
+	st := b2Store(t)
+	key := b2Enrolled(t, st, b2ID, "nas")
+	h := b2Hub(t, st)
+	p := tunnel.NewPair(t, tunnel.PairOptions{Key: key, Handlers: map[tunnel.Kind]func(net.Conn){tunnel.KindDocker: func(c net.Conn) {
+		defer c.Close()
+		_, _ = c.Read(make([]byte, 4096))
+		_, _ = io.WriteString(c, "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"+
+			`{"message":"\u001b[31m`+strings.Repeat("x", 100_000)+`"}`)
+	}}})
+	h.Attach(b2ID, p.Server, AgentInfo{})
+	host := b2WaitStatus(t, h, b2ID, Unreachable)
+	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(host.Error, "Docker engine unreachable") && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond) // the first probe is still running
+		host = b2WaitStatus(t, h, b2ID, Unreachable)
+	}
+	if len(host.Error) > 600 || strings.ContainsRune(host.Error, 0x1b) || !strings.Contains(host.Error, "Docker engine unreachable") {
+		t.Fatalf("error of %d bytes: %.120q", len(host.Error), host.Error)
+	}
+}

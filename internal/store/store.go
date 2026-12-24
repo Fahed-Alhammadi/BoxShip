@@ -30,9 +30,15 @@ type Store struct {
 	db *sql.DB
 }
 
+// busyTimeout is how long a write waits for other writers before it fails
+// with "database is locked". SQLite has no queue: a waiter looks again up
+// to every 100 ms and can miss its turn many times while others write, each
+// commit taking as long as the disk needs to sync.
+const busyTimeout = 15 * time.Second
+
 // Open opens (creating if needed) the database at path and applies pending migrations.
 func Open(path string) (*Store, error) {
-	dsn := path + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+	dsn := fmt.Sprintf("%s?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)", path, busyTimeout.Milliseconds())
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)

@@ -13,7 +13,7 @@ exists there.
 | 1.x (newest release) | Yes |
 | Older releases | No; update first |
 
-Update BoxShip from **Settings → BoxShip maintenance**, or with `docker compose pull && docker compose up -d` in its
+Update BoxShip from **Settings → Maintenance**, or with `docker compose pull && docker compose up -d` in its
 folder (agents the same way in theirs). Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Reporting a vulnerability
@@ -54,7 +54,7 @@ In scope, and exactly what we want to hear about:
 
 - gaining access you were not given: another host, another user's account, admin rights, the server from an agent;
 - sign-in, sessions, two-factor codes, recovery codes, join tokens and the agent handshake;
-- the JSON API, WebSockets (console, stats, events) and the web UI served by the server;
+- the JSON API, WebSockets (console, stats, events), the live stream and the web UI served by the server;
 - reading secrets you should not see: registry passwords, stack `.env` files, `secret.key`, other users' data;
 - server-side requests (templates, Git fetches) reaching addresses they should not;
 - the update and self-update flow, the container image and its start-up script;

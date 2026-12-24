@@ -46,6 +46,14 @@ func (l *Local) SetName(name string) {
 	l.mu.Unlock()
 }
 
+// Refresh forgets the cached engine check, so the next List or Get asks the
+// engine again (the server calls it when the engine's event stream ended).
+func (l *Local) Refresh() {
+	l.mu.Lock()
+	l.have = false
+	l.mu.Unlock()
+}
+
 // API is the local engine's API.
 func (l *Local) API() docker.API { return l.api }
 

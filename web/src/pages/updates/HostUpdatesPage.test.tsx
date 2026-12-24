@@ -2,19 +2,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
-import type { UpdateJob, UpdateTarget } from "../../api/types";
+import type { StackRollback, UpdateJob, UpdateTarget } from "../../api/types";
 import { jsonResponse, mockFetch, renderWithProviders } from "../../test-utils";
 import {
   B4AuthAs,
   b4Calls,
   b4HostUpdates,
   b4Job,
+  b4StackRollback,
   b4Target,
   B4_ID_DB,
   B4_ID_SELF,
   B4_JOB,
   B4_REMOTE,
-} from "../../components/updates/b4Fixtures";
+} from "../../components/updates/updatesFixtures";
 import { HostUpdatesPage } from "./HostUpdatesPage";
 import { checkResultText } from "./updateUnits";
 
@@ -69,13 +70,14 @@ const plan = {
 
 interface Opts {
   targets?: UpdateTarget[];
+  stackRollbacks?: StackRollback[];
   jobs?: UpdateJob[];
   hostStatus?: string;
   plans?: unknown[];
   onPost?: (url: string, init: RequestInit) => Response | undefined;
 }
 
-function api({ targets = [web, blog, self, pinned, failing, ignored], jobs = [], hostStatus = "online", plans = [plan], onPost }: Opts = {}) {
+function api({ targets = [web, blog, self, pinned, failing, ignored], jobs = [], hostStatus = "online", plans = [plan], onPost, stackRollbacks = [] }: Opts = {}) {
   let planCalls = 0;
   return mockFetch((url, init) => {
     const method = init.method ?? "GET";
@@ -87,7 +89,7 @@ function api({ targets = [web, blog, self, pinned, failing, ignored], jobs = [],
       return jsonResponse(202, { jobId: B4_JOB });
     }
     if (url === "/api/hosts") return jsonResponse(200, [{ ...host, status: hostStatus }]);
-    if (url === "/api/hosts/local/updates") return jsonResponse(200, b4HostUpdates(targets));
+    if (url === "/api/hosts/local/updates") return jsonResponse(200, { ...b4HostUpdates(targets), stackRollbacks });
     if (url === "/api/hosts/local/updates/plan") return jsonResponse(200, plans[Math.min(planCalls++, plans.length - 1)]);
     if (url === "/api/hosts/local/updates/jobs?limit=20") return jsonResponse(200, jobs);
     if (url === `/api/updates/jobs/${B4_JOB}`) return jsonResponse(200, b4Job());
@@ -130,10 +132,9 @@ describe("HostUpdatesPage", () => {
   it("lists workloads that need attention first, one row per container or stack", async () => {
     api();
     renderPage();
-    expect(screen.getByRole("heading", { name: /Workload updates/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Updates" })).toBeInTheDocument();
     await screen.findByRole("link", { name: "web" });
-    expect(screen.getByRole("heading", { name: /atlas/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Needs attention (4)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Needs attention 4" })).toHaveAttribute("aria-selected", "true");
     const r = rows();
     expect(r.map((x) => x.getAttribute("data-workload"))).toEqual(["s:blog", `c:${"a".repeat(64)}`, `c:${B4_ID_SELF}`, `c:${"6".repeat(64)}`]);
     expect(r[0]).toHaveTextContent("1 service changed");
@@ -401,6 +402,25 @@ describe("HostUpdatesPage", () => {
     expect(b4Calls(fetch, "POST", `/api/hosts/local/containers/${"a".repeat(64)}/rollback`)).toHaveLength(1);
   });
 
+  it("names the services a stack rollback takes back", async () => {
+    const db = b4Target({
+      status: "current",
+      remoteDigest: undefined,
+      imageRef: "docker.io/library/postgres:17",
+      containers: [{ id: "c".repeat(64), name: "blog-db-1", stack: "blog", service: "db", managed: true, protected: false, state: "running" }],
+    });
+    const fetch = api({ targets: [db], stackRollbacks: [b4StackRollback(["backup", "db"])] });
+    renderPage("/hosts/local/updates?tab=all");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Show services/ }));
+    await user.click(screen.getByRole("button", { name: "Roll back stack blog" }));
+    const dialog = screen.getByRole("dialog", { name: "Roll back stack blog?" });
+    expect(within(dialog).getAllByRole("listitem").map((li) => li.textContent?.split(" ")[0])).toEqual(["backup", "db"]);
+    await user.click(within(dialog).getByRole("button", { name: "Roll back" }));
+    await vi.waitFor(() => expect(b4Calls(fetch, "POST", "/api/hosts/local/stacks/blog/rollback")).toHaveLength(1));
+    expect(JSON.parse(String(b4Calls(fetch, "POST", "/api/hosts/local/stacks/blog/rollback")[0].body))).toEqual({ services: ["backup", "db"] });
+  });
+
   it("explains the Check now rate limit with Retry-After", async () => {
     api({
       onPost: (url) =>
@@ -548,14 +568,15 @@ describe("HostUpdatesPage", () => {
       url === "/api/hosts/local/updates" ? jsonResponse(500, { error: "database is locked" }) : jsonResponse(200, []),
     );
     renderPage();
-    expect(await screen.findByText("database is locked")).toBeInTheDocument();
+    expect(await screen.findByText("Database is locked.")).toBeInTheDocument();
   });
 
   it("says when nothing was checked yet", async () => {
     api({ targets: [] });
     renderPage();
     expect(await screen.findByText(/Nothing checked yet/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Review 0 workloads" })).toBeDisabled();
+    // Nothing to review: the button is not there at all.
+    expect(screen.queryByRole("button", { name: /^Review/ })).not.toBeInTheDocument();
   });
 
   it("words a check's result per workload", () => {

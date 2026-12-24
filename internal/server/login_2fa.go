@@ -208,7 +208,11 @@ func (s *server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 	s.Limiter.Reset(key)
 	s.Limiter.Reset(secondFactorLimitKey(user.ID))
 
-	token, csrf, err := s.Sessions.Create(r.Context(), user.ID)
+	token, csrf, err := s.Sessions.CreateForPassword(r.Context(), user)
+	if errors.Is(err, auth.ErrPasswordChanged) {
+		writeError(w, http.StatusUnauthorized, expired)
+		return
+	}
 	if err != nil {
 		s.Logger.Error("login 2fa: create session", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")

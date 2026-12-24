@@ -90,7 +90,7 @@ func TestPasskeyCRUD(t *testing.T) {
 	if len(list) != 2 || list[0].Name != "Phone" || list[1].ID != p2.ID {
 		t.Fatalf("list %+v", list)
 	}
-	if n, _ := s.CountPasskeys(ctx, a.ID); n != 2 {
+	if n := passkeyCount(t, s, a.ID); n != 2 {
 		t.Fatalf("count %d", n)
 	}
 	// The admin listing carries the count.
@@ -197,7 +197,7 @@ func TestDeleteUserPasskeysAndCascade(t *testing.T) {
 	if h, _ := s.PasskeyHandle(ctx, b.ID, bytes.Repeat([]byte{5}, 32)); !bytes.Equal(h, handle) {
 		t.Fatal("handle changed by removing the passkeys")
 	}
-	if n, _ := s.CountPasskeys(ctx, a.ID); n != 1 {
+	if n := passkeyCount(t, s, a.ID); n != 1 {
 		t.Fatalf("other user's passkeys: %d", n)
 	}
 	if _, err := s.DeleteUserPasskeys(ctx, 99, true); !errors.Is(err, ErrNotFound) {
@@ -211,7 +211,7 @@ func TestDeleteUserPasskeysAndCascade(t *testing.T) {
 	if err := s.SetPassword(ctx, b.ID, "new-hash", false); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := s.CountPasskeys(ctx, b.ID); n != 1 {
+	if n := passkeyCount(t, s, b.ID); n != 1 {
 		t.Fatalf("password change removed passkeys: %d left", n)
 	}
 	if err := s.DeleteUser(ctx, b.ID); err != nil {
@@ -221,4 +221,13 @@ func TestDeleteUserPasskeysAndCascade(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkeys WHERE user_id = ?`, b.ID).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("user delete left %d passkeys: %v", n, err)
 	}
+}
+
+func passkeyCount(t *testing.T, st *Store, userID int64) int {
+	t.Helper()
+	keys, err := st.ListPasskeys(context.Background(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(keys)
 }

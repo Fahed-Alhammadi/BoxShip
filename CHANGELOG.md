@@ -1,5 +1,83 @@
 # Changelog
 
+## Unreleased
+
+**Pages that follow what happens, and a new look.**
+
+### Before you update
+
+- **Do your stacks use `~` or `${HOME}`?** Search their `compose.yaml` and `.env` for both. If not, there is nothing to do here.
+  Up to 1.21 these did not mean your home folder: every deploy used a new temporary folder on the host,
+  `/tmp/boxship-compose-...`, so files could seem to be lost after a deploy. This is fixed, and the stack's files move:
+  - **Without a line `HOME=...` in the stack's `.env`**, BoxShip now refuses to save, deploy or update the stack (automatic
+    updates too) and names the line. Containers that run are not touched. Add `HOME=/home/you`, or write the full path.
+  - **With `HOME=/home/you` in `.env`**, nothing is refused: the next deploy really uses that folder. If it is empty, the app
+    starts with empty data.
+  - **In both cases, copy the files first.** The container's page shows the old folder under Mounts. Stop the stack, copy the
+    files to the new place, then deploy. `/tmp` is often emptied when the host restarts, so do not wait.
+- **Agents up to 1.21 must be updated before such a stack can be deployed on them.** BoxShip says so. Everything else keeps
+  working with older agents.
+- **Sessions end when they are not used, also with a tab left open.** Before, an open tab in the background kept a session
+  alive. Now it ends after the session length in Settings → Server (7 days by default). A page you can see still counts as use.
+- `${DOCKER_CONFIG}` in a compose file is refused: it is a temporary folder of BoxShip.
+
+### Added
+
+- **Pages change by themselves.** What you, another user, the `docker` command or another host changes shows on open pages
+  within about two seconds, without a reload. The top bar says Live, Connecting, Reconnecting or Offline. If a proxy blocks the
+  live connection, pages refresh on a timer instead ([what a proxy needs](https://github.com/Fahed-Alhammadi/BoxShip/blob/main/docs/guide.md#behind-a-reverse-proxy)).
+- **A notice when the server cannot be reached**, with the time of the last known state, and one when BoxShip was updated. The
+  page never reloads by itself.
+- **Unsaved changes are safe.** Leaving a stack, a container form or a settings page asks first. If somebody else changes the
+  same thing meanwhile, you choose which version to keep.
+- **Logs, stats and activity connect again by themselves** after a break, and logs fetch the lines in between.
+- **Interrupted work is finished or undone.** If BoxShip restarts or an agent drops out in the middle of an update or a
+  container edit, the container is put back when the host answers again. The history says what was done.
+- Search on a phone, from the top bar.
+
+### Changed
+
+- **A new look, in light and dark.** A navy menu, denser lists, one size for titles, and settings with their own menu. The menu
+  has the same entries in the same groups; Settings is now at the bottom.
+- **Overview** starts with CPU, memory, disk and network and their last hour, then what needs attention, your stacks and the
+  recent activity.
+- **Containers**: state and health are one column, each stack is a slim line, and a phone shows two lines per container. The
+  bar for ticked rows takes the place of the search.
+- **One action no longer blocks the list.** Only that row says "Stopping…"; the rest stays usable. Short messages say how it
+  ended.
+- **Stacks**: Deploy, Stop and Restart are at the top, and Remove is in the menu beside them. Save appears after a change, and
+  Deploy waits until you saved. The output shows above the files.
+- **Activity** leaves out health checks and BoxShip's own helpers, unless you ask for them.
+- **Updates**: Review for all workloads is at the top of the page, on every tab.
+- **Settings**: Save appears only after a change, and saves only what you changed.
+- **Roll back on a stack undoes only its last update** and lists each service with its image now and after.
+- "Update all" and automatic updates stop when an item could not be put back.
+- The image from two updates ago is deleted after a successful update, instead of staying on the disk.
+- Buttons that need the host are off while the host or the server is away.
+
+### Fixed
+
+- Stopping or updating BoxShip with a page open no longer takes 10 seconds.
+- A container that did not stop in time during an edit or update could be left stopped. BoxShip now waits and starts it again,
+  or says that its state is not known.
+- Changing `PUID` or `PGID` works on the first start. Folders left behind by an earlier change are repaired.
+- Adopt handles more kinds of relative paths, and warns about files that BoxShip cannot read.
+- Deploy and update errors name the reason and the line.
+- The email about an offline host is tried again when the mail server cannot be reached.
+- The chart of running containers shows a gap instead of 0 when the engine did not answer.
+- Disk use is measured again after something was removed, pulled or built.
+- A database write waits longer for others before it fails with "database is locked".
+- The background behind a dialog covers the whole window.
+
+### Security
+
+- Signing out, a password reset by an administrator and a lost role end that session's live updates at once. Open consoles and
+  logs still end within 30 seconds.
+- BoxShip's own container can no longer be renamed.
+- Answers of the API are never kept in a browser or proxy cache.
+- One user can have at most 16 live connections open, so one account cannot use them all up.
+- The log names only the host of your template list, not its full address.
+
 ## 1.21.1 (2026-12-22)
 
 **The Containers list fits laptop screens again, and the documentation is easier to use.**

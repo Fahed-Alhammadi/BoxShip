@@ -18,15 +18,9 @@ type UserListing struct {
 	Passkeys int
 }
 
-// CreateUserMustChange inserts a user whose password an admin chose: they
-// must change it at their next sign-in. ErrConflict if the username exists
-// (case-insensitive).
-func (s *Store) CreateUserMustChange(ctx context.Context, username, passwordHash string, isAdmin bool) (User, error) {
-	return s.CreateUserWithProfile(ctx, username, passwordHash, isAdmin, "", "", "")
-}
-
-// CreateUserWithProfile is CreateUserMustChange with the optional first
-// name, last name and email set in the same insert.
+// CreateUserWithProfile inserts a user whose password an admin chose: they
+// must change it at their next sign-in. The first name, last name and email
+// are optional. ErrConflict if the username exists (case-insensitive).
 func (s *Store) CreateUserWithProfile(ctx context.Context, username, passwordHash string, isAdmin bool, firstName, lastName, email string) (User, error) {
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO users (id, username, password_hash, is_admin, must_change_password, created_at, first_name, last_name, email)
@@ -209,12 +203,6 @@ func eachPair[T any](ctx context.Context, db *sql.DB, q string, args []any, fn f
 		fn(key, v)
 	}
 	return rows.Err()
-}
-
-// RenameUser changes a username: ErrConflict when another user has it
-// (case-insensitive), ErrNotFound for an unknown id.
-func (s *Store) RenameUser(ctx context.Context, id int64, name string) error {
-	return s.UpdateUser(ctx, id, &name, nil)
 }
 
 // UpdateUser renames a user and/or sets the admin role in one transaction

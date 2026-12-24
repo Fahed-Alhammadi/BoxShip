@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/fahed-alhammadi/boxship/internal/hosts"
@@ -84,6 +85,12 @@ func TestRedeployStackForUpdates(t *testing.T) {
 	var se *StackError
 	if !errors.As(err, &pe) || !errors.As(err, &se) || se.Status != http.StatusBadRequest {
 		t.Fatalf("invalid compose: %v", err)
+	}
+	// The refusal alone says what is wrong (the Deploy button and update
+	// jobs show only this text).
+	op.row.Compose = "services:\n  web:\n    image: nginx\n    volumes: ['~/a:/a']\n"
+	if err = s.redeployStack(ctx, op, admin, false, stacks.Discard); err == nil || !strings.Contains(err.Error(), "line 4") || !strings.Contains(err.Error(), "HOME=/home/you") {
+		t.Fatalf("home folder: %v", err)
 	}
 	if n := len(e.runner.CallsOf("deploy")); n != 2 {
 		t.Fatalf("%d deploys", n)

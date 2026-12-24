@@ -107,7 +107,8 @@ type Deps struct {
 	// nil means the real SMTP sender. Tests use a fake.
 	Mail mail.Sender
 	// Background is the lifetime of the server's own loops (the offline
-	// host watch); nil means none is started (tests drive them by hand).
+	// host watch, the engine event readers) and of the live streams; nil
+	// means no loop is started (tests drive them by hand).
 	Background context.Context
 }
 
@@ -129,13 +130,15 @@ type server struct {
 	accountSem    chan struct{}   // account-route password checks (account.go)
 	loginAttempts *attemptLimiter // sign-in attempts per client group (attempts.go)
 	consoleSem    chan struct{}   // open consoles, at most maxConsoles (exec.go)
-	live          *liveHub        // live update events (live_updates.go)
+	live          *liveHub        // live events for open pages (live_updates.go)
+	engines       *engineWatch    // the hosts' status and Docker events (engine_watch.go)
 
 	consoleMu      sync.Mutex
 	consolesByUser map[int64]int // open consoles per user, at most maxConsolesPerUser
 
 	diskMu    sync.Mutex
 	diskCache map[string]diskUsageEntry // per host, see host_handlers.go
+	diskGen   map[string]uint64         // per host: raised when the disk use changed
 
 	proxyWarn proxyWarner // middleware.go: X-Forwarded-For from untrusted peers
 
@@ -154,11 +157,6 @@ type server struct {
 	metricsState     metricsState     // metrics_handlers.go (B1)
 	gpuState         gpuState         // gpu.go (B3): the per-host GPU info cache, …
 	gpuReadingsState gpuReadingsState // gpu_readings.go: the per-host GPU readings cache
-
-	// Milestone 6 per-area state, same rules.
-	updatesState    updatesState    // updates_check.go (B1)
-	applyState      applyState      // updates_apply.go (B2)
-	selfUpdateState selfUpdateState // selfupdate.go (B3)
 
 	// Email (1.5), same rules.
 	emailState emailState // email.go: the cached settings and the background mail work
@@ -225,6 +223,11 @@ func newServer(d Deps) (*server, http.Handler) {
 	}
 	s.loginAttempts.now = s.now
 	s.live = newLiveHub()
+	s.engines = newEngineWatch()
+	s.live.onCount = s.engines.poke
+	if d.Hub != nil {
+		d.Hub.OnChange(s.engines.poke)
+	}
 	if d.Updates != nil {
 		// Automatic updates follow the schedule only: Check now only checks.
 		d.Updates.OnScheduledResult(s.onChecksForAuto)
@@ -233,6 +236,9 @@ func newServer(d Deps) (*server, http.Handler) {
 	if d.Background != nil && d.Hub != nil {
 		go s.watchHosts(d.Background)
 	}
+	if d.Background != nil && d.Hosts != nil {
+		go s.watchEngines(d.Background)
+	}
 
 	r := chi.NewRouter()
 	r.Use(securityHeaders)
@@ -240,8 +246,10 @@ func newServer(d Deps) (*server, http.Handler) {
 		// The session middleware wraps the whole subrouter, including chi's
 		// 404/405 handlers, so unauthenticated callers cannot probe which
 		// routes exist. Only publicPaths skip it.
+		api.Use(noStoreAnswers)
 		api.Use(s.warnUntrustedProxy)
 		api.Use(s.requireSessionExcept(publicPaths, publicReadPaths))
+		api.Use(s.announceChanges) // live_routes.go
 		api.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 			writeError(w, http.StatusNotFound, "not found")
 		})
@@ -279,7 +287,7 @@ func newServer(d Deps) (*server, http.Handler) {
 			s.stackRoutes(api)         // routes_stacks.go: stacks, external stacks, adopt (Milestone 4)
 			s.metricsRoutes(api)       // routes_metrics.go (B1): summary, history, live, delete (Milestone 5)
 			s.gpuRoutes(api)           // routes_gpu.go (B3): /hosts/{hostID}/gpus (Milestone 5)
-			s.updateRoutes(api)        // routes_updates.go: image updates and BoxShip updates (Milestone 6)
+			s.updateRoutes(api)        // routes_updates.go: image updates, BoxShip updates, the live stream
 		}
 	})
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {

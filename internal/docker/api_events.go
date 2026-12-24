@@ -26,8 +26,12 @@ type Event struct {
 // EventFilter selects events. Empty fields do not filter.
 type EventFilter struct {
 	Types      []string
+	Actions    []string // the engine's "event" filter; "health_status" matches every result
 	Containers []string
 	Since      time.Time // zero: only new events
+	// Opened, when set, is called once when the engine has accepted the
+	// subscription: a change made after it is reported. It must not block.
+	Opened func()
 }
 
 func (u unavailable) Events(context.Context, EventFilter) (<-chan Event, <-chan error) {

@@ -87,10 +87,14 @@ func (c *Checker) checkHost(ctx context.Context, hostID, onlyRef string, rs *run
 	if h.Status != hosts.Online {
 		return ErrHostOffline
 	}
-	if !c.begin(hostID, onlyRef == "") {
-		return nil // a full check of this host is already running
+	full := onlyRef == ""
+	if !c.begin(hostID, full) {
+		return errCheckRunning
 	}
-	defer c.end(hostID, onlyRef == "")
+	defer c.end(hostID)
+	if full {
+		defer c.lookAgain(hostID)
+	}
 	c.ensureLoaded(ctx, hostID)
 	started := c.now()
 
@@ -140,7 +144,7 @@ feed:
 			complete = false
 		}
 	}
-	if err := c.persist(hostID, onlyRef, rows, keys, complete); err != nil {
+	if err := c.persist(hostID, onlyRef, rows, keys, complete, started); err != nil {
 		c.cfg.Logger.Error("save update checks", "host", hostID, "err", err)
 	}
 	c.mu.Lock()
@@ -194,13 +198,80 @@ func (c *Checker) begin(hostID string, full bool) bool {
 	return ok
 }
 
-func (c *Checker) end(hostID string, full bool) {
-	c.track([]string{hostID}, func(st *hostState) {
-		st.running--
-		if full {
-			st.full = false
+func (c *Checker) end(hostID string) {
+	c.track([]string{hostID}, func(st *hostState) { st.running-- })
+}
+
+// refreshLater reports whether a full check of hostID is running, and makes
+// it look at the containers again before it ends: it may have listed them
+// before the change its caller just made.
+func (c *Checker) refreshLater(hostID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := c.state(hostID)
+	if st.full {
+		st.again = true
+	}
+	return st.full
+}
+
+// maxLookAgain bounds the second looks of one check.
+const maxLookAgain = 5
+
+// lookAgain ends a full check: while containers changed during it
+// (refreshLater), the images it has not seen are checked now.
+func (c *Checker) lookAgain(hostID string) {
+	for try := 1; ; try++ {
+		c.mu.Lock()
+		st := c.state(hostID)
+		if !st.again || try > maxLookAgain {
+			st.again, st.full = false, false // together: a later change starts its own check
+			c.mu.Unlock()
+			return
 		}
-	})
+		st.again = false
+		seen := make(map[rowKey]bool, len(st.groups))
+		for k := range st.groups {
+			if _, ok := st.rows[k]; ok {
+				seen[k] = true
+			}
+		}
+		c.mu.Unlock()
+		// The check's own deadline may be over: this is a new, short one.
+		ctx, cancel := context.WithTimeout(c.baseCtx(), min(c.deadline(), 5*time.Minute))
+		if err := c.checkUnseen(ctx, hostID, seen); err != nil {
+			c.cfg.Logger.Debug("check again after a change", "host", hostID, "err", err)
+		}
+		cancel()
+	}
+}
+
+// checkUnseen checks the image references that containers of hostID use
+// with an image that is not in seen.
+func (c *Checker) checkUnseen(ctx context.Context, hostID string, seen map[rowKey]bool) error {
+	h, api, err := c.cfg.Hosts.Get(ctx, hostID)
+	if err != nil {
+		return err
+	}
+	if h.Status != hosts.Online {
+		return ErrHostOffline
+	}
+	groups, err := c.collect(ctx, h, api)
+	if err != nil {
+		return err
+	}
+	refs := map[string]bool{}
+	for k := range groups {
+		if !seen[k] {
+			refs[k.ref] = true
+		}
+	}
+	for _, ref := range sortedKeys(refs) {
+		if err := c.checkHost(ctx, hostID, ref, newRunState(false)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // timed runs fn with the per-call timeout.

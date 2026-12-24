@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { b4Job } from "./b4Fixtures";
+import { b4Job } from "./updatesFixtures";
 import { itemChanges, jobVerdict, outcomeText } from "./jobOutcome";
 
 const items = (...st: ("done" | "failed" | "rolled-back" | "skipped" | "pending")[]) =>

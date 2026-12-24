@@ -180,7 +180,8 @@ export interface ProgressLine {
 // and the registries and templates handlers); keep both sides in step.
 
 /** Stack status from the containers with the stack's compose project label. */
-export type StackStatus = "running" | "partial" | "stopped" | "not-deployed";
+/** "unknown": the engine did not answer, only the stored files are known. */
+export type StackStatus = "running" | "partial" | "stopped" | "not-deployed" | "unknown";
 
 export type StackSourceKind = "editor" | "template" | "git" | "adopted";
 
@@ -601,6 +602,25 @@ export interface UpdatesHostSummary {
 export interface HostUpdates {
   summary: UpdatesHostSummary;
   targets: UpdateTarget[];
+  /** What Roll back does to each stack that offers it: its last update only. */
+  stackRollbacks?: StackRollback[];
+}
+
+/** One service a stack rollback takes to another image. */
+export interface StackRollbackService {
+  service: string;
+  imageRef: string;
+  /** What it runs now, and what it runs after the rollback. */
+  fromImageId: string;
+  toImageId: string;
+}
+
+export interface StackRollback {
+  stack: string;
+  at: string;
+  expires: string;
+  /** Exactly the services that go back, by name. */
+  services: StackRollbackService[];
 }
 
 /** GET /api/updates/summary (only hosts the caller may use). */
@@ -620,7 +640,9 @@ export type UpdateJobKind =
   | "rollback-stack"
   | "server"
   | "agent"
-  | "agents-all";
+  | "agents-all"
+  /** A change of a container's settings that could not be finished (only those are listed). */
+  | "edit-container";
 
 export type UpdateJobStatus = "running" | "done" | "failed" | "rolled-back" | "handed-over" | "interrupted";
 

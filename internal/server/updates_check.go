@@ -22,9 +22,6 @@ import (
 	"github.com/fahed-alhammadi/boxship/internal/version"
 )
 
-// updatesState is the B1 area's state on the server (zero value ready).
-type updatesState struct{}
-
 // updatesUnavailable answers when the checker is not wired (tests).
 const updatesUnavailable = "image updates are not available"
 
@@ -186,7 +183,9 @@ func (s *server) handleHostUpdates(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	attachRollbacks(hu.Targets, rbs, s.settings().UpdatesKeepRollback())
+	keep := s.settings().UpdatesKeepRollback()
+	hu.StackRollbacks = updates.StackRollbackOffers(hu.Targets, rbs, keep)
+	attachRollbacks(hu.Targets, updates.LastRollbacks(rbs), keep)
 	choices, err := s.autoChoices(r.Context(), h.ID)
 	if err != nil {
 		s.Logger.Error("automatic updates", "host", h.ID, "err", err)

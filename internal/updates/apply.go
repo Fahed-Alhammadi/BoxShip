@@ -48,6 +48,9 @@ type UpdaterConfig struct {
 	Ignore func(ctx context.Context, hostID, ref, digest string, by int64) error
 	// SweepEvery is the time between two rollback sweeps (0 means 1 h).
 	SweepEvery time.Duration
+	// RecoverEvery is the time between two tries while an unfinished update
+	// is left to recover (0 means 30 s).
+	RecoverEvery time.Duration
 }
 
 // Updater updates and rolls back containers and stacks.
@@ -57,6 +60,8 @@ type Updater struct {
 	results func(hostID, ref, imageID string) (Check, bool)
 	// plans holds the plans of the running jobs (pin.go).
 	plans planBook
+	// recovery says whether anything may be left to recover (recover.go).
+	recovery recoverState
 }
 
 // result is the checker's latest result for (host, ref, image ID).
@@ -87,25 +92,47 @@ func NewUpdater(c UpdaterConfig) *Updater {
 	if c.SweepEvery <= 0 {
 		c.SweepEvery = time.Hour
 	}
+	if c.RecoverEvery <= 0 {
+		c.RecoverEvery = recoverEvery
+	}
 	return &Updater{cfg: c}
 }
 
-// Run recovers the updates a server stop interrupted (Recover) and sweeps
-// expired rollback images (Sweep), at start and every hour until ctx ends.
+// Run recovers unfinished updates (Recover), sweeps expired rollback images
+// (Sweep) and trims the job history, at start and every hour until ctx
+// ends. While something is left to recover (a host that is offline, busy or
+// still stopping a container) it tries again every RecoverEvery.
 func (u *Updater) Run(ctx context.Context) {
-	t := time.NewTicker(u.cfg.SweepEvery)
-	defer t.Stop()
-	for {
+	hourly := time.NewTicker(u.cfg.SweepEvery)
+	defer hourly.Stop()
+	retry := time.NewTicker(u.cfg.RecoverEvery)
+	defer retry.Stop()
+	recoverNow := func() {
 		if err := u.Recover(ctx); err != nil && ctx.Err() == nil {
-			u.cfg.Logger.Warn("recover interrupted updates", "err", err)
+			u.cfg.Logger.Warn("recover unfinished updates", "err", err)
 		}
+	}
+	for {
+		recoverNow()
 		if err := u.Sweep(ctx); err != nil && ctx.Err() == nil {
 			u.cfg.Logger.Warn("rollback sweep", "err", err)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
+		if u.cfg.Jobs != nil {
+			if err := u.cfg.Jobs.Prune(ctx); err != nil && ctx.Err() == nil {
+				u.cfg.Logger.Warn("trim the update history", "err", err)
+			}
+		}
+		for again := false; !again; {
+			select {
+			case <-ctx.Done():
+				return
+			case <-hourly.C:
+				again = true
+			case <-retry.C:
+				if !u.recovery.isIdle() {
+					recoverNow()
+				}
+			}
 		}
 	}
 }
@@ -136,7 +163,13 @@ type StackRequest struct {
 // out. It must never pull, whatever the compose file's pull_policy says:
 // the update has already put the exact images in place, and a pull would
 // replace them (the server's redeployNoPull, under the stack lock).
+//
+// An error that is ErrDeployRefused says the deploy never started: no
+// container was touched, and deploying again would be refused too.
 type RedeployFunc func(ctx context.Context, out stacks.LineWriter) error
+
+// ErrDeployRefused marks a RedeployFunc error (errors.Is).
+var ErrDeployRefused = errors.New("the deploy was refused before it started")
 
 // Refusals of the engine. The API maps them to status codes; the text is
 // shown to the user.
@@ -256,7 +289,11 @@ func (u *Updater) finish(j *JobHandle, status JobStatus, err error) error {
 	if err != nil {
 		j.Log(LevelError, "%s", err)
 	}
+	left := u.leftOpen(j)
 	j.Finish(status, err)
+	if left {
+		u.recovery.poke() // only now: recovery reads ended jobs
+	}
 	return err
 }
 
@@ -289,6 +326,9 @@ func (u *Updater) refreshChecks(hostID string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
+		if u.cfg.Checker.refreshLater(hostID) {
+			return // the check that runs now looks again at its end
+		}
 		err := u.cfg.Checker.CheckHost(ctx, hostID)
 		if errors.Is(err, ErrTooSoon) {
 			// A Check now usually came just before the update: the host

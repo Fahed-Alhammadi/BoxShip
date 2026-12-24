@@ -19,9 +19,6 @@ import (
 	"github.com/fahed-alhammadi/boxship/internal/validate"
 )
 
-// selfUpdateState is the B3 area's state on the server (zero value ready).
-type selfUpdateState struct{}
-
 // Timeouts of the background work these handlers start.
 const (
 	selfUpdateCheckTimeout = 15 * time.Minute // a check and its background download

@@ -21,7 +21,7 @@ describe("HostSummaryStrip", () => {
     expect(disk).toHaveAttribute("aria-valuenow", "95");
     expect(disk.firstElementChild).toHaveAttribute("data-tone", "bad");
     expect(screen.getByText(/2.0 KiB\/s/)).toBeInTheDocument();
-    expect(screen.getByText("3 running · 1 stopped")).toBeInTheDocument();
+    expect(screen.getByText("3 running, 1 stopped")).toBeInTheDocument();
     expect(screen.getByText("GPU ×2")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "CPU over the last hour" })).toBeInTheDocument();
   });
@@ -37,7 +37,7 @@ describe("HostSummaryStrip", () => {
   it("waits for the first sample and says when network is not measured", () => {
     const { rerender } = render(<HostSummaryStrip host={online} summary={hostSummary("h", { latest: null })} />);
     expect(screen.getByText("Waiting for the first sample…")).toBeInTheDocument();
-    expect(screen.getByText("3 running · 1 stopped")).toBeInTheDocument();
+    expect(screen.getByText("3 running, 1 stopped")).toBeInTheDocument();
     rerender(<HostSummaryStrip host={online} summary={hostSummary("h", { latest: hostPoint(T0, { netRx: null, netTx: null }) })} />);
     expect(screen.getByText("Network not measured")).toBeInTheDocument();
   });

@@ -2,8 +2,9 @@ import { lazy, Suspense, useCallback, useState } from "react";
 import { execPath } from "../api/containers";
 import { ListEditor } from "./ListEditor";
 import type { ConsoleState } from "./Terminal";
-import { Plug, Unplug } from "lucide-react";
-import { Button, ErrorBanner, inputClass } from "./ui";
+import { Plug, SquareTerminal, Unplug } from "lucide-react";
+import { Badge, Button, EmptyState, ErrorBanner, Loading, inputClass, panelClass } from "./ui";
+import { useFillHeight } from "./useFillHeight";
 
 // xterm (~300 KB) is only downloaded when a console opens.
 const Terminal = lazy(() => import("./Terminal"));
@@ -28,16 +29,22 @@ interface Props {
   hostId: string;
   containerId: string;
   running: boolean;
+  /** Why a new console cannot be opened now (the host or the server is away), or "". */
+  blocked?: string;
 }
 
-/** Console tab: pick a command and user, then connect a terminal. */
-export function ConsolePanel({ hostId, containerId, running }: Props) {
+/** Console tab: a bar with the command and the user, and the terminal below it. */
+export function ConsolePanel({ hostId, containerId, running, blocked = "" }: Props) {
   const [shell, setShell] = useState<string>(SHELLS[0]);
   const [custom, setCustom] = useState<string[]>([""]);
   const [user, setUser] = useState("");
   const [session, setSession] = useState(0); // >0 while connected; bumps remount the terminal
   const [state, setState] = useState<ConsoleState | null>(null);
+  const fill = useFillHeight<HTMLElement>();
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Nothing runs in a stopped container, also when the socket has not closed yet.
+  if (!running && (state?.phase === "connecting" || state?.phase === "open")) setState({ phase: "closed" });
 
   const argv = shell === CUSTOM ? custom : [shell];
   const connected = session > 0;
@@ -59,21 +66,27 @@ export function ConsolePanel({ hostId, containerId, running }: Props) {
     [hostId, containerId, cmd, user],
   );
 
-  if (!running) {
-    return <p className="text-sm text-muted">The console is available while the container is running.</p>;
+  // What the console showed last stays on the page after its container stopped. A new one needs a click.
+  if (!running && !connected) {
+    return (
+      <div className={panelClass}>
+        <EmptyState icon={<SquareTerminal />}>The console is available while the container is running.</EmptyState>
+      </div>
+    );
   }
 
   const notFound = state?.phase === "error" && /not found|no such file/i.test(state.message ?? "");
   // The engine usually reports a missing or non-executable command inside
   // the stream and ends the process with 127 (not found) or 126 (cannot run).
   const notRunnable = state?.phase === "exited" && (state.code === 126 || state.code === 127);
+  const message = formError || state?.phase === "error" || notRunnable;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium">Command</span>
-          <select className={inputClass} value={shell} disabled={live} onChange={(e) => setShell(e.target.value)}>
+    <section ref={fill} aria-label="Console" className={`flex min-h-96 flex-col overflow-hidden ${panelClass}`}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-3 py-2 sm:px-4">
+        <label className="flex items-center gap-2 text-sm max-sm:w-full">
+          <span className="max-sm:w-28 max-sm:shrink-0">Command</span>
+          <select className={`${inputClass} max-sm:w-full`} value={shell} disabled={live} onChange={(e) => setShell(e.target.value)}>
             {SHELLS.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -82,10 +95,10 @@ export function ConsolePanel({ hostId, containerId, running }: Props) {
             <option value={CUSTOM}>Custom…</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium">User (optional)</span>
+        <label className="flex items-center gap-2 text-sm max-sm:w-full">
+          <span className="max-sm:w-28 max-sm:shrink-0">User (optional)</span>
           <input
-            className={`${inputClass} w-40`}
+            className={`${inputClass} w-40 max-sm:w-full`}
             placeholder="root or 1000:1000"
             value={user}
             disabled={live}
@@ -104,45 +117,58 @@ export function ConsolePanel({ hostId, containerId, running }: Props) {
             Disconnect
           </Button>
         ) : (
-          <Button variant="primary" onClick={connect}>
+          <Button variant="primary" disabled={blocked !== "" || !running} title={blocked || (running ? undefined : "The console needs a running container")} onClick={connect}>
             <Plug aria-hidden="true" />
             {connected ? "Reconnect" : "Connect"}
           </Button>
         )}
         {state && (
-          <span role="status" className="text-xs text-muted">
+          <span role="status" className="ml-auto text-xs text-muted">
+            {!running && "The container stopped. "}
             {state.phase === "connecting" && "Connecting…"}
-            {state.phase === "open" && "Connected"}
+            {state.phase === "open" && <Badge tone="ok">Connected</Badge>}
             {state.phase === "exited" && `Exited with code ${state.code ?? "?"}`}
             {state.phase === "closed" && "Disconnected"}
-            {state.phase === "error" && "Failed"}
+            {state.phase === "error" && <Badge tone="bad">Failed</Badge>}
           </span>
         )}
       </div>
       {shell === CUSTOM && !live && (
-        <div className="max-w-xl space-y-1.5">
+        <div className="space-y-2 border-b border-line px-4 py-3">
           <p className="text-xs text-muted">One argument per field. Nothing is run through a shell.</p>
-          <ListEditor label="Command argument" value={custom} onChange={setCustom} addLabel="Add argument" />
+          <div className="max-w-xl">
+            <ListEditor label="Command argument" value={custom} onChange={setCustom} addLabel="Add argument" />
+          </div>
         </div>
       )}
-      {formError && <ErrorBanner onDismiss={() => setFormError(null)}>{formError}</ErrorBanner>}
-      {state?.phase === "error" && (
-        <ErrorBanner>
-          {state.message}
-          {notFound && " Try another shell, such as /bin/bash or /bin/ash."}
-        </ErrorBanner>
+      {message && (
+        <div className="space-y-2 border-b border-line px-4 py-3">
+          {formError && <ErrorBanner onDismiss={() => setFormError(null)}>{formError}</ErrorBanner>}
+          {state?.phase === "error" && (
+            <ErrorBanner>
+              {state.message}
+              {notFound && " Try another shell, such as /bin/bash or /bin/ash."}
+            </ErrorBanner>
+          )}
+          {notRunnable && (
+            <ErrorBanner>
+              The command could not be run (exit code {state?.code}): it may not exist in this container. Try another shell,
+              such as /bin/sh, /bin/bash or /bin/ash.
+            </ErrorBanner>
+          )}
+        </div>
       )}
-      {notRunnable && (
-        <ErrorBanner>
-          The command could not be run (exit code {state?.code}): it may not exist in this container. Try another shell,
-          such as /bin/sh, /bin/bash or /bin/ash.
-        </ErrorBanner>
-      )}
-      {connected && (
-        <Suspense fallback={<p className="text-sm text-muted">Loading terminal…</p>}>
+      {connected ? (
+        <Suspense fallback={<Loading label="Loading terminal…" className="p-4" />}>
           <Terminal key={session} path={path} onState={setState} />
         </Suspense>
+      ) : (
+        <div className="flex flex-1 items-center justify-center bg-bg">
+          <EmptyState icon={<SquareTerminal />} title="No console open">
+            Pick a command and connect. It runs inside the container.
+          </EmptyState>
+        </div>
       )}
-    </div>
+    </section>
   );
 }

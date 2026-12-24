@@ -70,7 +70,7 @@ func TestStackGPUWarningsSkipRefusedFiles(t *testing.T) {
 	f := &dockertest.FakeAPI{}
 	s := b3Server(nil, nil)
 	res := compose.Result{Errors: []compose.Issue{{Message: "too complex"}}, Warnings: []compose.Issue{}}
-	s.stackGPUWarnings(context.Background(), b3Local, f, b3StackCompose, "", &res)
+	s.stackGPUWarnings(context.Background(), b3Local, f, b3StackCompose, &res)
 	if f.Calls("Info") != 0 || len(res.Warnings) != 0 {
 		t.Fatalf("info calls %d, warnings %+v", f.Calls("Info"), res.Warnings)
 	}
@@ -82,12 +82,12 @@ func TestStackGPUWarningsNoEngineCall(t *testing.T) {
 	f := &dockertest.FakeAPI{}
 	s := b3Server(nil, nil)
 	res := compose.Result{Warnings: []compose.Issue{}}
-	s.stackGPUWarnings(context.Background(), b3Local, f, "services:\n  web:\n    image: nginx\n", "", &res)
+	s.stackGPUWarnings(context.Background(), b3Local, f, "services:\n  web:\n    image: nginx\n", &res)
 	if f.Calls("Info") != 0 || len(res.Warnings) != 0 {
 		t.Fatalf("info calls %d, warnings %+v", f.Calls("Info"), res.Warnings)
 	}
 	// An offline host (no engine): GPU requests are warned about.
-	s.stackGPUWarnings(context.Background(), b3Local, nil, b3StackCompose, "", &res)
+	s.stackGPUWarnings(context.Background(), b3Local, nil, b3StackCompose, &res)
 	if len(res.Warnings) != 2 || res.Warnings[0].Code != compose.CodeGPUUnavailable {
 		t.Fatalf("offline: %+v", res.Warnings)
 	}
