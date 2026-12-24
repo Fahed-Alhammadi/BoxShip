@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.22.0 (2026-12-24)
 
 **Pages that follow what happens, and a new look.**
 
