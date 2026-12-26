@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.23.0 (2026-12-26)
 
 **A new, familiar look: the host and its pages in one box, a dashboard of tiles, and lists with their actions in view.**
 
