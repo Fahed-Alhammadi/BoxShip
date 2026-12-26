@@ -14,32 +14,36 @@ export type TableMode = "stacked" | "tight" | "wide";
  * - while the table fits, the header stays in view under the top bar;
  * - a table that does not fit scrolls sideways inside the box, never the page.
  * With a function as child, a page can leave things out in "tight" (below
- * `wideFrom` px) or "stacked".
+ * `wideFrom` px) or "stacked", and with `slim` in the narrower part of "tight"
+ * (below `slimBelow` px).
  */
 export function TableFrame({
   stackBelow = 0,
   wideFrom = 0,
+  slimBelow = 0,
   className = "",
   children,
 }: {
   stackBelow?: number;
   wideFrom?: number;
+  slimBelow?: number;
   className?: string;
-  children: ReactNode | ((mode: TableMode) => ReactNode);
+  children: ReactNode | ((mode: TableMode, slim: boolean) => ReactNode);
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ mode: TableMode; fit: boolean }>({ mode: "wide", fit: false });
+  const [size, setSize] = useState<{ mode: TableMode; slim: boolean; fit: boolean }>({ mode: "wide", slim: false, fit: false });
 
   const measure = useCallback(() => {
     const el = box.current;
     if (!el || el.clientWidth === 0) return;
     const w = el.clientWidth;
     const mode: TableMode = w < stackBelow ? "stacked" : w < wideFrom ? "tight" : "wide";
+    const slim = mode === "tight" && w < slimBelow;
     const inner = el.querySelector("table");
     // One pixel of slack for rounding.
     const fit = mode === "stacked" || !inner || inner.offsetWidth <= w + 1;
-    setSize((s) => (s.mode === mode && s.fit === fit ? s : { mode, fit }));
-  }, [stackBelow, wideFrom]);
+    setSize((s) => (s.mode === mode && s.slim === slim && s.fit === fit ? s : { mode, slim, fit }));
+  }, [stackBelow, wideFrom, slimBelow]);
 
   // After every render (rows may have become wider) and with every resize.
   useLayoutEffect(measure);
@@ -57,7 +61,7 @@ export function TableFrame({
       data-fit={size.fit || undefined}
       className={`${size.fit ? "" : "overflow-x-auto"} ${className}`}
     >
-      {typeof children === "function" ? children(size.mode) : children}
+      {typeof children === "function" ? children(size.mode, size.slim) : children}
     </div>
   );
 }

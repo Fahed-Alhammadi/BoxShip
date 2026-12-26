@@ -138,8 +138,8 @@ the line to add; everything else keeps working.
   leave the page and stops after the stack operation timeout in Settings → Server. The output is
   shown live; the last error is kept on the stack.
 
-**On the stack's page**, **Deploy**, **Stop**, **Start** and **Restart** are at the top, and **Remove** is in
-the menu beside them. **Save** and **Save and deploy** appear when you change a file; **Deploy** waits until
+**On the stack's page**, **Deploy**, **Stop**, **Start** and **Restart** are under **Actions** at the top, and
+**Remove** is in the menu beside them. **Save** and **Save and deploy** appear when you change a file; **Deploy** waits until
 the changes are saved. The output shows above the files.
 
 **Remove** runs `docker compose down` (optionally with the named volumes), deletes `compose.yaml`
@@ -227,7 +227,7 @@ updates, users and settings. The top bar says how things stand:
   you choose which version to keep. Leaving with unsaved changes asks first.
 - When BoxShip itself was updated, a notice offers **Reload**. The page never reloads by itself, except
   after an update you started on that page.
-- Some things are read again only on request: the storage table of the overview (**Measure again**), the
+- Some things are read again only on request: the storage table of the dashboard (**Measure again**), the
   files of a volume (**Refresh**), and GPU support.
 - Buttons that need a host are off while that host or the server is away.
 
@@ -236,8 +236,9 @@ What this needs from a reverse proxy is under [Behind a reverse proxy](#behind-a
 ## Selecting several items
 
 The Containers, Images, Networks, Volumes and Stacks lists have a box at the start of each row
-and one in the header that ticks every row shown (a search or filter narrows what "all" means).
-With rows ticked, a bar with the actions that fit them takes the place of the search field:
+and one in the header that ticks every row shown (a search or filter narrows what "all" means, and
+in a list with pages it is the page in view).
+The actions stand above the list and switch on when rows are ticked:
 
 | List | Actions |
 | --- | --- |

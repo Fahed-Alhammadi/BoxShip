@@ -7,7 +7,7 @@ import type { ComponentType } from "react";
 import { containerListQuery } from "../api/containers";
 import { useHosts } from "../api/hosts";
 import { useAuth } from "../auth/context";
-import { adminGroup, hostGroups, hostSettingsSection } from "./Sidebar";
+import { adminGroup, hostSections, hostSettingsSection, hostsSection } from "./Sidebar";
 import { useDialogFocus } from "./useDialogFocus";
 
 interface Entry {
@@ -89,9 +89,8 @@ function PaletteDialog({ hostId, onClose }: { hostId: string | null; onClose: ()
 
   const results = useMemo(() => {
     const base = hostId ? `/hosts/${encodeURIComponent(hostId)}` : "";
-    const groups = hostId
-      ? [...hostGroups, { label: "Host", items: [hostSettingsSection] }, adminGroup]
-      : [{ label: "Deployment", items: hostGroups.flatMap((g) => g.items.filter((i) => i.global)) }, adminGroup];
+    const admin = { label: adminGroup.label, items: [hostsSection, ...adminGroup.items] };
+    const groups = hostId ? [{ label: "Host", items: [...hostSections, hostSettingsSection] }, admin] : [admin];
     const pages: Entry[] = groups.flatMap((g) =>
       g.items
         .filter((i) => isAdmin || !i.adminOnly)

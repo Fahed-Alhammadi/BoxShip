@@ -1,7 +1,7 @@
 import type { Tone } from "../ui";
 import { formatPercent } from "./scale";
 
-type MeterTone = Exclude<Tone, "idle">;
+type MeterTone = Exclude<Tone, "idle" | "stopped">;
 
 /** Threshold colour of a percentage: ok below 70 %, warn below 90 %, bad from 90 %. */
 export function meterTone(pct: number): MeterTone {

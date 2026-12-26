@@ -18,6 +18,8 @@ import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyVal
 import { Plus, Trash2, Network } from "lucide-react";
 import { Button, ErrorBanner, inputClass, IconButton, PageHeader, FilterSelect, SearchField, SortTh, sortRows, useSort, TableMessage, table, LineSkeleton, NotRefreshed, panelClass, Pill, Notice } from "../../components/ui";
 import { Toolbar } from "../../components/Toolbar";
+import { ListHead } from "../../components/ListHead";
+import { Pager, usePager } from "../../components/Pager";
 import { LoadFailed, useLoadFailed } from "../../components/LoadFailed";
 import { TableFrame } from "../../components/TableFrame";
 import { useChangedRows } from "../../components/liveRows";
@@ -235,7 +237,7 @@ export function NetworksPage() {
   const [sort, onSort] = useSort<"name" | "driver" | "scope" | "containers">(["containers"]);
   const [useFilter, setUseFilter] = useState<"all" | "used" | "unused" | "builtin">("all");
   const needle = search.trim().toLowerCase();
-  const rows = sortRows(
+  const found = sortRows(
     (list.data ?? []).filter((n) => {
       if (useFilter === "used" && n.containers === 0) return false;
       if (useFilter === "unused" && (n.containers > 0 || n.predefined)) return false;
@@ -246,6 +248,8 @@ export function NetworksPage() {
     { name: (n) => n.name, driver: (n) => n.driver, scope: (n) => n.scope, containers: (n) => n.containers },
   );
   const page = `/hosts/${encodeURIComponent(hostId)}/networks`;
+  const pager = usePager(found.length, JSON.stringify([search, useFilter, sort]));
+  const rows = found.slice(pager.from, pager.to);
   const rowFocus = useRowFocus(rows.map((n) => n.id));
   // Built-in networks cannot be removed, so they cannot be ticked.
   const selection = useSelection(rows.filter((n) => !n.predefined).map((n) => n.id));
@@ -258,7 +262,7 @@ export function NetworksPage() {
     },
     refresh,
   );
-  const shownText = list.data && rows.length !== list.data.length ? `${rows.length} of ${list.data.length} shown` : "";
+  const shownText = list.data && found.length !== list.data.length ? `${found.length} of ${list.data.length} shown` : "";
   const chosen = rows.filter((n) => selection.has(n.id));
   const [bulkRemove, setBulkRemove] = useState(false);
   const busy = remove.isPending || bulk.busy || blocked !== "";
@@ -270,23 +274,27 @@ export function NetworksPage() {
       <PageHeader
         title="Networks"
         description={list.data ? `${list.data.length} networks` : failed ? undefined : <LineSkeleton />}
-        actions={
-          <>
-            <Button onClick={() => setPruning(true)} disabled={prune.isPending || busy} title={tip}>
-              Prune
-            </Button>
-            <Button variant="primary" disabled={blocked !== ""} title={tip} onClick={() => setCreating(true)}>
-              <Plus aria-hidden="true" />
-              Create network
-            </Button>
-          </>
-        }
       />
       {list.data && <NotRefreshed error={list.error} at={list.dataUpdatedAt} />}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
 
       <section className={panelClass}>
+        <ListHead
+          icon={Network}
+          title="Network list"
+          actions={
+            <>
+              <Button onClick={() => setPruning(true)} disabled={prune.isPending || busy} title={tip}>
+                Prune
+              </Button>
+              <Button variant="primary" disabled={blocked !== ""} title={tip} onClick={() => setCreating(true)}>
+                <Plus aria-hidden="true" />
+                Create network
+              </Button>
+            </>
+          }
+        />
         {failed ? (
           <LoadFailed q={list} what="networks" />
         ) : (
@@ -385,6 +393,7 @@ export function NetworksPage() {
                 </tbody>
               </table>
             </TableFrame>
+            <Pager pager={pager} noun="networks" />
           </>
         )}
       </section>

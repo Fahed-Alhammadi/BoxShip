@@ -95,14 +95,14 @@ function SignedIn({ user }: { user: User }) {
       >
         Skip to the page
       </button>
-      <aside className={`fixed inset-y-0 left-0 z-30 hidden lg:block ${collapsed ? "w-14" : "w-58"}`}>
+      <aside className={`fixed inset-y-0 left-0 z-30 hidden lg:block ${collapsed ? "w-14" : "w-60"}`}>
         <Sidebar hostId={navHost} collapsed={collapsed} onToggle={toggleCollapsed} />
       </aside>
 
       {/* The top bar: where you are, then search, live state, theme and account. */}
       <header
-        className={`fixed top-0 right-0 left-0 z-20 flex h-12 items-center border-b border-line bg-surface pr-2 pl-1 sm:gap-1 sm:pr-4 lg:pl-6 ${
-          collapsed ? "lg:left-14" : "lg:left-58"
+        className={`fixed top-0 right-0 left-0 z-20 flex h-12 items-center border-b border-line bg-page pr-2 pl-1 sm:gap-1 sm:pr-4 lg:pl-6 ${
+          collapsed ? "lg:left-14" : "lg:left-60"
         }`}
       >
         <button type="button" aria-label="Open navigation" onClick={() => setDrawer(true)} className={`${barButton} lg:hidden`}>
@@ -135,7 +135,7 @@ function SignedIn({ user }: { user: User }) {
 
       {drawer && <Drawer hostId={navHost} onClose={() => setDrawer(false)} />}
 
-      <div className={`pt-12 ${collapsed ? "lg:pl-14" : "lg:pl-58"}`}>
+      <div className={`pt-12 ${collapsed ? "lg:pl-14" : "lg:pl-60"}`}>
         <LiveNotices />
         <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-[1760px] p-4 outline-none sm:p-6">
           {inSettings ? (
@@ -147,7 +147,7 @@ function SignedIn({ user }: { user: User }) {
           )}
         </main>
       </div>
-      <ToastArea className={collapsed ? "lg:pl-14" : "lg:pl-58"} />
+      <ToastArea className={collapsed ? "lg:pl-14" : "lg:pl-60"} />
     </div>
   );
 }

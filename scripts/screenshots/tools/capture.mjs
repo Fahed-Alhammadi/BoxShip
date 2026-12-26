@@ -56,7 +56,7 @@ const scrollTo = async (p, locator, offset = 90) => {
 // The page scrolls, not the editor: far enough for the three warnings of the runner service.
 const stackEditor = async (p) => {
   await go(p, "/hosts/local/stacks/gitea", 3000);
-  await p.evaluate(() => window.scrollTo(0, 128));
+  await p.evaluate(() => window.scrollTo(0, 270));
   await p.waitForTimeout(800);
 };
 

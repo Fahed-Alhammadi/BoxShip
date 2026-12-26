@@ -75,7 +75,7 @@ describe("Sidebar beside the settings menu", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: wide && q.includes("1280"), addEventListener() {}, removeEventListener() {} }));
     renderAt("/settings/registries", [host("aaa", "nas")]);
     await hostNav();
-    const on = screen.getAllByRole("link").filter((a) => a.closest("aside") && a.className.includes("bg-shell-2") && !a.className.includes("hover:bg-shell-2"));
+    const on = screen.getAllByRole("link").filter((a) => a.closest("aside") && a.className.includes("bg-primary"));
     expect(on.map((a) => a.textContent)).toEqual([marked]);
   });
 });

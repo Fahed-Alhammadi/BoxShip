@@ -16,7 +16,9 @@ function List() {
   const focus = useRowFocus(rows);
   return (
     <section>
-      <Toolbar bulk={<BulkBar selection={selection} noun={["row", "rows"]}>{null}</BulkBar>}>tools</Toolbar>
+      <Toolbar bulk={<BulkBar selection={selection} noun={["row", "rows"]}>
+          <Button onClick={selection.clear}>Do it</Button>
+        </BulkBar>}>tools</Toolbar>
       <table>
         <thead>
           <tr>
@@ -83,6 +85,17 @@ describe("the keyboard's focus", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select a" }));
     screen.getByRole("button", { name: "Clear selection" }).focus();
     await user.keyboard("{Enter}");
+    expect(screen.getByRole("checkbox", { name: "Select all rows" })).toHaveFocus();
+  });
+
+  it("goes to the select-all box when a bulk action has run and its button is off", async () => {
+    renderWithProviders(<List />);
+    const user = userEvent.setup();
+    expect(screen.getByRole("button", { name: "Do it" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Select a" }));
+    screen.getByRole("button", { name: "Do it" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Do it" })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "Select all rows" })).toHaveFocus();
   });
 

@@ -82,7 +82,7 @@ choose **Hosts → Add host** and copy the two files it shows you.
 
 ### See everything that runs
 
-<img src="docs/assets/containers.png" alt="The list of containers, grouped by stack. Each row has its state, image, published ports, CPU and memory, and two have a blue Update mark" width="100%">
+<img src="docs/assets/containers.png" alt="The list of containers. Each row has its state, symbols for logs, details, stats and console, its stack, image, published ports, CPU and memory; four have a blue Update mark. Start, Stop, Restart and Remove stand above the list" width="100%">
 
 - Containers, images, networks, volumes, published ports and activity of each host
 - Pages change by themselves, also when somebody else or the `docker` command did it
@@ -173,7 +173,7 @@ made before an update are listed under **Maintenance**, to download or delete. G
 | | |
 | --- | --- |
 | **One host at a glance** | **GPUs** |
-| ![Host overview with CPU, memory, disk and network and their last hour, the stacks as boxes, waiting updates and recent activity](screenshots/web/03-host-overview.png) | ![An NVIDIA card with its load, temperature, fan, memory and power, and charts below](screenshots/web/60-gpus.png) |
+| ![The dashboard of a host: what it is, CPU, memory, disk and network with their last hour, tiles that count its stacks, containers, updates, images, volumes, networks, ports and GPUs, and recent activity](screenshots/web/03-host-overview.png) | ![An NVIDIA card with its load, temperature, fan, memory and power, and charts below](screenshots/web/60-gpus.png) |
 | **Live logs** | **An update while it runs** |
 | ![The log of a container with a search field and Follow switched on](screenshots/web/06-live-logs.png) | ![A window with a progress bar at the first of three steps, downloading the new image](screenshots/web/59-update-progress.png) |
 | **App templates** | **Add another host** |
@@ -183,7 +183,7 @@ made before an update are listed under **Maintenance**, to download or delete. G
 
 </details>
 
-The pictures come from BoxShip 1.22.0 with sample data.
+The pictures come from BoxShip 1.23.0 with sample data.
 
 ## Development
 
@@ -214,7 +214,7 @@ Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](C
 
 BoxShip is free and open source under the [MIT License](LICENSE), and comes without warranty of any kind. The parts it is built
 with keep their own licenses, among them [yamux](https://github.com/hashicorp/yamux) (MPL 2.0),
-[go-webauthn](https://github.com/go-webauthn/webauthn) (BSD 3-Clause) and the Inter and JetBrains Mono fonts (SIL Open Font
+[go-webauthn](https://github.com/go-webauthn/webauthn) (BSD 3-Clause) and the Figtree, Inter and JetBrains Mono fonts (SIL Open Font
 License 1.1). The app lists all of them under **Settings → About BoxShip**.
 
 ---

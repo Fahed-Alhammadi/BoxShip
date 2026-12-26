@@ -99,23 +99,35 @@ function renderPage({ disk: diskReply = () => jsonResponse(200, disk), summary =
 describe("HostOverviewPage", () => {
   it("names the engine, the OS and how BoxShip reaches the host", async () => {
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
-    expect(await screen.findByText(/Docker Engine 29\.0\.1 · Debian GNU\/Linux 13 · Local socket/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    const panel = within((await screen.findByRole("heading", { name: "Host info" })).closest("section")!);
+    expect(await panel.findByText("Docker 29.0.1")).toBeInTheDocument();
+    expect(panel.getByText(/^Debian GNU\/Linux 13/)).toBeInTheDocument();
+    expect(panel.getByText("Local socket")).toBeInTheDocument();
   });
 
-  it("counts what the host holds in one line, with links to filtered lists", async () => {
+  it("counts what the host holds in tiles, with links to filtered lists", async () => {
     renderPage();
     expect(await screen.findByRole("link", { name: "3 running" })).toHaveAttribute("href", "/hosts/local/containers?state=running");
     const line = within(screen.getByRole("list", { name: "On this host" }));
     expect(line.getByRole("link", { name: "1 paused" })).toHaveAttribute("href", "/hosts/local/containers?state=paused");
     expect(line.getByRole("link", { name: "1 stopped" })).toHaveAttribute("href", "/hosts/local/containers?state=stopped");
     expect(line.getByRole("link", { name: "12 images" })).toHaveAttribute("href", "/hosts/local/images");
-    expect(await line.findByRole("link", { name: "1 unused" })).toBeInTheDocument();
+    expect(line.getByText("1 unused")).toBeInTheDocument();
     expect(await line.findByRole("link", { name: "2 published ports" })).toHaveAttribute("href", "/hosts/local/ports");
     expect(line.getByRole("link", { name: "4 networks" })).toHaveAttribute("href", "/hosts/local/networks");
     expect(line.getByRole("link", { name: "6 volumes" })).toHaveAttribute("href", "/hosts/local/volumes");
-    // Nothing to update: no count of zero.
-    expect(line.queryByRole("link", { name: /ready/ })).not.toBeInTheDocument();
+    expect(line.getByRole("link", { name: "5 containers" })).toHaveAttribute("href", "/hosts/local/containers");
+    // Nothing to update: it says so.
+    expect(line.getByRole("link", { name: "0 updates" })).toHaveAttribute("href", "/hosts/local/updates");
+    expect(line.getByText("Up to date")).toBeInTheDocument();
+    expect(line.getByRole("link", { name: "1 GPU" })).toHaveAttribute("href", "/hosts/local/gpus");
+  });
+
+  it("has no tile for GPUs on a host without one", async () => {
+    renderPage({ summary: { ...metricsSummary, hosts: [{ ...hostSummary("local"), gpus: 0 }] } });
+    expect(await screen.findByRole("link", { name: "6 volumes" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /GPU/ })).not.toBeInTheDocument();
   });
 
   it("shows the latest workload update above the events and opens its job", async () => {
@@ -155,7 +167,7 @@ describe("HostOverviewPage", () => {
     let release = () => {};
     const gate = new Promise<void>((r) => (release = r));
     renderPage({ containers: gate.then(() => [containers[0]]) });
-    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
     expect(screen.queryByText("Nothing needs attention.")).not.toBeInTheDocument();
     release();
     expect(await screen.findByText("Nothing needs attention.")).toBeInTheDocument();
@@ -233,7 +245,7 @@ describe("HostOverviewPage", () => {
 
   it("says Offline without a time when none is known", async () => {
     renderPage({ host: { ...localHost, kind: "agent", status: "offline" } });
-    expect(await screen.findByText(/· Offline$/)).toBeInTheDocument();
+    expect(await screen.findByText("Offline")).toBeInTheDocument();
   });
 
   it("measures disk use only when asked, and keeps the figures meanwhile", async () => {

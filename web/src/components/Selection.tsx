@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import { X } from "lucide-react";
 import { toast } from "../toast";
 import { InToolbar } from "./Toolbar";
-import { useFocusOnLeave } from "./useFocusOnLeave";
+import { inDialog } from "./useFocusOnLeave";
 import { useMounted } from "./useMounted";
 import { Button } from "./ui";
 
@@ -87,31 +87,87 @@ function selectAllBox(bar: HTMLElement): HTMLElement | null {
 }
 
 /**
- * The bar for the ticked rows of a list: how many, the actions for them
- * (children) and a way out. As the `bulk` of a Toolbar it takes the toolbar's
- * place; on its own it floats at the bottom of the window. Either way the
- * list stays where it is while rows are ticked. While `progress` is set, the
- * actions are replaced by how far the running one has got.
+ * The actions for the ticked rows of a list (children), how many there are
+ * and a way out. As the `bulk` of a Toolbar the buttons always show, joined to
+ * one group, and are off while nothing is ticked; on its own it is a bar that
+ * floats at the bottom of the window while rows are ticked. While `progress`
+ * is set, it says how far the running action has got.
  */
 export function BulkBar(props: BulkBarProps) {
   const inToolbar = useContext(InToolbar);
   const show = props.selection.ids.length > 0 || Boolean(props.progress);
-  const focus = useFocusOnLeave(show && inToolbar, selectAllBox);
+  if (inToolbar) return <BulkGroup {...props} />;
   if (!show) return null;
-  return inToolbar ? (
-    <div
-      {...focus}
-      role="region"
-      aria-label="Selected items"
-      data-bulk=""
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 bg-accent-soft px-3 py-2 text-sm sm:px-4 lg:rounded-t-lg"
-    >
-      <BulkBarBody {...props} />
-    </div>
-  ) : (
+  return (
     <FloatingBar>
       <BulkBarBody {...props} />
     </FloatingBar>
+  );
+}
+
+/** The bulk actions in a Toolbar: how many rows are ticked, then the buttons side by side. */
+function BulkGroup({ selection, noun, progress, children }: BulkBarProps) {
+  const n = selection.ids.length;
+  const on = n > 0 || Boolean(progress);
+  // The buttons switch off when the selection goes: the keyboard then goes on at the list's own box.
+  const bar = useRef<HTMLDivElement>(null);
+  const held = useRef(false);
+  useEffect(() => {
+    if (on) {
+      // Not the other way round: a button that switches off while its action runs drops the focus.
+      if (bar.current?.contains(document.activeElement)) held.current = true;
+      return;
+    }
+    const at = document.activeElement;
+    if (held.current && bar.current && (!at || at === document.body || bar.current.contains(at))) selectAllBox(bar.current)?.focus({ preventScroll: true });
+    held.current = false;
+  });
+  return (
+    <div
+      ref={bar}
+      onFocus={() => {
+        held.current = true;
+      }}
+      onBlur={(e) => {
+        const el = e.target as HTMLElement;
+        const next = e.relatedTarget;
+        if (next ? !e.currentTarget.contains(next) && !inDialog(next) : el.isConnected && !el.matches(":disabled")) held.current = false;
+      }}
+      role="group"
+      aria-label="Selected items"
+      data-bulk-on={on ? "" : undefined}
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm max-sm:w-full"
+    >
+      {progress ? (
+        <p role="status" className="figures font-medium">
+          {progress.label}: {progress.done} of {progress.total}…
+        </p>
+      ) : (
+        n > 0 && (
+          <p className="figures flex items-center gap-1 font-medium">
+            <span>
+              {n} {n === 1 ? noun[0] : noun[1]} selected
+            </span>
+            <button
+              type="button"
+              aria-label="Clear selection"
+              title="Clear selection"
+              onClick={selection.clear}
+              className="inline-flex size-10 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-idle-bg hover:text-fg lg:size-7"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </p>
+        )
+      )}
+      <fieldset
+        disabled={!on || Boolean(progress)}
+        className="flex min-w-0 max-sm:w-full [&>.btn]:-ml-px [&>.btn]:rounded-none [&>.btn:first-child]:ml-0 [&>.btn:first-child]:rounded-l-md [&>.btn:focus-visible]:z-[1] [&>.btn:last-child]:rounded-r-md max-sm:[&>.btn]:flex-1 max-sm:[&>.btn]:px-1 max-sm:[&>.btn>svg]:hidden"
+      >
+        <legend className="sr-only">Actions for the ticked {noun[1]}</legend>
+        {children}
+      </fieldset>
+    </div>
   );
 }
 

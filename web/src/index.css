@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter/wght";
+@import "@fontsource-variable/figtree/wght";
 @import "@fontsource-variable/jetbrains-mono/wght";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -7,10 +7,10 @@
 @custom-variant low (@media (min-width: 64rem) and (max-height: 53rem));
 
 /*
- * The bridge. A navy shell (--shell) in both themes holds the menu and the
- * overview's instruments; beside it a neutral work area: the page (--page),
- * panels (--surface) drawn with a 1px line, --surface-2 for hover and
- * section lines, --bg for the well inside a panel (logs, console, code).
+ * Classic. A navy shell (--shell) in both themes holds the menu; beside it a
+ * pale work area: the page (--page), white panels (--surface) drawn with a
+ * 1px line, --surface-2 for hover and section lines, --bg for the well inside
+ * a panel (logs, console, code). --tint is the round ground of a panel's symbol.
  * Colour is kept for state: green runs, amber waits, red needs a look. One
  * blue: --primary fills the button that acts, --accent marks links, focus
  * and where you are. In the shell, --shell-accent (cyan) does that.
@@ -19,22 +19,22 @@
  * one; :root holds the light theme.
  */
 :root {
-  --page: #f3f4f5;
-  --bg: #f7f8f9;
+  --page: #f3f5f8;
+  --bg: #f7f9fb;
   --surface: #ffffff;
-  --surface-2: #f1f2f4;
-  --fg: #17212f;
-  --muted: #58616e;
-  --line: #e2e4e8;
-  --line-strong: #c9cdd4;
+  --surface-2: #eff3f8;
+  --fg: #14243d;
+  --muted: #55647c;
+  --line: #dfe5ee;
+  --line-strong: #c5cfdd;
   /* The edge of a field, a button, a tick box or a switch: 3:1 on every surface. */
-  --control: #7d8794;
+  --control: #7b889f;
   /* Links, the selected page and focus. Buttons that act use --primary. */
-  --accent: #205ec6;
+  --accent: #0259c4;
   /* The arrow of a drop-down list, in the muted colour. */
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2358616e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2355647c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --primary: #0366df;
+  --primary-hover: #0254b8;
   --primary-fg: #ffffff;
   /* The solid red of a destructive dialog's confirm button, both themes. */
   --danger: #dc2626;
@@ -65,7 +65,9 @@
   --shell-bad: #ff9d9d;
   --shell-idle: #8497b8;
   --backdrop: rgb(11 18 32 / 0.5);
-  --accent-soft: #e6eefc;
+  --accent-soft: #e4effd;
+  /* The round ground of a symbol. */
+  --tint: #e2effe;
   /* A row that just changed is tinted for a moment. */
   --live: #d3e5ff;
   --box: #2563eb;
@@ -106,28 +108,28 @@
 }
 
 [data-theme="dark"] {
-  --page: #0e1013;
-  --bg: #0e1013;
-  --surface: #16191e;
-  --surface-2: #1e2228;
-  --fg: #e6e8ec;
-  --muted: #a0a7b2;
-  --line: #282d35;
-  --line-strong: #3a414c;
-  --control: #707987;
-  --accent: #65aaff;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a0a7b2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
+  --page: #0c1524;
+  --bg: #0c1524;
+  --surface: #152238;
+  --surface-2: #1c2c47;
+  --fg: #eaf0fa;
+  --muted: #a5b5ce;
+  --line: #283956;
+  --line-strong: #3a4f72;
+  --control: #7085a8;
+  --accent: #7dbcff;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a5b5ce' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --primary: #0f6ee8;
+  --primary-hover: #0a5cc6;
   --primary-fg: #ffffff;
   --ok: #34d399;
-  --ok-bg: #0f2a26;
+  --ok-bg: #123b30;
   --warn: #fbbf24;
   --warn-bg: #2e2612;
   --bad: #fca5a5;
-  --bad-bg: #3a1c20;
+  --bad-bg: #48222b;
   --idle: #a0a7b2;
-  --idle-bg: #252a32;
+  --idle-bg: #273753;
   --chart-1: #3b82f6;
   --chart-2: #a78bfa;
   --gpu: #76b900;
@@ -137,7 +139,8 @@
   --shell-line: #183356;
 
   --backdrop: rgb(0 0 0 / 0.6);
-  --accent-soft: #16294a;
+  --accent-soft: #1a3358;
+  --tint: #1b3a66;
   --live: #1a3862;
   --box: #3b82f6;
   --box-warn: #f59e0b;
@@ -203,10 +206,10 @@
   /* Figures of a strip. */
   --text-4xl: 1.75rem;
   --text-4xl--line-height: 2.125rem;
-  /* Controls 6 px, panels 8 px. */
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.625rem;
+  /* Controls 7 px, panels 10 px. */
+  --radius-md: 0.4375rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
 }
 
 @theme inline {
@@ -250,6 +253,7 @@
   --color-gpu: var(--gpu);
   --color-backdrop: var(--backdrop);
   --color-accent-soft: var(--accent-soft);
+  --color-tint: var(--tint);
   --color-box: var(--box);
   --color-box-warn: var(--box-warn);
   --color-box-bad: var(--box-bad);
@@ -283,7 +287,7 @@
   --color-res-settings-bg: var(--res-settings-bg);
   --color-res-neutral: var(--res-neutral);
   --color-res-neutral-bg: var(--res-neutral-bg);
-  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Figtree Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -304,7 +308,6 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.45;
-  font-feature-settings: "cv11", "ss03";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

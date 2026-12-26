@@ -15,6 +15,7 @@ import { Activity, Box, ChevronDown, Eraser, HardDrive, Network, Package, Pause,
 import { formatExact, sentenceCase, shortName } from "../format";
 import { useHostAway } from "../components/hostAway";
 import { useChangedRows } from "../components/liveRows";
+import { ListHead } from "../components/ListHead";
 import { Toolbar } from "../components/Toolbar";
 import {
   Badge,
@@ -356,18 +357,6 @@ export function EventsPage() {
       <PageHeader
         title="Activity"
         description="What the engine on this host reports, as it happens."
-        actions={
-          <>
-            <Button onClick={togglePause} disabled={unseen} aria-pressed={paused}>
-              {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-              {paused ? "Resume" : "Pause"}
-            </Button>
-            <Button onClick={() => setEvents([])} disabled={events.length === 0}>
-              <Eraser aria-hidden="true" />
-              Clear
-            </Button>
-          </>
-        }
       >
         {/* The top bar says "Live" already: here only what differs from it shows. */}
         <span role="status" className={statusText === "Live" ? "sr-only" : ""}>
@@ -378,6 +367,22 @@ export function EventsPage() {
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
 
       <section aria-label="Event list" className={panelClass}>
+        <ListHead
+          icon={Activity}
+          title="Events"
+          actions={
+            <>
+              <Button onClick={togglePause} disabled={unseen} aria-pressed={paused}>
+                {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+                {paused ? "Resume" : "Pause"}
+              </Button>
+              <Button onClick={() => setEvents([])} disabled={events.length === 0}>
+                <Eraser aria-hidden="true" />
+                Clear
+              </Button>
+            </>
+          }
+        />
         <Toolbar>
           <SearchField label="Search events" placeholder="Search action or name…" value={search} onChange={setSearch} />
           <FilterToggle checked={since !== undefined} onChange={(e) => lastHour(e.target.checked)}>

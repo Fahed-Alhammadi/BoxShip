@@ -10,8 +10,8 @@ Pages change by themselves, you do not have to reload them. The top bar says **L
 
 | In the menu | What is there |
 | --- | --- |
-| **Overview** | The host at a glance: CPU, memory, disk and network, what needs attention, its stacks and what happened last |
-| **Containers** | All containers, grouped by stack, with state, ports, CPU and memory |
+| **Dashboard** | The host at a glance: CPU, memory, disk and network, a tile for each kind of thing on it, what needs attention, its stacks and what happened last |
+| **Containers** | All containers with state, stack, ports, CPU and memory, and symbols for logs, details, stats and console |
 | **Stacks** | Your Compose projects, and the ones somebody started by hand |
 | **Updates** | Which containers and stacks are behind, and what was updated before |
 | **Activity** | What happened on the host. Health checks and BoxShip's own helpers are left out unless you ask for them |

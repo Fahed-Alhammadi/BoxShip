@@ -66,32 +66,33 @@ describe("HostLayout", () => {
     renderAt("/hosts/local");
     expect(await screen.findByText("Online")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Host sections" });
-    for (const name of ["Overview", "Containers", "Stacks", "Updates", "Activity", "Images", "Ports", "Networks", "Volumes", "Resources", "Templates", "Registries"]) {
+    for (const name of ["Dashboard", "Templates", "Stacks", "Containers", "Updates", "Images", "Networks", "Volumes", "Ports", "Activity", "Resources"]) {
       expect(nav).toContainElement(hostNav().getByRole("link", { name }));
     }
-    expect(hostNav().getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    expect(hostNav().getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
     expect(hostNav().getByRole("link", { name: "Images" })).toHaveAttribute("href", "/hosts/local/images");
     expect(hostNav().getByRole("link", { name: "Ports" })).toHaveAttribute("href", "/hosts/local/ports");
-    expect(hostNav().getByRole("link", { name: "Registries" })).toHaveAttribute("href", "/settings/registries");
     expect(screen.getByText("overview body")).toBeInTheDocument();
   });
 
-  it("lists the sections in their sidebar groups: host, infrastructure, deployment", async () => {
+  it("lists the host's pages in its box, and what is not about one host around it", async () => {
     renderAt("/hosts/local");
     expect(await screen.findByText("Online")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Host sections" });
     const names = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
-    expect(names).toEqual(["Overview", "Containers", "Stacks", "Updates", "Activity", "Images", "Ports", "Networks", "Volumes", "Resources", "Templates", "Registries"]);
+    expect(names).toEqual(["Dashboard", "Templates", "Stacks", "Containers", "Updates", "Images", "Networks", "Volumes", "Ports", "Activity", "Resources"]);
     expect(hostNav().getByRole("link", { name: "Resources" })).toHaveAttribute("href", "/hosts/local/metrics");
     expect(hostNav().getByRole("link", { name: "Activity" })).toHaveAttribute("href", "/hosts/local/events");
     const main = within(screen.getByRole("navigation", { name: "Main" }));
     expect(Array.from(screen.getByRole("navigation", { name: "Main" }).querySelectorAll("a")).map((a) => a.textContent)).toEqual([
-      "Hosts",
-      "Maintenance",
       "Users & teams",
+      "Registries",
+      "Maintenance",
+      "Settings",
     ]);
-    // Settings stays in view at the bottom of the menu.
-    expect(within(screen.getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(within(screen.getByRole("navigation", { name: "All hosts" })).getByRole("link", { name: "Hosts" })).toHaveAttribute("href", "/");
+    expect(main.getByRole("link", { name: "Registries" })).toHaveAttribute("href", "/settings/registries");
+    expect(main.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     expect(main.getByRole("link", { name: "Maintenance" })).toHaveAttribute("href", "/settings/updates");
   });
 
@@ -105,11 +106,11 @@ describe("HostLayout", () => {
     expect(screen.getByRole("banner")).toContainElement(trail.getByRole("link", { name: "Images" }));
   });
 
-  it("marks Resources active on the metrics page, and not Overview", async () => {
+  it("marks Resources active on the metrics page, and not Dashboard", async () => {
     renderAt("/hosts/local/metrics");
     expect(await screen.findByText("metrics body")).toBeInTheDocument();
     expect(hostNav().getByRole("link", { name: "Resources" })).toHaveAttribute("aria-current", "page");
-    expect(hostNav().getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    expect(hostNav().getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
   });
 
   it("marks Stacks active on a stack's page", async () => {
@@ -122,7 +123,7 @@ describe("HostLayout", () => {
     renderAt("/hosts/local/images/abc");
     expect(await screen.findByText("image detail")).toBeInTheDocument();
     expect(hostNav().getByRole("link", { name: "Images" })).toHaveAttribute("aria-current", "page");
-    expect(hostNav().getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    expect(hostNav().getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
   });
 
   it("keeps Host settings in the host menu, for admins only", async () => {

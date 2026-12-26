@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { ChevronRight, Plus, KeyRound } from "lucide-react";
+import { ChevronRight, KeyRound, Library, Plus } from "lucide-react";
 import { kindLabel, useRegistries } from "../../api/registries";
 import type { Registry } from "../../api/types";
+import { ListHead } from "../../components/ListHead";
 import { SettingsHeader, settingsPage } from "../../components/SettingsList";
 import { LoadFailed, useLoadFailed } from "../../components/LoadFailed";
 import { TableFrame } from "../../components/TableFrame";
@@ -73,17 +74,22 @@ export function RegistriesPage() {
             ? "Saved logins for pulls, builds and stack deploys. Each is sent only to the host doing that operation."
             : "Logins an administrator shared with all users. Pulls, builds and stack deploys from these registries use them."
         }
-        actions={
-          isAdmin && (
-            <ButtonLink to="/settings/registries/new" variant="primary">
-              <Plus aria-hidden="true" />
-              Add registry
-            </ButtonLink>
-          )
-        }
       />
       {registries.data !== undefined && <NotRefreshed error={registries.error} at={registries.dataUpdatedAt} />}
       <section className={panelClass} aria-label="Saved logins">
+        <ListHead
+          as="h2"
+          icon={Library}
+          title="Saved logins"
+          actions={
+            isAdmin && (
+              <ButtonLink to="/settings/registries/new" variant="primary">
+                <Plus aria-hidden="true" />
+                Add registry
+              </ButtonLink>
+            )
+          }
+        />
         {failed ? (
           <LoadFailed q={registries} what="registries" />
         ) : (

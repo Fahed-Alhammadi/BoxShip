@@ -662,7 +662,7 @@ describe("an operation that runs on a stack", () => {
     expect(row).toHaveTextContent("Operation running");
     expect(screen.getByRole("link", { name: "api" }).closest("tr")).not.toHaveTextContent("Operation running");
     await userEvent.click(screen.getByRole("checkbox", { name: "Select web" }));
-    const bar = screen.getByRole("region", { name: "Selected items" });
+    const bar = screen.getByRole("group", { name: "Selected items" });
     expect(within(bar).getByRole("button", { name: "Stop" })).toBeDisabled();
     expect(within(bar).getByRole("button", { name: "Stop" })).toHaveAttribute("title", STACK_RUNNING);
     says("web", false);

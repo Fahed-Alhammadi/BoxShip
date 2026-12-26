@@ -33,13 +33,14 @@ describe("ContainersPage multi-select", () => {
     const user = userEvent.setup();
 
     await screen.findByRole("link", { name: "web" });
-    expect(screen.queryByRole("region", { name: "Selected items" })).not.toBeInTheDocument();
+    // The buttons are there from the start, and off while nothing is ticked.
+    const bar = screen.getByRole("group", { name: "Selected items" });
+    for (const name of ["Start", "Stop", "Restart", "Remove"]) expect(within(bar).getByRole("button", { name })).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: "Select web" }));
     await user.click(screen.getByRole("checkbox", { name: "Select db" }));
 
-    const bar = screen.getByRole("region", { name: "Selected items" });
     expect(bar).toHaveTextContent("2 containers selected");
-    // It lies over the toolbar, which keeps its place: ticking a row must not move the list.
+    // They stand in the toolbar: ticking a row must not move the list.
     const toolbar = screen.getByTestId("toolbar");
     expect(toolbar).toContainElement(bar);
     expect(toolbar).toContainElement(screen.getByRole("searchbox", { name: "Search containers" }));
@@ -53,7 +54,8 @@ describe("ContainersPage multi-select", () => {
       expect(fetchFn).toHaveBeenCalledWith(`/api/hosts/local/containers/${id}/stop`, expect.objectContaining({ method: "POST" }));
     }
     // The selection is cleared once the action has run.
-    expect(screen.queryByRole("region", { name: "Selected items" })).not.toBeInTheDocument();
+    expect(bar).not.toHaveTextContent("selected");
+    expect(within(bar).getByRole("button", { name: "Stop" })).toBeDisabled();
   });
 
   it("selects all rows shown and removes them after a confirmation", async () => {
@@ -65,7 +67,7 @@ describe("ContainersPage multi-select", () => {
     // "All" means the rows shown: the two running ones.
     await user.click(screen.getByRole("checkbox", { name: "Only running" }));
     await user.click(screen.getByRole("checkbox", { name: "Select all containers" }));
-    const bar = screen.getByRole("region", { name: "Selected items" });
+    const bar = screen.getByRole("group", { name: "Selected items" });
     expect(bar).toHaveTextContent("2 containers selected");
 
     await user.click(within(bar).getByRole("button", { name: "Remove" }));

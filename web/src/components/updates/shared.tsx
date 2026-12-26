@@ -32,7 +32,7 @@ export const statusLook: Record<UpdateStatus, { label: string; tone?: Tone; glyp
 export function StatusChip({ status, label }: { status: UpdateStatus; label?: string }) {
   const look = statusLook[status];
   return (
-    <Pill tone={look.tone ?? "accent"}>
+    <Pill tone={look.tone === "stopped" ? "bad" : (look.tone ?? "accent")}>
       <span aria-hidden="true">{look.glyph}</span>
       {label ?? look.label}
     </Pill>

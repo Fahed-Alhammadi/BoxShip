@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Box, HardDrive, Network, Package, Server, type LucideProps } from "lucide-react";
+import { Activity, Box, HardDrive, Network, Package, Server, type LucideProps } from "lucide-react";
 import type { ComponentType } from "react";
 import { retryDelay } from "../../api/backoff";
 import { eventsPath, isErrorFrame, NoiseFilter, prependCapped, RecentEvents, wsUrl, type EngineEvent } from "../../api/events";
@@ -161,6 +161,7 @@ export function RecentActivity({ hostId, online }: { hostId: string; online: boo
     <Card
       as="h3"
       flush
+      icon={Activity}
       title="Activity"
       actions={
         <Link to={page} className="text-sm text-accent hover:underline">

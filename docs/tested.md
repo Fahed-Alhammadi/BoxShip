@@ -1,6 +1,6 @@
 # What was tested
 
-So you know what to rely on, and where to look twice. As of BoxShip 1.22.
+So you know what to rely on, and where to look twice. As of BoxShip 1.23.
 
 ## On every change
 
@@ -22,9 +22,14 @@ The dependencies are checked for known security problems on every change to them
 
 After a release, the published image is pulled again and started as a last check.
 
+## By hand for 1.23
+
+- The new look: 30 pages in Chrome with sample data, in light and dark, at widths from 360 to 1920 pixels, with a measurement of
+  the contrast of the text
+- Stopping, starting and restarting containers from the list and from their page, on the sample setup
+
 ## By hand for 1.22
 
-- The new pages were looked at in Chrome with sample data, in light and dark, at widths from 390 to 1920 pixels
 - Changes made from outside, on both hosts of the sample setup, showed up on open pages
 
 ## On a real server
@@ -34,11 +39,11 @@ After a release, the published image is pulled again and started as a last check
 - GPU readings on a host with an NVIDIA card. That card does not report its power, so BoxShip shows "Not reported"
 - The commands under [Quick start](../README.md#quick-start), on an x86-64 Linux server with a new, empty folder
 
-The notes above are from versions up to 1.21. Version 1.22 has not run on that server yet.
+The notes above are from versions up to 1.21. Versions 1.22 and 1.23 have not run on that server yet.
 
 ## Not tested yet
 
-- The new pages of 1.22 in Safari and Firefox, and on a list of a hundred containers or more
+- The pages since 1.22 in Safari and Firefox, and on a list of a hundred containers or more
 - The live connection behind a real reverse proxy
 - The `linux/arm64` image is built for every release, but not started on ARM hardware by the tests
 - Emails through a real mail server

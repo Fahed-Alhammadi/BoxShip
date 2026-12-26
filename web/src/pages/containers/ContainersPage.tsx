@@ -19,10 +19,12 @@ import { LoadFailed, useLoadFailed } from "../../components/LoadFailed";
 import { RenameDialog } from "../../components/RenameDialog";
 import { TableFrame } from "../../components/TableFrame";
 import { Toolbar } from "../../components/Toolbar";
+import { ListHead } from "../../components/ListHead";
+import { Pager, usePager } from "../../components/Pager";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
 import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Box, ChevronDown, Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
+import { Box, ChartNoAxesColumn, ChevronDown, Info, Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
 import { concerns } from "../../components/concerns";
 import { Badge, Button, ButtonLink, ErrorBanner, FilterChip, FilterMenu, IconButton, IconLink, NotRefreshed, PageHeader, Pending, panelClass, Pill, SearchField, Switch, table, TableMessage, Notice, FilterToggle, FilterSelect, LineSkeleton, SortTh, sortRows, useSort, type Tone } from "../../components/ui";
 import { yardBoxes } from "../../components/HostYard";
@@ -48,9 +50,9 @@ const NOUN = ["container", "containers"] as const;
 
 function readGrouped(): boolean {
   try {
-    return localStorage.getItem(GROUPED_KEY) !== "0";
+    return localStorage.getItem(GROUPED_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 }
 /** Whether the stack chart above the list is open or folded (default: the list comes first); remembered on this device. */
@@ -119,8 +121,10 @@ const SORTS: { id: SortKey | ""; label: string }[] = [
 ];
 
 /** Below this the rows become two lines; from WIDE on, every quick action has its own button and the image names still fit. */
-const STACK_BELOW = 880;
+const STACK_BELOW = 988;
 const WIDE_FROM = 1240;
+/** Below this the stack has no column of its own: the filters and the container's page still name it. */
+const SLIM_BELOW = 1080;
 
 /** Rows under one section line; `label` null shows no line. `running` and `total` count the whole stack, also what a filter hides. */
 interface Group {
@@ -257,7 +261,7 @@ export function ContainersPage() {
     [metricRows],
   );
   const showUsage = usage.size > 0;
-  const columns = 6 + (showUsage ? 2 : 0) + (grouped ? 0 : 1);
+  const columns = 7 + (showUsage ? 2 : 0) + (grouped ? 0 : 1);
 
   const linkAddress = hostLinkAddress(host);
   const boxes = useMemo(() => yardBoxes(list.data ?? [], updateIndex), [list.data, updateIndex]);
@@ -305,8 +309,16 @@ export function ContainersPage() {
     return out;
   }, [grouped, order, byId, projects, list.data]);
 
+  // The rows of the page in view; a stack may go on on the next one.
+  const all = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
+  const pager = usePager(all.length, JSON.stringify([search, stateFilter, outdatedOnly, stack, health, grouped, sort]));
+  const shown = useMemo(() => all.slice(pager.from, pager.to), [all, pager.from, pager.to]);
+  const inView = useMemo(() => {
+    const on = new Set(shown);
+    return groups.map((g) => ({ ...g, rows: g.rows.filter((c) => on.has(c)) })).filter((g) => g.rows.length > 0);
+  }, [groups, shown]);
+  const elsewhere = visible.filter((c) => trouble.has(c.id)).length - shown.filter((c) => trouble.has(c.id)).length;
   // Ticked rows, in the order shown, and what each bulk action applies to.
-  const shown = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const shownIds = useMemo(() => shown.map((c) => c.id), [shown]);
   const selection = useSelection(shownIds);
   const rowFocus = useRowFocus(shownIds);
@@ -374,25 +386,12 @@ export function ContainersPage() {
           )
         }
         actions={
-          <>
-            {boxes.length > 0 && (
-              <Button variant="ghost" className="max-sm:border-control max-sm:bg-surface max-sm:px-3 max-sm:text-fg" aria-expanded={yardOpen} aria-controls="containers-yard" onClick={toggleYard}>
-                <ChevronDown aria-hidden="true" className={`transition-transform ${yardOpen ? "rotate-180" : ""}`} />
-                {yardOpen ? "Hide stack chart" : "Show stack chart"}
-              </Button>
-            )}
-            {offline ? (
-              <Button variant="primary" disabled title={blocked}>
-                <Plus aria-hidden="true" />
-                Create container
-              </Button>
-            ) : (
-              <ButtonLink to={`${page}/new`} variant="primary">
-                <Plus aria-hidden="true" />
-                Create container
-              </ButtonLink>
-            )}
-          </>
+          boxes.length > 0 && (
+            <Button variant="ghost" className="max-sm:border-control max-sm:bg-surface max-sm:px-3 max-sm:text-fg" aria-expanded={yardOpen} aria-controls="containers-yard" onClick={toggleYard}>
+              <ChevronDown aria-hidden="true" className={`transition-transform ${yardOpen ? "rotate-180" : ""}`} />
+              {yardOpen ? "Hide stack chart" : "Show stack chart"}
+            </Button>
+          )
         }
       />
 
@@ -407,9 +406,24 @@ export function ContainersPage() {
       {notice && <Notice>{notice}</Notice>}
 
       <section aria-labelledby="containers-list" className={panelClass}>
-        <h3 id="containers-list" className="sr-only">
-          Container list
-        </h3>
+        <ListHead
+          id="containers-list"
+          icon={Box}
+          title="Container list"
+          actions={
+            offline ? (
+              <Button variant="primary" disabled title={blocked}>
+                <Plus aria-hidden="true" />
+                Create container
+              </Button>
+            ) : (
+              <ButtonLink to={`${page}/new`} variant="primary">
+                <Plus aria-hidden="true" />
+                Create container
+              </ButtonLink>
+            )
+          }
+        />
         {failed ? (
           <LoadFailed q={list} what="containers" />
         ) : (
@@ -419,6 +433,7 @@ export function ContainersPage() {
                 <span className="figures text-xs text-muted max-sm:sr-only" role="status">
                   {list.data && visible.length !== list.data.length ? `${visible.length} of ${list.data.length} shown` : ""}
                   {hiddenTrouble > 0 && `, ${hiddenTrouble} with a problem hidden`}
+                  {elsewhere > 0 && `${hiddenTrouble > 0 || visible.length !== list.data?.length ? ", " : ""}${elsewhere} with a problem on another page`}
                 </span>
               }
               bulk={
@@ -529,26 +544,27 @@ export function ContainersPage() {
               </div>
             )}
 
-            <TableFrame stackBelow={STACK_BELOW} wideFrom={WIDE_FROM}>
-              {(mode) => (
+            <TableFrame stackBelow={STACK_BELOW} wideFrom={WIDE_FROM} slimBelow={SLIM_BELOW}>
+              {(mode, slim) => (
                 <table className={table.table}>
                   <thead className={table.head}>
                     <tr>
                       <SelectAllCell selection={selection} noun="containers" disabled={bulk.busy} />
-                      <SortTh className={table.th} label="Container" k="name" sort={sort} onSort={onSort} />
+                      <SortTh className={table.th} label="Name" k="name" sort={sort} onSort={onSort} />
                       <SortTh className={table.th} label="State" k="state" sort={sort} onSort={onSort} />
+                      <th className={table.th}>Quick actions</th>
+                      {!grouped && !slim && <th className={table.th}>Stack</th>}
                       <th className={table.th}>Image</th>
-                      <th className={table.th}>Ports</th>
+                      <th className={table.th}>Published ports</th>
                       {showUsage && <SortTh className={table.th} label="CPU" k="cpu" sort={sort} onSort={onSort} right />}
                       {showUsage && <SortTh className={table.th} label="Memory" k="memory" sort={sort} onSort={onSort} right />}
-                      {!grouped && <th className={table.th}>Stack</th>}
                       <th className={table.th}>
                         <span className="sr-only">Actions</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody {...rowFocus}>
-                    {groups.map(({ key, label, rows, stack: isStack, running = 0, total = 0 }) => (
+                    {inView.map(({ key, label, rows, stack: isStack, running = 0, total = 0 }) => (
                       <Fragment key={key}>
                         {label !== null && (
                           <tr className="border-b border-line">
@@ -593,7 +609,7 @@ export function ContainersPage() {
                                     to={detail}
                                     data-row-name=""
                                     title={c.name}
-                                    className="max-w-[16rem] min-w-0 truncate font-medium text-fg hover:text-accent hover:underline 3xl:max-w-[24rem] in-data-stacked:max-w-none"
+                                    className="max-w-[16rem] min-w-0 truncate font-semibold text-accent hover:underline 3xl:max-w-[24rem] in-data-stacked:max-w-none"
                                   >
                                     {c.name}
                                   </Link>
@@ -624,6 +640,39 @@ export function ContainersPage() {
                                   </span>
                                 )}
                               </td>
+                              {/* What one looks at most, one press away. On two lines they are in the menu. */}
+                              <td className={`${table.td} py-0`}>
+                                <div className="-ml-1.5 flex items-center [&>*]:size-7 [&>*]:text-accent">
+                                  <IconButton label="Logs" title={tip("Logs")} disabled={offline} onClick={() => setLogsFor(c)}>
+                                    <ScrollText aria-hidden="true" />
+                                  </IconButton>
+                                  {/* The name leads there too. */}
+                                  {!slim && (
+                                    <IconLink to={detail} label="Details">
+                                      <Info aria-hidden="true" />
+                                    </IconLink>
+                                  )}
+                                  <IconLink to={`${detail}?tab=stats`} label="Stats">
+                                    <ChartNoAxesColumn aria-hidden="true" />
+                                  </IconLink>
+                                  {!offline && (
+                                    <IconLink to={`${detail}?tab=console`} label="Console">
+                                      <SquareTerminal aria-hidden="true" />
+                                    </IconLink>
+                                  )}
+                                </div>
+                              </td>
+                              {!grouped && !slim && (
+                                <td className={`${table.td} max-w-40 truncate`} title={c.composeProject || undefined}>
+                                  {c.composeProject ? (
+                                    <button type="button" onClick={() => setParam("stack", c.composeProject)} title={`Only the stack ${c.composeProject}`} className="cursor-pointer text-accent hover:underline">
+                                      {c.composeProject}
+                                    </button>
+                                  ) : (
+                                    <span className="text-muted">—</span>
+                                  )}
+                                </td>
+                              )}
                               {/* Takes the room that is left, and gives way first. */}
                               <td className={`${table.td} w-full max-w-28 in-data-stacked:max-w-none`} data-line="2" data-grow="">
                                 <div className="min-w-24 font-mono text-xs text-muted" title={c.image}>
@@ -667,7 +716,6 @@ export function ContainersPage() {
                                   )}
                                 </td>
                               )}
-                              {!grouped && <td className={table.td}>{c.composeProject || <span className="text-muted">—</span>}</td>}
                               <td className="h-10 py-1 pr-2 pl-1" data-line="1">
                                 <div className="flex items-center justify-end">
                                   {inline.map((a) => {
@@ -687,16 +735,6 @@ export function ContainersPage() {
                                       </IconButton>
                                     );
                                   })}
-                                  {mode !== "stacked" && (
-                                    <IconButton label="Logs" title={tip("Logs")} disabled={offline} onClick={() => setLogsFor(c)}>
-                                      <ScrollText aria-hidden="true" />
-                                    </IconButton>
-                                  )}
-                                  {mode === "wide" && !offline && (
-                                    <IconLink to={`${detail}?tab=console`} label="Console">
-                                      <SquareTerminal aria-hidden="true" />
-                                    </IconLink>
-                                  )}
                                   <RowMenu label={`More actions for ${c.name}`} name={c.name} onOpenChange={setMenuOpen}>
                                     {more.map((a) => (
                                       <MenuButton
@@ -713,8 +751,9 @@ export function ContainersPage() {
                                         Logs
                                       </MenuButton>
                                     )}
-                                    {mode !== "wide" && !offline && <MenuLink to={`${detail}?tab=console`}>Console</MenuLink>}
-                                    {(more.length > 0 || mode !== "wide") && <MenuDivider />}
+                                    {mode === "stacked" && <MenuLink to={`${detail}?tab=stats`}>Stats</MenuLink>}
+                                    {mode === "stacked" && !offline && <MenuLink to={`${detail}?tab=console`}>Console</MenuLink>}
+                                    {(more.length > 0 || mode === "stacked") && <MenuDivider />}
                                     {!self && !offline && <MenuLink to={`${detail}/edit`}>Edit</MenuLink>}
                                     {!offline && <MenuLink to={`${detail}/duplicate`}>Duplicate</MenuLink>}
                                     <MenuButton disabled={offline} onClick={() => setRenameFor(c)}>
@@ -767,6 +806,7 @@ export function ContainersPage() {
                 </table>
               )}
             </TableFrame>
+            <Pager pager={pager} noun="containers" />
           </>
         )}
       </section>

@@ -16,6 +16,8 @@ export function stateTone(state: string): Tone {
       return "warn";
     case "dead":
       return "bad";
+    case "exited":
+      return "stopped";
     default:
       return "idle";
   }

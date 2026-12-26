@@ -55,7 +55,7 @@ function LiveStatusLine({ live, online, offlineText, traces }: { live: HostLiveS
         <button
           type="button"
           onClick={live.retryNow}
-          className="-my-1.5 inline-flex min-h-10 cursor-pointer items-center font-medium text-shell-accent hover:underline lg:my-0 lg:min-h-0"
+          className="-my-1.5 inline-flex min-h-10 cursor-pointer items-center font-medium text-accent hover:underline lg:my-0 lg:min-h-0"
         >
           Retry now
         </button>
@@ -135,7 +135,7 @@ function LiveFigures({ hostId, live, online, known, disk, offlineText }: { hostI
       chart: line((x) => (x.netRx === null && x.netTx === null ? null : (x.netRx ?? 0) + (x.netTx ?? 0)), "network traffic"),
     },
   ];
-  return <StatStrip look="shell" label="Live values" stats={stats} stale={!online && known} footer={
+  return <StatStrip label="Live values" stats={stats} stale={!online && known} footer={
         <>
           <LiveStatusLine live={live} online={online} offlineText={s ? `Last stored values. ${offlineText}` : offlineText} traces={traces} />
           {online && s?.running != null && (

@@ -14,6 +14,7 @@ import {
   HardDrive,
   House,
   Layers,
+  LayoutGrid,
   LayoutTemplate,
   Library,
   Network,
@@ -53,48 +54,32 @@ export interface Section {
   global?: boolean;
 }
 
-/**
- * The sidebar's groups that belong to the host in view, in the order they
- * show. Paths are the old ones: only the labels and the grouping changed.
- */
-export const hostGroups: { label: string; items: Section[] }[] = [
-  {
-    label: "Host",
-    items: [
-      { to: "", label: "Overview", icon: House, end: true },
-      { to: "containers", label: "Containers", icon: Box },
-      { to: "stacks", label: "Stacks", icon: Layers },
-      { to: "updates", label: "Updates", icon: RefreshCw },
-      { to: "events", label: "Activity", icon: Activity },
-    ],
-  },
-  {
-    label: "Infrastructure",
-    items: [
-      { to: "images", label: "Images", icon: Package },
-      { to: "ports", label: "Ports", icon: Cable },
-      { to: "networks", label: "Networks", icon: Network },
-      { to: "volumes", label: "Volumes", icon: HardDrive },
-      { to: "metrics", label: "Resources", icon: ChartNoAxesColumn },
-      { to: "gpus", label: "GPUs", icon: Cpu, gpuOnly: true },
-    ],
-  },
-  {
-    label: "Deployment",
-    items: [
-      { to: "templates", label: "Templates", icon: LayoutTemplate },
-      { to: "/settings/registries", label: "Registries", icon: Library, global: true },
-    ],
-  },
+/** The pages of the host in view, in the order they show in its box. */
+export const hostSections: Section[] = [
+  { to: "", label: "Dashboard", icon: LayoutGrid, end: true },
+  { to: "templates", label: "Templates", icon: LayoutTemplate },
+  { to: "stacks", label: "Stacks", icon: Layers },
+  { to: "containers", label: "Containers", icon: Box },
+  { to: "updates", label: "Updates", icon: RefreshCw },
+  { to: "images", label: "Images", icon: Package },
+  { to: "networks", label: "Networks", icon: Network },
+  { to: "volumes", label: "Volumes", icon: HardDrive },
+  { to: "ports", label: "Ports", icon: Cable },
+  { to: "events", label: "Activity", icon: Activity },
+  { to: "metrics", label: "Resources", icon: ChartNoAxesColumn },
+  { to: "gpus", label: "GPUs", icon: Cpu, gpuOnly: true },
 ];
+
+/** All hosts: the way out of the host in view, above its box. */
+export const hostsSection: Section = { to: "/", label: "Hosts", icon: House, end: true, global: true };
 
 /** The pages about BoxShip itself rather than one host. */
 export const adminGroup: { label: string; items: Section[] } = {
   label: "Administration",
   items: [
-    { to: "/", label: "Hosts", icon: Server, end: true, global: true },
-    { to: "/settings/updates", label: "Maintenance", icon: Wrench, adminOnly: true, global: true },
     { to: "/settings/users", label: "Users & teams", icon: Users, adminOnly: true, global: true },
+    { to: "/settings/registries", label: "Registries", icon: Library, global: true },
+    { to: "/settings/updates", label: "Maintenance", icon: Wrench, adminOnly: true, global: true },
     { to: "/settings", label: "Settings", icon: SlidersHorizontal, end: true, global: true },
   ],
 };
@@ -143,13 +128,13 @@ export function useSidebarCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
-/** Rows are 44 px in the phone drawer, 32 px beside the page and 28 px in a low window. A cyan bar at the edge marks the current page. */
+/** Rows are 44 px in the phone drawer, 32 px beside the page and 28 px in a low window. The current page is filled. */
 function itemClass(rail: boolean, active: boolean): string {
   return `relative flex h-11 items-center gap-3 rounded-md text-sm transition-colors lg:h-8 lg:gap-2.5 low:h-7 ${
     rail ? "justify-center" : "px-3"
   } ${
     active
-      ? "bg-shell-2 font-medium text-shell-fg before:absolute before:inset-y-1.5 before:-left-2 before:w-[3px] before:rounded-r-full before:bg-shell-accent"
+      ? "bg-primary font-semibold text-primary-fg"
       : "text-shell-muted hover:bg-shell-2 hover:text-shell-fg"
   }`;
 }
@@ -188,7 +173,7 @@ function NavItem({
         {count > 0 && (
           <>
             {rail && <span aria-hidden="true" className="absolute top-1 right-1.5 size-2 rounded-full bg-shell-accent" />}
-            <span className={rail ? "sr-only" : "figures rounded-full bg-shell-accent/15 px-2 text-xs leading-5 font-medium text-shell-accent"}>
+            <span className={rail ? "sr-only" : "figures rounded-full bg-shell-accent px-2 text-xs leading-5 font-semibold text-shell"}>
               <span className="sr-only">: </span>
               {count}
             </span>
@@ -201,7 +186,7 @@ function NavItem({
 
 function GroupLabel({ rail, children }: { rail: boolean; children: ReactNode }) {
   if (rail) return <div aria-hidden="true" className="mx-2 my-2 border-t border-shell-line low:my-1" />;
-  return <p className="mt-3 px-3 pb-1 text-xs text-shell-idle low:mt-1.5 low:pb-0">{children}</p>;
+  return <p className="mt-3 px-3 pb-1 text-xs text-shell-muted low:mt-1.5 low:pb-0">{children}</p>;
 }
 
 const dotColor: Record<HostStatus, string> = {
@@ -256,6 +241,25 @@ export function HostSwitcher({ hostId, rail = false }: { hostId: string | null; 
   const status = hostLine(current, useLive().state === "offline");
 
   const trigger = useRef<HTMLButtonElement>(null);
+  // The menu scrolls and cuts off what stands out of it, so the list is placed on the window. Scrolling closes it.
+  const [at, setAt] = useState({ top: 0, left: 0 });
+  const toggleOpen = () => {
+    const r = trigger.current?.getBoundingClientRect();
+    if (r) setAt(rail ? { top: r.top, left: r.right + 12 } : { top: r.bottom + 4, left: r.left });
+    setOpen((o) => !o);
+  };
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (!(e.target instanceof Node && box.current?.contains(e.target))) setOpen(false);
+    };
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
   useDismiss(open, box, trigger, useCallback(() => setOpen(false), []));
 
   // Switching hosts keeps you in the same area (containers stay containers).
@@ -271,9 +275,9 @@ export function HostSwitcher({ hostId, rail = false }: { hostId: string | null; 
         aria-haspopup="true"
         aria-expanded={open}
         title={rail ? [name, status.text, status.seen].filter(Boolean).join(", ") : undefined}
-        onClick={() => setOpen((o) => !o)}
-        className={`relative flex w-full cursor-pointer items-center rounded-md border border-shell-control/60 bg-shell-2 text-left text-shell-fg transition-colors hover:border-shell-control ${
-          rail ? "h-9 justify-center" : "min-h-12 gap-2.5 px-3 py-1.5"
+        onClick={toggleOpen}
+        className={`relative flex w-full cursor-pointer items-center rounded-md text-left text-shell-fg transition-colors hover:bg-shell-2 ${
+          rail ? "h-9 justify-center" : "min-h-11 gap-2.5 px-3 py-1 low:min-h-10"
         }`}
       >
         {rail && <Server aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />}
@@ -295,9 +299,8 @@ export function HostSwitcher({ hostId, rail = false }: { hostId: string | null; 
       </button>
       {open && (
         <div
-          className={`absolute z-30 w-64 max-w-[80vw] overflow-hidden rounded-lg border border-line-strong bg-surface py-1 text-fg shadow-pop [--focus:var(--accent)] ${
-            rail ? "top-0 left-full ml-3" : "top-full left-0 mt-1"
-          }`}
+          style={at}
+          className="fixed z-30 w-64 max-w-[80vw] overflow-hidden rounded-lg border border-line-strong bg-surface py-1 text-fg shadow-pop [--focus:var(--accent)]"
         >
           <ul className="max-h-72 overflow-y-auto">
             {(hosts.data ?? []).map((h) => (
@@ -342,18 +345,14 @@ function visible(i: Section, isAdmin: boolean, hasGpu: boolean): boolean {
 }
 
 /**
- * The host's areas, plus the deployment pages next to them. hostId may be
- * the last host visited when you are elsewhere.
+ * The host's areas. hostId may be the last host visited when you are elsewhere.
  */
 export function HostNav({
   hostId,
   rail = false,
-  mark,
 }: {
   hostId: string;
   rail?: boolean;
-  /** Overrides whether an entry is marked as the current page. */
-  mark?: (i: Section) => boolean | undefined;
 }) {
   const { state } = useAuth();
   const isAdmin = state.status === "authenticated" && state.user.isAdmin;
@@ -364,29 +363,21 @@ export function HostNav({
 
   return (
     <nav aria-label="Host sections">
-      {hostGroups.map((g, n) => {
-        const items = g.items.filter((i) => visible(i, isAdmin, hasGpu));
-        if (items.length === 0) return null;
-        return (
-          <div key={g.label}>
-            {(n > 0 || !rail) && <GroupLabel rail={rail}>{g.label}</GroupLabel>}
-            <ul className="space-y-px">
-              {items.map((i) => (
-                <NavItem
-                  key={i.label}
-                  to={i.global ? i.to : i.to ? `${base}/${i.to}` : base}
-                  end={i.end}
-                  active={mark?.(i)}
-                  icon={i.icon}
-                  label={i.label}
-                  rail={rail}
-                  count={i.to === "updates" ? updateCount : 0}
-                />
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+      <ul className="space-y-px">
+        {hostSections
+          .filter((i) => visible(i, isAdmin, hasGpu))
+          .map((i) => (
+            <NavItem
+              key={i.label}
+              to={i.to ? `${base}/${i.to}` : base}
+              end={i.end}
+              icon={i.icon}
+              label={i.label}
+              rail={rail}
+              count={i.to === "updates" ? updateCount : 0}
+            />
+          ))}
+      </ul>
     </nav>
   );
 }
@@ -447,8 +438,8 @@ function ScrollArea({ children }: { children: ReactNode }) {
 }
 
 /**
- * The menu: brand, the host in view, its areas, the pages that are not about
- * one host, and at the bottom, always in view, Settings and the version.
+ * The menu: brand, the way to all hosts, a box with the host in view and its
+ * pages, then what is not about one host. The version is at the bottom.
  * `collapsed` draws it as an icon rail; `onToggle` adds the button that
  * switches between the two.
  */
@@ -466,23 +457,19 @@ export function Sidebar({
   const version = useUpdatesSummary().data?.boxShip.current ?? "";
   const wide = useWide();
   if (state.status !== "authenticated") return null;
-  const { user } = state;
   const rail = collapsed;
   const Toggle = rail ? ChevronsRight : ChevronsLeft;
 
-  const isAdmin = user.isAdmin;
-  // Without a host the deployment pages that are not about one host still show.
-  const loose = hostId ? [] : hostGroups.flatMap((g) => g.items.filter((i) => i.global));
-  const admin = adminGroup.items.filter((i) => isAdmin || !i.adminOnly);
-  const settings = admin.filter((i) => i.to === "/settings");
-  // Pages under Settings without an entry of their own (Account, Server, Email, About) belong to it.
-  const elsewhere = [...hostGroups.flatMap((g) => g.items), ...adminGroup.items].filter((i) => i.global && i.to.startsWith("/settings/"));
+  const admin = adminGroup.items.filter((i) => visible(i, state.user.isAdmin, false));
   // Beside the settings menu (from 1280 px on) that one marks the page, and this one only says "Settings".
   const settingsMenu = wide && /^\/settings\/./.test(pathname);
+  // Pages under Settings without an entry of their own (Account, Server, Email, About) belong to it.
   const inSettings =
     settingsMenu ||
-    (/^\/settings(\/|$)/.test(pathname) && !pathname.startsWith("/settings/teams") && !elsewhere.some((i) => pathname.startsWith(i.to)));
-  const mark = (i: Section) => (settingsMenu && i.to.startsWith("/settings/") ? false : undefined);
+    (/^\/settings(\/|$)/.test(pathname) &&
+      !pathname.startsWith("/settings/teams") &&
+      !adminGroup.items.some((i) => i.to.startsWith("/settings/") && pathname.startsWith(i.to)));
+  const mark = (i: Section) => (i.to === "/settings" ? inSettings : settingsMenu ? false : undefined);
 
   return (
     <div className={`flex h-full flex-col bg-shell text-shell-fg [--focus:var(--shell-accent)] ${rail ? "px-2" : "px-2 lg:px-3"}`}>
@@ -490,58 +477,46 @@ export function Sidebar({
         to="/"
         aria-label={`${APP_NAME}, all hosts`}
         title={rail ? APP_NAME : undefined}
-        className={`flex h-12 shrink-0 items-center rounded-md focus-visible:-outline-offset-2 ${rail ? "justify-center" : "px-1"}`}
+        className={`flex h-14 shrink-0 items-center rounded-md focus-visible:-outline-offset-2 low:h-12 ${rail ? "justify-center" : "px-1"}`}
       >
-        {rail ? <Logo size={30} /> : <Wordmark height={30} on="shell" />}
+        {rail ? <Logo size={30} /> : <Wordmark height={34} on="shell" />}
       </Link>
-      <div className="mt-2 shrink-0 pb-2 low:mt-1 low:pb-1">
-        <HostSwitcher hostId={hostId} rail={rail} />
-      </div>
       <ScrollArea>
-        {hostId && <HostNav hostId={hostId} rail={rail} mark={mark} />}
-        <nav aria-label="Main">
-          {loose.length > 0 && (
-            <>
-              <GroupLabel rail={rail}>Deployment</GroupLabel>
-              <ul className="space-y-px">
-                {loose.map((i) => (
-                  <NavItem key={i.label} to={i.to} end={i.end} active={mark(i)} icon={i.icon} label={i.label} rail={rail} />
-                ))}
-              </ul>
-            </>
-          )}
-          <GroupLabel rail={rail}>{adminGroup.label}</GroupLabel>
-          <ul className="space-y-px">
-            {admin
-              .filter((i) => i.to !== "/settings")
-              .map((i) => (
-                <NavItem key={i.label} to={i.to} end={i.end} active={mark(i)} icon={i.icon} label={i.label} rail={rail} />
-              ))}
+        <nav aria-label="All hosts">
+          <ul>
+            <NavItem to={hostsSection.to} end icon={hostsSection.icon} label={hostsSection.label} rail={rail} />
           </ul>
         </nav>
-      </ScrollArea>
-      <div className="shrink-0 border-t border-shell-line py-2 low:py-1">
-        <nav aria-label="Settings">
-          <ul>
-            {settings.map((i) => (
-              <NavItem key={i.label} to={i.to} active={inSettings} icon={i.icon} label={i.label} rail={rail} />
+        {hostId && (
+          <div className={`my-2 rounded-lg border border-shell-line low:my-1 ${rail ? "" : "bg-shell-2/40 p-1.5 low:p-1"}`}>
+            <div className={`border-b border-shell-line ${rail ? "" : "-mx-1.5 mb-1.5 px-1.5 pb-1 low:-mx-1 low:mb-1 low:px-1"}`}>
+              <HostSwitcher hostId={hostId} rail={rail} />
+            </div>
+            <HostNav hostId={hostId} rail={rail} />
+          </div>
+        )}
+        <nav aria-label="Main">
+          <GroupLabel rail={rail}>{adminGroup.label}</GroupLabel>
+          <ul className="space-y-px">
+            {admin.map((i) => (
+              <NavItem key={i.label} to={i.to} end={i.end} active={mark(i)} icon={i.icon} label={i.label} rail={rail} />
             ))}
           </ul>
         </nav>
-        <div className={`mt-1 flex items-center ${rail ? "justify-center" : "min-h-8 justify-between pl-3"}`}>
-          {!rail && <p className="figures truncate text-xs text-shell-idle">{version && `${APP_NAME} ${version}`}</p>}
-          {onToggle && (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
-              title={rail ? "Expand sidebar" : "Collapse sidebar"}
-              className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-shell-muted hover:bg-shell-2 hover:text-shell-fg"
-            >
-              <Toggle aria-hidden="true" className="size-4" strokeWidth={1.75} />
-            </button>
-          )}
-        </div>
+      </ScrollArea>
+      <div className={`flex shrink-0 items-center border-t border-shell-line py-1.5 low:py-0.5 ${rail ? "justify-center" : "min-h-10 justify-between pl-3 low:min-h-9"}`}>
+        {!rail && <p className="figures truncate text-xs text-shell-muted">{version && `${APP_NAME} ${version}`}</p>}
+        {onToggle && (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+            title={rail ? "Expand sidebar" : "Collapse sidebar"}
+            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-shell-muted hover:bg-shell-2 hover:text-shell-fg"
+          >
+            <Toggle aria-hidden="true" className="size-4" strokeWidth={1.75} />
+          </button>
+        )}
       </div>
     </div>
   );

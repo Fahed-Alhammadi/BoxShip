@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+**A new, familiar look: the host and its pages in one box, a dashboard of tiles, and lists with their actions in view.**
+
+### Changed
+
+- **The menu starts with the host.** The host in view and all its pages stand in one box, with the way to all hosts above it and
+  Administration below it. Registries moved to Administration, and Settings is the last entry there.
+- **The Overview page is now the Dashboard.** It starts with what the host is and how busy it is, then a tile each for stacks,
+  containers, updates, images, volumes, networks, published ports and GPUs. A click on a tile opens its list.
+- **Start, Stop, Restart and Remove always show above a list** and switch on when you tick rows.
+- **Logs, details, stats and the console are one click away in every row** of the Containers list. A click on a stack's name there
+  shows only that stack.
+- **Long lists have pages:** 10, 25 or 50 rows, or all of them. BoxShip remembers the number on this device. A container with a
+  problem on another page is mentioned above the list.
+- The Containers list is one plain list at first, with a column for the stack. Filters → Group by stack brings the groups back.
+- States are coloured labels: green runs, amber waits, red is stopped or in trouble.
+- The actions of a container or a stack have a panel of their own, which stays in view while you scroll.
+- New colours in light and dark, and a new typeface (Figtree).
+
 ## 1.22.0 (2026-12-24)
 
 **Pages that follow what happens, and a new look.**

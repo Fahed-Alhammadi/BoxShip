@@ -23,59 +23,48 @@ export interface Stat {
   chart?: ReactNode;
 }
 
-const figure = {
-  shell: { warn: "text-shell-warn", bad: "text-shell-bad" },
-  plain: { warn: "text-warn", bad: "text-bad" },
-} as const;
+const figure = { warn: "text-warn", bad: "text-bad" } as const;
 
-/**
- * A few live figures side by side in one panel. `look="shell"` is the
- * navy instrument strip: once per page at most, at the top. `plain` is the
- * same on a normal surface.
- */
+/** A few live figures side by side in one panel. With `inside` it is a part of a panel: a line above it, no frame of its own. */
 export function StatStrip({
   label,
   stats,
-  look = "plain",
+  inside = false,
   stale = false,
   footer,
 }: {
   /** Accessible name of the strip. */
   label: string;
   stats: readonly Stat[];
-  look?: "shell" | "plain";
+  inside?: boolean;
   /** Old values (the host is away): drawn quieter. */
   stale?: boolean;
   footer?: ReactNode;
 }) {
-  const shell = look === "shell";
-  const muted = shell ? "text-shell-muted" : "text-muted";
-  const line = shell ? "border-shell-line" : "border-line";
-  const ground = shell ? "bg-shell" : "bg-surface";
   return (
-    <section aria-label={label} className={`overflow-hidden rounded-lg border ${line} ${shell ? "text-shell-fg [--focus:var(--shell-accent)]" : ""}`}>
+    <section aria-label={label} className={`overflow-hidden border-line ${inside ? "rounded-b-lg border-t" : "rounded-lg border"}`}>
       {/* The gaps are the lines between the figures, whatever the number of columns. */}
-      <dl className={`grid grid-cols-2 gap-px ${shell ? "bg-shell-line" : "bg-line"} ${stats.length > 2 ? "lg:grid-cols-4" : ""}`}>
+      <dl className={`grid grid-cols-2 gap-px bg-line ${stats.length > 2 ? "lg:grid-cols-4" : ""}`}>
         {stats.map((s) => (
-          <div key={s.label} className={`flex min-w-0 flex-col ${ground}`}>
-            <dt className={`flex items-baseline justify-between gap-2 px-4 pt-3 text-xs ${muted}`}>
+          <div key={s.label} className="flex min-w-0 flex-col bg-surface">
+            <dt className="flex items-baseline justify-between gap-2 px-4 pt-3 text-xs text-muted">
               <span>{s.label}</span>
             </dt>
             <dd className="flex min-w-0 flex-1 flex-col">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 pb-2">
                 {s.value === null ? (
-                  <span className={`py-1.5 text-sm ${muted}`}>Not measured</span>
+                  <span className="py-1.5 text-sm text-muted">Not measured</span>
                 ) : (
-                  <span className={`figures text-2xl font-semibold whitespace-nowrap sm:text-4xl ${stale ? muted : s.tone ? figure[look][s.tone] : ""}`}>{s.value}</span>
+                  <span className={`figures text-2xl font-semibold whitespace-nowrap sm:text-4xl ${stale ? "text-muted" : s.tone ? figure[s.tone] : ""}`}>{s.value}</span>
                 )}
-                {s.detail && <span className={`figures text-xs ${muted}`}>{s.detail}</span>}
+                {s.detail && <span className="figures text-xs text-muted">{s.detail}</span>}
               </div>
-              {s.chart && <div className={`mt-auto ${shell ? "text-shell-accent" : "text-chart-1"} ${stale ? "opacity-50" : ""}`}>{s.chart}</div>}
+              {s.chart && <div className={`mt-auto text-chart-1 ${stale ? "opacity-50" : ""}`}>{s.chart}</div>}
             </dd>
           </div>
         ))}
       </dl>
-      {footer && <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-4 py-1.5 text-xs ${line} ${ground} ${muted}`}>{footer}</div>}
+      {footer && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line bg-surface px-4 py-1.5 text-xs text-muted">{footer}</div>}
     </section>
   );
 }

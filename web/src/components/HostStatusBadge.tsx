@@ -14,11 +14,11 @@ export function hostStatusLabel(status: HostStatus): string {
   return look[status]?.label ?? status;
 }
 
-/** The host's status as a badge: Online, Unreachable, Offline, Pending or Refused. `chip` puts it on a soft fill. */
-export function HostStatusBadge({ status, chip = false }: { status: HostStatus; chip?: boolean }) {
+/** The host's status as a badge: Online, Unreachable, Offline, Pending or Refused. */
+export function HostStatusBadge({ status }: { status: HostStatus }) {
   const l = look[status] ?? { tone: "idle" as Tone, label: status };
   return (
-    <Badge tone={l.tone} chip={chip}>
+    <Badge tone={l.tone}>
       {l.label}
     </Badge>
   );

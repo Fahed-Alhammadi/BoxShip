@@ -50,7 +50,7 @@ const cargo = piles
   .flatMap((pile, col) => pile.map((fill, row) => box(740 + col * (BOX.w + BOX.gap), quay - (row + 1) * (BOX.h + BOX.gap) + 3, fill)))
   .join("");
 // The list of hosts in 32-hosts-dark, in CSS pixels of the 1440 px wide screenshot.
-const list = { x: 256, y: 140, w: 1160, h: 268 };
+const list = { x: 264, y: 142, w: 1152, h: 266 };
 const k = 1136 / list.w; // the header is a little narrower than the list
 await draw(
   `<style>
@@ -71,10 +71,10 @@ svg{position:absolute;inset:0}
 
 // ---- Features: x, y, width and height of the part worth showing, in CSS pixels.
 const cuts = [
-  ["04-containers", "containers", 256, 140, 1160, 510],
+  ["04-containers", "containers", 256, 132, 1168, 614],
   ["64-update-review", "updates", 320, 190, 800, 520],
   ["35-stack-editor", "stacks", 256, 424, 640, 447],
-  ["43-host-metrics", "resources", 240, 126, 1192, 520],
+  ["43-host-metrics", "resources", 256, 131, 1168, 512],
 ];
 for (const [name, file, x, y, w, h] of cuts) {
   await draw(

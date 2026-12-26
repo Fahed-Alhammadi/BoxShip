@@ -69,7 +69,7 @@ export function UpdatesHistory({
                     <li key={`${it.kind}:${it.target}:${i}`} className="text-xs">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="font-medium text-fg">{it.target}</span>
-                        <Badge chip tone={l.tone} icon={l.icon}>{it.status === "rolled-back" ? "Restored" : l.label}</Badge>
+                        <Badge tone={l.tone} icon={l.icon}>{it.status === "rolled-back" ? "Restored" : l.label}</Badge>
                         {needsLook(it) && (
                           <button
                             type="button"

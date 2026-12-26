@@ -1,13 +1,14 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { ChevronDown, CircleCheck, RefreshCw } from "lucide-react";
+import { Box, Cable, ChevronDown, CircleCheck, Cpu, HardDrive, HeartPulse, Layers, Network, Package, Pause, Play, RefreshCw, Server, Square, type LucideProps } from "lucide-react";
 import { useContainerList } from "../api/containers";
 import { useImages } from "../api/images";
 import { useDiskUsage, useHost, useMeasureDiskUsage, useOverview, type DiskUsage, type DiskUsageRow, type HostInfo } from "../api/hosts";
 import { refreshAll } from "../api/refresh";
 import { useStacks } from "../api/stacks";
 import { useLive } from "../api/live";
+import { useMetricsSummary } from "../api/metrics";
 import type { Host } from "../api/types";
 import { useHostUpdateJobs, useUpdatesSummary } from "../api/updates";
 import { formatBytes, formatClock, sentenceCase } from "../format";
@@ -19,69 +20,164 @@ import { lastSeenText } from "../components/HostStatusBadge";
 import { useHostAway } from "../components/hostAway";
 import { LoadFailed, useLoadFailed } from "../components/LoadFailed";
 import { concerns } from "../components/concerns";
+import { RoundIcon } from "../components/ListHead";
 import { jobLook, jobTitle } from "../components/updates/shared";
 import { UpdateJobDialog } from "../components/updates/UpdateJobDialog";
 import { Button, Card, ErrorBanner, Facts, LineSkeleton, NotRefreshed, PageHeader, panelClass, Pill, Skeleton, table } from "../components/ui";
 import { publishedBindings } from "./ports/bindings";
 
-/** "Docker Engine 29.1 · Ubuntu 24.04 LTS · Local socket": what answers on this host and how BoxShip reaches it. */
-export function engineLine(info: Pick<HostInfo, "serverVersion" | "os"> | undefined, host: Pick<Host, "kind" | "agent" | "engine"> | undefined): string {
-  const version = info?.serverVersion || host?.engine?.version;
-  const os = info?.os || "";
-  const via = host?.kind === "local" ? "Local socket" : host?.kind === "agent" ? `Agent${host.agent?.version ? ` ${host.agent.version}` : ""}` : "";
-  return [version ? `Docker Engine ${version}` : "", os, via].filter(Boolean).join(" · ");
+/** How BoxShip reaches the host: "Local socket", "Agent 1.22.0". */
+export function connectionText(host: Pick<Host, "kind" | "agent"> | undefined): string {
+  return host?.kind === "local" ? "Local socket" : host?.kind === "agent" ? `Agent${host.agent?.version ? ` ${host.agent.version}` : ""}` : "";
 }
 
-/** What the counts will say, about as wide: holds their place until every number is known. */
-const COUNTS_TO_COME = ["running", "stopped", "images", "unused", "published ports", "networks", "volumes", "updates ready"];
+/** What the host is, how BoxShip reaches it, and how busy it is now. */
+function HostInfoPanel({ hostId, host, info, online }: { hostId: string; host: Host | undefined; info: HostInfo | undefined; online: boolean }) {
+  const version = info?.serverVersion || host?.engine?.version;
+  const size = info ? [`${info.cpus} CPUs`, `${formatBytes(info.memTotal)} of memory`].join(", ") : "";
+  return (
+    <Card as="h3" flush icon={Server} title="Host info">
+      <div className="px-4 py-3">
+        {(!info || !host) && online ? (
+          <div aria-hidden="true" className="space-y-1.5">
+            {[0, 1, 2, 3].map((i) => (
+              <LineSkeleton key={i} className="w-72 max-w-full" />
+            ))}
+          </div>
+        ) : (
+          <Facts
+            known
+            rows={[
+              ["Host", host && (size ? `${host.name}, ${size}` : host.name)],
+              ["System", info && [info.os, info.arch].filter(Boolean).join(", ")],
+              ["Engine", version && `Docker ${version}`],
+              ["Connection", connectionText(host)],
+            ]}
+          />
+        )}
+      </div>
+      <LiveStrip hostId={hostId} online={host?.status === "online"} cpus={info?.cpus} />
+    </Card>
+  );
+}
 
-/** What the host holds, as one line of links: containers by state, images, ports, networks, volumes, updates. */
-function Counts({ hostId, base }: { hostId: string; base: string }) {
+/** One kind of thing on the host: how many, and beside it what is worth knowing. The whole tile leads to the list, its small lines to parts of it. */
+interface TileData {
+  to: string;
+  icon: ComponentType<LucideProps>;
+  /** null = not known. */
+  n: number | null;
+  one: string;
+  many: string;
+  notes?: { text: string; to?: string; tone?: "ok" | "bad" | "warn" | "accent"; icon?: ComponentType<LucideProps> }[];
+}
+
+const noteTone = { ok: "text-ok", bad: "text-bad", warn: "text-warn", accent: "text-accent" } as const;
+
+function Tile({ to, icon, n, one, many, notes = [] }: TileData) {
+  return (
+    <li className={`relative flex min-h-22 items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:border-accent max-sm:flex-col max-sm:items-start ${panelClass}`}>
+      <RoundIcon icon={icon} size="lg" />
+      <Link to={to} className="min-w-0 flex-1 text-sm text-muted after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent">
+        <span className="figures block text-2xl leading-7 font-bold text-fg">{n ?? "—"}</span> {n === 1 ? one : many}
+      </Link>
+      {notes.length > 0 && (
+        <ul className="figures shrink-0 text-xs text-muted">
+          {notes.map((t) => {
+            const inner = (
+              <>
+                {t.icon && <t.icon aria-hidden="true" className={`size-3 shrink-0 ${t.tone ? noteTone[t.tone] : ""}`} strokeWidth={2.25} />}
+                {t.text}
+              </>
+            );
+            return (
+              <li key={t.text}>
+                {t.to ? (
+                  <Link to={t.to} className="relative z-[1] flex min-h-6 items-center gap-1.5 hover:text-fg hover:underline lg:min-h-5">
+                    {inner}
+                  </Link>
+                ) : (
+                  <span className="flex items-center gap-1.5">{inner}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+const TILES_TO_COME = 8;
+
+/** What the host holds, as tiles: stacks, containers by state, updates, images, volumes, networks, ports, GPUs. */
+function Tiles({ hostId, base }: { hostId: string; base: string }) {
   const overview = useOverview(hostId);
-  const { data } = overview;
+  const info = overview.data?.info;
   const list = useContainerList(hostId, { refetchInterval: 15_000 });
   const images = useImages(hostId);
+  const stacks = useStacks(hostId);
   const updates = useUpdatesSummary();
-  const up = updates.data?.hosts.find((h) => h.hostId === hostId);
+  const ready = updates.data?.hosts.find((h) => h.hostId === hostId)?.available;
+  const gpus = useMetricsSummary().data?.hosts?.find((h) => h?.hostId === hostId)?.gpus ?? 0;
+  const grid = "grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4";
 
-  if (overview.isPending || list.isPending || images.isPending || updates.isPending)
+  // All at once: tiles that change their width one by one would jump.
+  if (overview.isPending || list.isPending || images.isPending || stacks.isPending || updates.isPending)
     return (
-      <ul aria-hidden="true" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        {COUNTS_TO_COME.map((w) => (
-          <li key={w} className="flex min-h-8 items-center lg:min-h-6">
-            <span className="animate-pulse rounded-sm bg-idle-bg leading-4 text-transparent select-none">00 {w}</span>
-          </li>
+      <div aria-hidden="true" className={grid}>
+        {Array.from({ length: TILES_TO_COME }, (_, i) => (
+          <div key={i} className={`flex min-h-22 items-center gap-4 px-4 max-sm:min-h-32 ${panelClass}`}>
+            <Skeleton className="size-12 !rounded-full" />
+            <Skeleton className="h-4 w-16" />
+          </div>
         ))}
-      </ul>
+      </div>
     );
 
-  const items: { to: string; n: number; what: string; accent?: boolean }[] = [];
-  if (data) {
-    const { running, paused, stopped } = data.info;
-    items.push({ to: `${base}/containers?state=running`, n: running, what: "running" });
-    if (paused > 0) items.push({ to: `${base}/containers?state=paused`, n: paused, what: "paused" });
-    items.push({ to: `${base}/containers?state=stopped`, n: stopped, what: "stopped" });
-    items.push({ to: `${base}/images`, n: data.info.images, what: data.info.images === 1 ? "image" : "images" });
-  }
-  if (Array.isArray(images.data)) items.push({ to: `${base}/images`, n: images.data.filter((i) => !i.inUse).length, what: "unused" });
-  if (Array.isArray(list.data)) {
-    const n = publishedBindings(list.data).length;
-    items.push({ to: `${base}/ports`, n, what: n === 1 ? "published port" : "published ports" });
-  }
-  if (data) {
-    items.push({ to: `${base}/networks`, n: data.networks, what: data.networks === 1 ? "network" : "networks" });
-    items.push({ to: `${base}/volumes`, n: data.volumes, what: data.volumes === 1 ? "volume" : "volumes" });
-  }
-  if (up && up.available > 0) items.push({ to: `${base}/updates?show=updates`, n: up.available, what: up.available === 1 ? "update ready" : "updates ready", accent: true });
-  if (items.length === 0) return null;
+  const containers = Array.isArray(list.data) ? list.data : null;
+  const healthy = containers?.filter((c) => c.state === "running" && c.status.includes("(healthy)")).length ?? 0;
+  const imageList = Array.isArray(images.data) ? images.data : null;
+  const unused = imageList?.filter((i) => !i.inUse).length ?? 0;
+  const own = Array.isArray(stacks.data?.stacks) ? stacks.data.stacks : [];
+  const external = Array.isArray(stacks.data?.external) ? stacks.data.external : [];
+  const stacksUp = [...own, ...external].filter((s) => s.status === "running").length;
+  const at = (state: string) => `${base}/containers?state=${state}`;
+  const tiles: TileData[] = [
+    { to: `${base}/stacks`, icon: Layers, n: stacks.data ? own.length + external.length : null, one: "stack", many: "stacks", notes: stacksUp > 0 ? [{ text: `${stacksUp} running` }] : [] },
+    {
+      to: `${base}/containers`,
+      icon: Box,
+      n: info ? info.running + info.paused + info.stopped : (containers?.length ?? null),
+      one: "container",
+      many: "containers",
+      notes: info
+        ? [
+            { text: `${info.running} running`, to: at("running"), tone: "ok" as const, icon: Play },
+            ...(info.paused > 0 ? [{ text: `${info.paused} paused`, to: at("paused"), tone: "warn" as const, icon: Pause }] : []),
+            { text: `${info.stopped} stopped`, to: at("stopped"), tone: "bad" as const, icon: Square },
+            ...(healthy > 0 ? [{ text: `${healthy} healthy`, to: `${base}/containers?health=healthy`, tone: "ok" as const, icon: HeartPulse }] : []),
+          ]
+        : [],
+    },
+    { to: `${base}/updates${ready ? "?show=updates" : ""}`, icon: RefreshCw, n: ready ?? null, one: "update", many: "updates", notes: ready === undefined ? [] : [{ text: ready > 0 ? "Ready to install" : "Up to date" }] },
+    {
+      to: `${base}/images`,
+      icon: Package,
+      n: info?.images ?? imageList?.length ?? null,
+      one: "image",
+      many: "images",
+      notes: imageList ? [{ text: `${unused} unused` }] : [],
+    },
+    { to: `${base}/volumes`, icon: HardDrive, n: overview.data?.volumes ?? null, one: "volume", many: "volumes" },
+    { to: `${base}/networks`, icon: Network, n: overview.data?.networks ?? null, one: "network", many: "networks" },
+    { to: `${base}/ports`, icon: Cable, n: containers ? publishedBindings(containers).length : null, one: "published port", many: "published ports" },
+    ...(gpus > 0 ? [{ to: `${base}/gpus`, icon: Cpu, n: gpus, one: "GPU", many: "GPUs" }] : []),
+  ];
   return (
-    <ul aria-label="On this host" className="figures flex flex-wrap gap-x-5 gap-y-1 text-sm">
-      {items.map((i) => (
-        <li key={i.what}>
-          <Link to={i.to} className={`inline-flex min-h-8 items-center gap-1 hover:underline lg:min-h-6 ${i.accent ? "font-medium text-accent" : "text-muted hover:text-fg"}`}>
-            <span className={i.accent ? "" : "font-semibold text-fg"}>{i.n}</span> {i.what}
-          </Link>
-        </li>
+    <ul aria-label="On this host" className={grid}>
+      {tiles.map((t) => (
+        <Tile key={t.many} {...t} />
       ))}
     </ul>
   );
@@ -269,6 +365,7 @@ function DiskUse({ hostId }: { hostId: string }) {
     <Card
       as="h3"
       flush
+      icon={HardDrive}
       title="Storage"
       actions={
         <Button onClick={() => measure.mutate()} disabled={q.isFetching || measure.isPending || away}>
@@ -374,7 +471,6 @@ export function HostOverviewPage() {
   const { data, error, dataUpdatedAt, isFetching, refetch } = useOverview(hostId);
   const online = !host || host.status === "online";
   const seen = lastSeenText(host);
-  const line = engineLine(data?.info, host);
   // Changes show by themselves: only while they do not, the page says how old it is and offers to read it again.
   const live = useLive();
   const cut = live.state === "reconnecting" && !live.connecting;
@@ -382,25 +478,8 @@ export function HostOverviewPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Overview"
-        description={
-          (!data || !host) && !error && online ? (
-            // Two lines on a phone, like the text.
-            <div className="max-sm:h-10">
-              <LineSkeleton className="w-72 max-w-full" />
-            </div>
-          ) : (
-            <>
-              {line}
-              {!online && (
-                <>
-                  {line && " · "}
-                  {seen ? `Offline, ${seen.charAt(0).toLowerCase()}${seen.slice(1)}` : sentenceCase(host?.status ?? "offline")}
-                </>
-              )}
-            </>
-          )
-        }
+        title="Dashboard"
+        description={online ? undefined : seen ? `Offline, ${seen.charAt(0).toLowerCase()}${seen.slice(1)}` : sentenceCase(host?.status ?? "offline")}
         actions={
           cut && (
             <>
@@ -416,14 +495,14 @@ export function HostOverviewPage() {
       {/* A host that is away is explained by the banner above the page. */}
       {data ? <NotRefreshed error={error} at={dataUpdatedAt} /> : error && online && (
         <ErrorBanner>
-          Could not load the overview: {error.message}.{" "}
+          Could not load the dashboard: {error.message}.{" "}
           <button type="button" className="cursor-pointer font-medium underline" onClick={() => void refetch()}>
             Try again
           </button>
         </ErrorBanner>
       )}
-      <LiveStrip hostId={hostId} online={host?.status === "online"} cpus={data?.info.cpus} />
-      <Counts hostId={hostId} base={base} />
+      <HostInfoPanel hostId={hostId} host={host} info={data?.info} online={online && !error} />
+      <Tiles hostId={hostId} base={base} />
       {/* Two columns that end where they end. Below 1280 px they fall apart and the order is: what is wrong, stacks, activity, storage, engine. */}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-4 max-xl:contents xl:col-span-2">

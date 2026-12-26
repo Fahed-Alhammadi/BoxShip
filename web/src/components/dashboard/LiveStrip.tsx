@@ -59,7 +59,7 @@ export function HourTrace({
 }
 
 /**
- * The instruments at the top of the host overview: CPU, memory, disk and
+ * The figures in the dashboard's Host info panel: CPU, memory, disk and
  * network now, each with its last hour. Figures come from the live socket and,
  * until it answers, from the last stored sample. What is not measured says so.
  */
@@ -170,7 +170,7 @@ export function LiveStrip({ hostId, online, cpus }: { hostId: string; online: bo
   return (
     <div className="space-y-2">
       <StatStrip
-        look="shell"
+        inside
         label="Host resources"
         stats={stats}
         stale={!online}
@@ -179,14 +179,18 @@ export function LiveStrip({ hostId, online, cpus }: { hostId: string; online: bo
             <span>{off ? "" : note}</span>
             <Link
               to={`/hosts/${encodeURIComponent(hostId)}/metrics`}
-              className="-my-1.5 inline-flex min-h-10 items-center font-medium text-shell-accent hover:underline lg:my-0 lg:min-h-0"
+              className="-my-1.5 inline-flex min-h-10 items-center font-medium text-accent hover:underline lg:my-0 lg:min-h-0"
             >
               Resources
             </Link>
           </>
         }
       />
-      {off && <HistoryOffNote compact />}
+      {off && (
+        <div className="px-4 pb-3">
+          <HistoryOffNote compact />
+        </div>
+      )}
       <ProcHintInline notes={row?.notes} />
     </div>
   );

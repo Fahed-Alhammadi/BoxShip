@@ -7,7 +7,10 @@ import { noteReachable, resetLive, setStreamPhase } from "../../api/live";
 import { ContainersPage } from "./ContainersPage";
 import { jsonResponse, mockFetch, renderWithProviders, setVisibility } from "../../test-utils";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 const base = { image: "img", status: "", created: "2026-01-01T00:00:00Z", composeProject: "" };
 const containers = [
@@ -157,7 +160,12 @@ describe("ContainersPage", () => {
     mockFetch(() => jsonResponse(200, more));
     renderPage();
     const web = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
-    expect(within(web).getByText("shop")).toBeInTheDocument();
+    // One plain list at first, with the stack in a column of its own.
+    expect(within(web).getByRole("button", { name: "shop" })).toBeInTheDocument();
+    expect(screen.queryByText("Single containers")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Group by stack" }));
+    expect(within(screen.getByRole("link", { name: "web" }).closest("tr")!).getByText("shop")).toBeInTheDocument();
     const sections = screen.getAllByRole("columnheader").filter((h) => h.getAttribute("scope") === "colgroup");
     expect(sections.map((h) => h.textContent)).toEqual(["blog1 of 2 running containers", "Single containers2 of 3 running containers"]);
     // Health and state are one word, an exit code belongs to it.
@@ -166,6 +174,43 @@ describe("ContainersPage", () => {
     // The line counts the whole stack, also what the filter hides.
     await userEvent.click(screen.getByRole("checkbox", { name: "Only running" }));
     expect(sections[0]).toHaveTextContent("blog1 of 2 running");
+  });
+
+  it("shows ten rows a page, says when a problem is on another one, and remembers another number", async () => {
+    const many = Array.from({ length: 23 }, (_, i) => ({ ...containers[1], id: `n${i}`, name: `box-${i}`, ...(i === 22 ? { state: "exited", status: "Exited (1) 5 minutes ago" } : {}) }));
+    mockFetch(() => jsonResponse(200, many));
+    renderPage();
+    const user = userEvent.setup();
+    expect(await screen.findByRole("link", { name: "box-9" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "box-10" })).not.toBeInTheDocument();
+    expect(screen.getByText("1 to 10 of 23")).toBeInTheDocument();
+    expect(screen.getByText("1 with a problem on another page")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    // Only what is in view is ticked.
+    await user.click(screen.getByRole("checkbox", { name: "Select all containers" }));
+    expect(screen.getByRole("group", { name: "Selected items" })).toHaveTextContent("10 containers selected");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("group", { name: "Selected items" })).not.toHaveTextContent("selected");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("21 to 23 of 23")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+    // A search starts at the first page again.
+    await user.type(screen.getByRole("searchbox", { name: "Search containers" }), "box-1");
+    expect(await screen.findByText("1 to 10 of 11")).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Rows per page" }), "All");
+    expect(screen.getByText("1 to 11 of 11")).toBeInTheDocument();
+    expect(localStorage.getItem("boxship-rows-per-page")).toBe("0");
+    localStorage.removeItem("boxship-rows-per-page");
+  });
+
+  it("has logs, details, stats and the console of a container one press away", async () => {
+    mockFetch(() => jsonResponse(200, containers));
+    renderPage();
+    const web = within((await screen.findByRole("link", { name: "web" })).closest("tr")!);
+    expect(web.getByRole("button", { name: "Logs" })).toBeEnabled();
+    expect(web.getByRole("link", { name: "Details" })).toHaveAttribute("href", "/hosts/local/containers/a1");
+    expect(web.getByRole("link", { name: "Stats" })).toHaveAttribute("href", "/hosts/local/containers/a1?tab=stats");
+    expect(web.getByRole("link", { name: "Console" })).toHaveAttribute("href", "/hosts/local/containers/a1?tab=console");
   });
 
   it("links names to the detail page and offers Create container", async () => {

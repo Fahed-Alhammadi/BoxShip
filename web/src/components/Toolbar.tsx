@@ -1,13 +1,14 @@
 import { createContext, useLayoutEffect, useRef, type ReactNode } from "react";
 
-/** True inside a Toolbar's bulk slot: BulkBar then draws itself as a bar in place, not floating. */
+/** True inside a Toolbar's bulk slot: BulkBar then stands in the row, not floating. */
 export const InToolbar = createContext(false);
 
 /**
  * The row above a list: search first, then filters, inside the list's panel.
- * It stays under the top bar while the list scrolls. `bulk` (a BulkBar) lies
- * over the tools in the same cell once rows are ticked, so the list below
- * never moves; on a phone the bar then sticks too. `end` sits at the right.
+ * It stays under the top bar while the list scrolls. `bulk` (a BulkBar) holds
+ * the actions for ticked rows at the right: always there, off while no row is
+ * ticked, so the list below never moves; on a phone the row then sticks too.
+ * `end` stands before it.
  */
 export function Toolbar({ bulk, end, children }: { bulk?: ReactNode; end?: ReactNode; children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -27,17 +28,13 @@ export function Toolbar({ bulk, end, children }: { bulk?: ReactNode; end?: React
     <div
       ref={bar}
       data-testid="toolbar"
-      className="group/toolbar top-12 z-[12] grid rounded-t-lg border-b border-line bg-surface max-lg:has-data-bulk:sticky lg:sticky"
+      className="top-12 z-[12] flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 first:rounded-t-lg max-lg:has-data-bulk-on:sticky sm:px-4 lg:sticky"
     >
-      <div className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 sm:px-4 group-has-data-bulk/toolbar:invisible">
-        {children}
-        {end && <div className="ml-auto flex items-center gap-2">{end}</div>}
+      {children}
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden max-sm:w-full">
+        {end}
+        {bulk && <InToolbar.Provider value={true}>{bulk}</InToolbar.Provider>}
       </div>
-      {bulk && (
-        <div className="col-start-1 row-start-1 grid min-w-0 empty:hidden">
-          <InToolbar.Provider value={true}>{bulk}</InToolbar.Provider>
-        </div>
-      )}
     </div>
   );
 }

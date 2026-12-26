@@ -1,23 +1,22 @@
 import { Fragment, useCallback, useId, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, ComponentType, InputHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router";
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, X, type LucideProps } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, CircleAlert, CircleCheck, ListFilter, LoaderCircle, Search, Wrench, X, type LucideProps } from "lucide-react";
 import { useDismiss } from "./useDismiss";
 import { headingAbove, useFocusOnLeave } from "./useFocusOnLeave";
 import { useLive } from "../api/live";
 import { formatClock, formatDate, formatDay, formatExact, sentenceCase } from "../format";
 import { useHostAway } from "./hostAway";
+import { RoundIcon } from "./ListHead";
 
-/**
- * A state that is fine (ok, idle) is a coloured dot and word with no chip;
- * only a state that needs attention (warn, bad) sits on a soft fill, so a
- * long list of "Running" stays quiet and the one "Unhealthy" stands out.
- */
+/** Every state is a label on a soft fill of its colour: green runs, amber waits, red is stopped or in trouble. */
 const tones = {
-  ok: "border-transparent px-0 font-medium text-ok",
-  warn: "border-transparent bg-warn-bg px-2 font-medium text-warn",
-  bad: "border-transparent bg-bad-bg px-2 font-medium text-bad",
-  idle: "border-transparent px-0 font-medium text-muted",
+  ok: "bg-ok-bg text-ok",
+  warn: "bg-warn-bg text-warn",
+  bad: "bg-bad-bg text-bad",
+  /** Stopped on purpose: red like trouble, but its dot is a ring, not a filled mark. */
+  stopped: "bg-bad-bg text-bad",
+  idle: "bg-idle-bg text-muted",
 } as const;
 export type Tone = keyof typeof tones;
 
@@ -26,36 +25,24 @@ const dot: Record<Tone, string> = {
   ok: "rounded-full bg-current",
   warn: "rounded-[1px] bg-current",
   bad: "rotate-45 rounded-[1px] bg-current",
+  stopped: "rounded-full border-[1.5px] border-current",
   idle: "rounded-full border-[1.5px] border-idle",
 };
 
-/** The same states on a soft fill, for a status that stands alone (top bar, overview inventory). */
-const chips = {
-  ok: "border-transparent bg-ok-bg px-2 font-medium text-ok",
-  warn: tones.warn,
-  bad: tones.bad,
-  idle: "border-transparent bg-idle-bg px-2 font-medium text-muted",
-} as const;
-
-/**
- * Status chip: the text carries the meaning, the dot and color reinforce it.
- * `chip` puts ok and idle states on a soft fill too.
- */
+/** Status label: the text carries the meaning, the dot and color reinforce it. */
 export function Badge({
   tone,
-  chip = false,
   icon: Icon,
   children,
 }: {
   tone: Tone;
-  chip?: boolean;
   /** A symbol in place of the dot (Healthy, Updated, Restored…). */
   icon?: ComponentType<LucideProps>;
   children: ReactNode;
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border text-xs leading-5 whitespace-nowrap ${(chip ? chips : tones)[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 text-xs leading-[1.375rem] font-medium whitespace-nowrap ${tones[tone]}`}
     >
       {Icon ? (
         <Icon aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
@@ -328,22 +315,22 @@ export function SaveBar({ show, note = "Unsaved changes", children }: { show: bo
   );
 }
 
-/** The look of every panel on a page: a surface with a hairline, 8 px corners, no shadow. */
+/** The look of every panel on a page: a surface with a hairline, 10 px corners, no shadow. */
 export const panelClass = "rounded-lg border border-line bg-surface";
 
 /** Classes for the data tables, so every list reads the same. Put the table in a TableFrame (TableFrame.tsx). */
 export const table = {
   wrap: `relative overflow-x-auto ${panelClass}`,
   table: "w-full text-left text-sm",
-  head: "border-b border-line text-xs text-muted",
+  head: "border-b border-line bg-bg text-xs text-muted",
   th: "h-9 px-3 font-medium whitespace-nowrap first:pl-4 last:pr-4",
   row: "border-b border-line last:border-0 hover:bg-surface-2/60",
   /** 40 px with one line of text; a second line makes the row taller. */
   td: "h-10 px-3 py-1.5 first:pl-4 last:pr-4",
   /** A slim line that names the rows below it (a stack, a type): put it on the row's one th. */
   section: "h-8 bg-surface-2 px-4 text-left text-xs font-normal text-muted",
-  /** The link on a row's own name: dark and medium, the accent only on hover. Links to other things stay accent. */
-  name: "font-medium text-fg hover:text-accent hover:underline",
+  /** The link on a row's own name: the heavier of the links in a row. */
+  name: "font-semibold text-accent hover:underline",
 } as const;
 
 /** A grey bar where text will be. Purely visual: say "Loading" beside it (SkeletonLines does). */
@@ -625,9 +612,9 @@ export interface HeaderFigure {
 
 /**
  * Header of a detail or form page: a small way back, the title with its
- * state (`badges`), a line under it (image, ID, path), live `figures` and the
- * actions on the right. With `sticky` it stays under the top bar while the
- * page scrolls (the subtitle and the figures give way on a phone).
+ * state (`badges`), a line under it (image, ID, path) and live `figures`. With
+ * `sticky` the actions get a panel of their own under it, which stays under
+ * the top bar while the page scrolls; else they stand at the right.
  */
 export function DetailHeader({
   back,
@@ -652,12 +639,10 @@ export function DetailHeader({
   oneAction?: boolean;
   as?: "h1" | "h2";
 }) {
-  return (
-    <div
-      className={`flex flex-wrap items-start justify-between gap-x-6 gap-y-3 ${oneAction ? "max-sm:flex-nowrap max-sm:gap-x-3" : ""} ${
-        sticky ? "sticky top-12 z-[13] -mx-4 -mt-4 border-b border-line bg-page px-4 py-3 sm:-mx-6 sm:px-6" : ""
-      }`}
-    >
+  // One symbol needs no panel of its own.
+  const panel = sticky && !oneAction && Boolean(actions);
+  const header = (
+    <div className={`flex flex-wrap items-start justify-between gap-x-6 gap-y-3 ${oneAction ? "max-sm:flex-nowrap max-sm:gap-x-3" : ""}`}>
       <div className="flex min-w-0 items-start gap-1.5">
         {back && (
           <Link
@@ -674,10 +659,10 @@ export function DetailHeader({
             <H className={`${pageTitleClass} [overflow-wrap:anywhere]`}>{title}</H>
             {badges}
           </div>
-          {subtitle && <div className={`text-sm [overflow-wrap:anywhere] text-muted ${sticky ? "max-sm:hidden" : ""}`}>{subtitle}</div>}
+          {subtitle && <div className="text-sm [overflow-wrap:anywhere] text-muted">{subtitle}</div>}
         </div>
       </div>
-      {(figures?.length || actions) && (
+      {(figures?.length || (actions && !panel)) && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {figures && figures.length > 0 && (
             <dl className={`flex items-center gap-5 ${sticky ? "max-md:hidden" : ""}`}>
@@ -689,19 +674,34 @@ export function DetailHeader({
               ))}
             </dl>
           )}
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          {actions && !panel && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
     </div>
+  );
+  if (!panel) return header;
+  return (
+    <>
+      {header}
+      <section aria-label="Actions" className={`sticky top-12 z-[13] flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 ${panelClass}`}>
+        <span className="flex items-center gap-3 max-sm:hidden">
+          <RoundIcon icon={Wrench} />
+          <span className="text-base font-semibold">Actions</span>
+        </span>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>
+      </section>
+    </>
   );
 }
 
 /**
  * A titled panel. `flush` drops the body padding (for a table that runs edge
- * to edge); `actions` sit at the right of the title row.
+ * to edge); `actions` sit at the right of the title row; `icon` stands on a
+ * round ground in front of the title.
  */
 export function Card({
   title,
+  icon,
   actions,
   flush,
   className = "",
@@ -709,6 +709,7 @@ export function Card({
   children,
 }: {
   title?: ReactNode;
+  icon?: ComponentType<LucideProps>;
   actions?: ReactNode;
   flush?: boolean;
   className?: string;
@@ -719,7 +720,12 @@ export function Card({
     <section className={`${panelClass} ${className}`}>
       {(title || actions) && (
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-1.5">
-          {title && <H className="text-base font-semibold">{title}</H>}
+          {title && (
+            <div className="flex min-w-0 items-center gap-3">
+              {icon && <RoundIcon icon={icon} />}
+              <H className="text-base font-semibold">{title}</H>
+            </div>
+          )}
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}

@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
-import { Cable, ExternalLink } from "lucide-react";
+import { Cable, ExternalLink, Network } from "lucide-react";
 import { useContainerList } from "../../api/containers";
 import { useHost } from "../../api/hosts";
 import { Badge, LineSkeleton, NotRefreshed, PageHeader, panelClass, SearchField, table, TableMessage } from "../../components/ui";
 import { LoadFailed, useLoadFailed } from "../../components/LoadFailed";
+import { ListHead } from "../../components/ListHead";
 import { TableFrame } from "../../components/TableFrame";
 import { sentenceCase } from "../../format";
 import { stateTone } from "../containers/containerState";
@@ -60,12 +61,12 @@ export function PortsPage() {
       {list.data && <NotRefreshed error={list.error} at={list.dataUpdatedAt} />}
 
       <section aria-labelledby="ports-published" className={panelClass}>
-        <div className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-4 py-1.5">
-          <h3 id="ports-published" className="text-base font-semibold">
-            Published on this host
-          </h3>
-          {!failed && <span className="figures text-xs text-muted">{shownPublished.length} {shownPublished.length === 1 ? "binding" : "bindings"}</span>}
-        </div>
+        <ListHead
+          id="ports-published"
+          icon={Cable}
+          title="Published on this host"
+          actions={!failed && <span className="figures text-xs text-muted">{shownPublished.length} {shownPublished.length === 1 ? "binding" : "bindings"}</span>}
+        />
         {failed ? (
           <LoadFailed q={list} what="ports" />
         ) : (
@@ -136,12 +137,12 @@ export function PortsPage() {
       {/* Not before the list above has its length: it would be pushed down. */}
       {!list.isPending && !failed && (
         <section aria-labelledby="ports-internal" className={panelClass}>
-          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-1.5">
-            <h3 id="ports-internal" className="text-base font-semibold">
-              Internal only
-            </h3>
-            <span className="text-xs text-muted">Exposed but not published: reachable from Docker networks only.</span>
-          </div>
+          <ListHead
+            id="ports-internal"
+            icon={Network}
+            title="Internal only"
+            actions={<span className="text-xs text-muted">Exposed but not published: reachable from Docker networks only.</span>}
+          />
           <TableFrame stackBelow={680}>
             <table className={table.table}>
               <thead className={table.head}>

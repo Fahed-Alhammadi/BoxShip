@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
+import { Layers } from "lucide-react";
 import { useContainerList } from "../../api/containers";
 import { useStacks } from "../../api/stacks";
 import type { Container } from "../../api/types";
@@ -59,6 +60,7 @@ export function StackPiles({ hostId }: { hostId: string }) {
     <Card
       as="h3"
       flush
+      icon={Layers}
       title="Stacks"
       actions={
         <Link to={`${base}/stacks`} className="text-sm text-accent hover:underline">

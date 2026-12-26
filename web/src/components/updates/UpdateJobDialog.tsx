@@ -216,7 +216,7 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
                       {it.target}
                       {it.error && <span className="ml-1 text-xs text-bad">({it.error})</span>}
                     </span>
-                    <Badge chip tone={l.tone} icon={l.icon}>{l.label}</Badge>
+                    <Badge tone={l.tone} icon={l.icon}>{l.label}</Badge>
                   </div>
                   {changes.length > 0 && (
                     <ul aria-label={`Changes of ${it.target}`} className="mt-0.5 ml-5 space-y-0.5">

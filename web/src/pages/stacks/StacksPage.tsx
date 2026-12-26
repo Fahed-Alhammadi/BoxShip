@@ -8,9 +8,10 @@ import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
 import { MenuLink, RowMenu } from "../../components/RowMenu";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
-import { Eye, FilePen, Play, Plus, RotateCw, Square, TriangleAlert, Layers } from "lucide-react";
+import { FolderOpen, Eye, FilePen, Play, Plus, RotateCw, Square, TriangleAlert, Layers } from "lucide-react";
 import { Badge, Button, ButtonLink, ErrorBanner, NotRefreshed, PageHeader, Pending, SearchField, table, IconLink, TableMessage, Notice, When, panelClass, LineSkeleton } from "../../components/ui";
 import { Toolbar } from "../../components/Toolbar";
+import { ListHead } from "../../components/ListHead";
 import { LoadFailed, useLoadFailed } from "../../components/LoadFailed";
 import { TableFrame } from "../../components/TableFrame";
 import { ProtectedBadge, SOURCES, StackStatusBadge } from "./shared";
@@ -135,19 +136,6 @@ export function StacksPage() {
             <LineSkeleton />
           )
         }
-        actions={
-          hostAwayKind(host) === "new" ? (
-            <Button variant="primary" disabled title={away}>
-              <Plus aria-hidden="true" />
-              New stack
-            </Button>
-          ) : (
-            <ButtonLink to={`${base}/_new`} variant="primary">
-              <Plus aria-hidden="true" />
-              New stack
-            </ButtonLink>
-          )
-        }
       />
 
       {notice && <Notice>{notice}</Notice>}
@@ -157,6 +145,23 @@ export function StacksPage() {
       {bulkNotice && <Notice>{bulkNotice}</Notice>}
 
       <section className={panelClass}>
+        <ListHead
+          icon={Layers}
+          title="Managed by BoxShip"
+          actions={
+            hostAwayKind(host) === "new" ? (
+              <Button variant="primary" disabled title={away}>
+                <Plus aria-hidden="true" />
+                New stack
+              </Button>
+            ) : (
+              <ButtonLink to={`${base}/_new`} variant="primary">
+                <Plus aria-hidden="true" />
+                New stack
+              </ButtonLink>
+            )
+          }
+        />
         {failed ? (
           <LoadFailed q={list} what="stacks" />
         ) : (
@@ -275,12 +280,13 @@ export function StacksPage() {
       </section>
 
       {!failed && (
-        <div className="space-y-3 pt-2">
-          <div className="space-y-0.5">
-            <h3 className="text-base font-semibold">External</h3>
-            <p className="text-sm text-muted">Compose stacks on this host that BoxShip does not manage.</p>
-          </div>
+        <div>
           <section className={panelClass}>
+            <ListHead
+              icon={FolderOpen}
+              title="External"
+              actions={<span className="text-xs text-muted">Compose stacks on this host that BoxShip does not manage.</span>}
+            />
             <TableFrame stackBelow={720}>
               <table className={table.table}>
                 <caption className="sr-only">External stacks</caption>

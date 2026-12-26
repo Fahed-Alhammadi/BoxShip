@@ -29,7 +29,7 @@ function whole(n: number | null | undefined, unit: string): string | null {
 }
 
 /** One GPU: what it is, and its readings now. A value it does not report says so; it is never shown as zero. */
-function Device({ d, ready, r, waiting, look }: { d: Gpu; ready: boolean; r: GpuReading | undefined; waiting: boolean; look: "shell" | "plain" }) {
+function Device({ d, ready, r, waiting }: { d: Gpu; ready: boolean; r: GpuReading | undefined; waiting: boolean }) {
   const memoryPercent = r?.memoryUsed != null && r.memoryTotal ? (r.memoryUsed / r.memoryTotal) * 100 : null;
   const value = (text: string | null) =>
     text === null ? <span className="text-sm font-normal">{waiting ? "Reading…" : "Not reported"}</span> : <Figure text={text} />;
@@ -66,7 +66,7 @@ function Device({ d, ready, r, waiting, look }: { d: Gpu; ready: boolean; r: Gpu
           </span>
         </div>
       </div>
-      <StatStrip look={look} label={`Readings of GPU ${d.index}`} stats={stats} footer={<span>{r ? "Read every 10 seconds while this page is open" : waiting ? "Reading the GPU…" : "No live readings"}</span>} />
+      <StatStrip label={`Readings of GPU ${d.index}`} stats={stats} footer={<span>{r ? "Read every 10 seconds while this page is open" : waiting ? "Reading the GPU…" : "No live readings"}</span>} />
     </li>
   );
 }
@@ -176,7 +176,7 @@ export function HostGpusPage() {
       {n > 0 && (
         <ul aria-label="Devices" className={`grid grid-cols-1 gap-6 ${n > 1 ? "xl:grid-cols-2" : ""}`}>
           {devices.map((d) => (
-            <Device key={d.uuid} d={d} ready={!!g?.available} r={readingOf(d)} waiting={waiting} look={n === 1 ? "shell" : "plain"} />
+            <Device key={d.uuid} d={d} ready={!!g?.available} r={readingOf(d)} waiting={waiting} />
           ))}
         </ul>
       )}

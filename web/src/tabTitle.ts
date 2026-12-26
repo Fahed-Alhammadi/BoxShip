@@ -23,7 +23,7 @@ export function useTabTitle(title: string): void {
 }
 
 const HOST_PAGES: Record<string, string> = {
-  "": "Overview",
+  "": "Dashboard",
   metrics: "Resources",
   gpus: "GPUs",
   events: "Activity",

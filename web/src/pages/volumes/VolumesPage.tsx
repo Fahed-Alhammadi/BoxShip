@@ -11,6 +11,8 @@ import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyVal
 import { Plus, Trash2, HardDrive } from "lucide-react";
 import { Button, ErrorBanner, inputClass, IconButton, FilterSelect, PageHeader, SearchField, SortTh, sortRows, useSort, TableMessage, When, table, LineSkeleton, NotRefreshed, panelClass, Pill, Notice } from "../../components/ui";
 import { Toolbar } from "../../components/Toolbar";
+import { ListHead } from "../../components/ListHead";
+import { Pager, usePager } from "../../components/Pager";
 import { LoadFailed, useLoadFailed } from "../../components/LoadFailed";
 import { TableFrame } from "../../components/TableFrame";
 import { useChangedRows } from "../../components/liveRows";
@@ -194,7 +196,7 @@ export function VolumesPage() {
 
   const [sort, onSort] = useSort<"name" | "driver" | "created" | "used">(["created", "used"]);
   const needle = search.trim().toLowerCase();
-  const rows = sortRows(
+  const found = sortRows(
     (list.data ?? []).filter((v) => {
       const used = v.usedBy.length > 0;
       if (useFilter === "used" && !used) return false;
@@ -205,6 +207,8 @@ export function VolumesPage() {
     { name: (v) => v.name, driver: (v) => v.driver, created: (v) => v.created, used: (v) => v.usedBy.length },
   );
   const page = `/hosts/${encodeURIComponent(hostId)}/volumes`;
+  const pager = usePager(found.length, JSON.stringify([search, useFilter, sort]));
+  const rows = found.slice(pager.from, pager.to);
   const ids = rows.map((v) => v.name);
   const selection = useSelection(ids);
   const rowFocus = useRowFocus(ids);
@@ -217,7 +221,7 @@ export function VolumesPage() {
     },
     () => qc.invalidateQueries({ queryKey: volumesKey(hostId) }),
   );
-  const shownText = list.data && rows.length !== list.data.length ? `${rows.length} of ${list.data.length} shown` : "";
+  const shownText = list.data && found.length !== list.data.length ? `${found.length} of ${list.data.length} shown` : "";
   const chosen = rows.filter((v) => selection.has(v.name));
   const [bulkRemove, setBulkRemove] = useState<{ force: boolean } | null>(null);
   const busy = remove.isPending || bulk.busy || blocked !== "";
@@ -230,23 +234,27 @@ export function VolumesPage() {
       <PageHeader
         title="Volumes"
         description={list.data ? `${list.data.length} volumes` : failed ? undefined : <LineSkeleton />}
-        actions={
-          <>
-            <Button disabled={busy} title={tip} onClick={() => setPruning(true)}>
-              Prune
-            </Button>
-            <Button variant="primary" disabled={blocked !== ""} title={tip} onClick={() => setCreating(true)}>
-              <Plus aria-hidden="true" />
-              Create volume
-            </Button>
-          </>
-        }
       />
       {list.data && <NotRefreshed error={list.error} at={list.dataUpdatedAt} />}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
 
       <section className={panelClass}>
+        <ListHead
+          icon={HardDrive}
+          title="Volume list"
+          actions={
+            <>
+              <Button disabled={busy} title={tip} onClick={() => setPruning(true)}>
+                Prune
+              </Button>
+              <Button variant="primary" disabled={blocked !== ""} title={tip} onClick={() => setCreating(true)}>
+                <Plus aria-hidden="true" />
+                Create volume
+              </Button>
+            </>
+          }
+        />
         {failed ? (
           <LoadFailed q={list} what="volumes" />
         ) : (
@@ -360,6 +368,7 @@ export function VolumesPage() {
                 </tbody>
               </table>
             </TableFrame>
+            <Pager pager={pager} noun="volumes" />
           </>
         )}
       </section>

@@ -164,7 +164,7 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | 52 | update-job | on 51 click **Update** → confirm → job dialog until "done" (works fully: pull by digest, rollback pin, tag move, recreate, health). Uses up grafana's update. |
 | 53 | boxship-updates | `/settings/updates` (NEWVERSION downloaded, **Update server**, agents table: media-nas "already on the target version"). Do NOT click Update server. |
 | 54 | settings-server-updates | after reset-settings, `/settings/server` scrolled to Image updates + BoxShip updates. |
-| 55 | containers-selected | `/hosts/local/containers` with grafana, prometheus and node-exporter ticked (the bar with Start, Stop, Restart, Remove in the place of the search). |
+| 55 | containers-selected | `/hosts/local/containers` with grafana, prometheus and node-exporter ticked (Start, Stop, Restart and Remove above the list are on). |
 | 56 | account-passkeys | `/settings/account` scrolled to Passkeys (none added: a passkey needs a real authenticator). |
 | 57 | settings-email | `/settings/email` (relay `mail.home.arpa`, which does not resolve, so nothing is sent; notifications off). |
 | 58 | forgot-password | signed out: `/login` → **Forgot password?** (shown because the seed switches it on). |

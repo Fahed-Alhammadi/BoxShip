@@ -16,6 +16,8 @@ import { Download, FileDown, Hammer, Tag, Trash2, Upload, Package } from "lucide
 import { Badge, Button, ButtonLink, ErrorBanner, IconButton, PageHeader, FilterSelect, SearchField, SortTh, sortRows, useSort, inputClass, iconButtonClass, table, TableMessage, Notice, When, LineSkeleton, NotRefreshed, panelClass, Pill } from "../../components/ui";
 import { MenuButton, MenuDivider, MenuDownload, RowMenu } from "../../components/RowMenu";
 import { Toolbar } from "../../components/Toolbar";
+import { ListHead } from "../../components/ListHead";
+import { Pager, usePager } from "../../components/Pager";
 import { TableFrame } from "../../components/TableFrame";
 import { useChangedRows } from "../../components/liveRows";
 import { useRowFocus } from "../../components/useRowFocus";
@@ -113,7 +115,7 @@ export function ImagesPage() {
   });
 
   const [sort, onSort] = useSort<"image" | "usage" | "created" | "size">(["usage", "created", "size"]);
-  const visible = useMemo(() => {
+  const found = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const rows = (list.data ?? []).filter(
       (img) =>
@@ -128,8 +130,10 @@ export function ImagesPage() {
     });
   }, [list.data, filter, search, sort]);
 
-  const shownText = list.data && visible.length !== list.data.length ? `${visible.length} of ${list.data.length} shown` : "";
-  const largest = Math.max(1, ...visible.map((i) => i.size));
+  const shownText = list.data && found.length !== list.data.length ? `${found.length} of ${list.data.length} shown` : "";
+  const largest = Math.max(1, ...found.map((i) => i.size));
+  const pager = usePager(found.length, JSON.stringify([search, filter, sort]));
+  const visible = useMemo(() => found.slice(pager.from, pager.to), [found, pager.from, pager.to]);
   const ids = useMemo(() => visible.map((i) => i.id), [visible]);
   const selection = useSelection(ids);
   const rowFocus = useRowFocus(ids);
@@ -165,38 +169,42 @@ export function ImagesPage() {
             <LineSkeleton />
           )
         }
-        actions={
-          <>
-            <Button disabled={busy} title={tip} onClick={() => setDialog({ kind: "prune", all: false })}>
-              Prune
-            </Button>
-            <Button disabled={blocked !== ""} title={tip} onClick={() => setDialog({ kind: "import" })}>
-              <Upload aria-hidden="true" />
-              Import
-            </Button>
-            {blocked ? (
-              <Button disabled title={tip}>
-                <Hammer aria-hidden="true" />
-                Build
-              </Button>
-            ) : (
-              <ButtonLink to={`${page}/build`}>
-                <Hammer aria-hidden="true" />
-                Build
-              </ButtonLink>
-            )}
-            <Button variant="primary" disabled={blocked !== ""} title={tip} onClick={() => setDialog({ kind: "pull" })}>
-              <Download aria-hidden="true" />
-              Pull
-            </Button>
-          </>
-        }
       />
       {list.data && <NotRefreshed error={list.error} at={list.dataUpdatedAt} />}
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
 
       <section className={panelClass}>
+        <ListHead
+          icon={Package}
+          title="Image list"
+          actions={
+            <>
+              <Button disabled={busy} title={tip} onClick={() => setDialog({ kind: "prune", all: false })}>
+                Prune
+              </Button>
+              <Button disabled={blocked !== ""} title={tip} onClick={() => setDialog({ kind: "import" })}>
+                <Upload aria-hidden="true" />
+                Import
+              </Button>
+              {blocked ? (
+                <Button disabled title={tip}>
+                  <Hammer aria-hidden="true" />
+                  Build
+                </Button>
+              ) : (
+                <ButtonLink to={`${page}/build`}>
+                  <Hammer aria-hidden="true" />
+                  Build
+                </ButtonLink>
+              )}
+              <Button variant="primary" disabled={blocked !== ""} title={tip} onClick={() => setDialog({ kind: "pull" })}>
+                <Download aria-hidden="true" />
+                Pull
+              </Button>
+            </>
+          }
+        />
         {failed ? (
           <LoadFailed q={list} what="images" />
         ) : (
@@ -339,6 +347,7 @@ export function ImagesPage() {
                 </table>
               )}
             </TableFrame>
+            <Pager pager={pager} noun="images" />
           </>
         )}
       </section>
