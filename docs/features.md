@@ -7,7 +7,7 @@ Everything BoxShip does, by area. What it does not do is under [Known limitation
 - The Docker engine of the server itself, and any number of remote hosts through agents
 - Agents connect out to the server over one WebSocket: no open port and no published Docker socket on the remote host
 - Agents are paired with a token that works once, then prove themselves with their own key
-- A dashboard for each host: CPU, memory, disk and network live, what needs attention, its stacks, waiting updates and recent activity
+- A dashboard for each host: CPU, memory, disk and network live, a tile for each kind of thing on it, what needs attention, its stacks and recent activity
 - Pages that change by themselves, whoever made the change: you, another user, the `docker` command or another host
 - A notice when the server cannot be reached, with the time of the last known state
 - Search over the pages and containers of every online host with `Ctrl K` or `⌘ K`
@@ -16,7 +16,8 @@ Everything BoxShip does, by area. What it does not do is under [Known limitation
 
 - Start, stop, restart, pause, remove, create, and edit in a form
 - Live logs with search that connect again after a break, a console in the browser, live stats and their history, processes, inspect
-- List grouped by stack, with search, filters, sorting, and CPU and memory in each row
+- One list with search, filters, sorting, pages, and stack, ports, CPU and memory in each row; grouped by stack if you like
+- Logs, details, stats and the console one click away in every row
 - Several rows started, stopped, restarted or removed together
 - Published ports as links that open the app
 - Environment values hidden until you ask for them
