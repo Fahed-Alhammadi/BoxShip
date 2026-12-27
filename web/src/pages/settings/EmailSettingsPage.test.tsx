@@ -6,7 +6,7 @@ import type { EmailSettings } from "../../api/email";
 import { AuthProvider } from "../../auth/AuthProvider";
 import { ToastArea } from "../../components/ToastArea";
 import { EmailSettingsPage } from "./EmailSettingsPage";
-import { jsonResponse, mockFetch, refetchAll, renderWithProviders } from "../../test-utils";
+import { jsonResponse, mockFetch, refetchAll, renderWithProviders, sentOf } from "../../test-utils";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -71,7 +71,7 @@ function renderPage(opts: {
 function puts(fetchFn: ReturnType<typeof mockFetch>): Sent[] {
   return fetchFn.mock.calls
     .filter(([u, i]) => String(u) === "/api/settings/email" && i?.method === "PUT")
-    .map(([, i]) => JSON.parse(String(i!.body)) as Sent);
+    .map(([, i]) => (String(i!.method) === "PUT" ? sentOf(i!.body) : JSON.parse(String(i!.body))) as Sent);
 }
 
 describe("EmailSettingsPage", () => {

@@ -152,6 +152,16 @@ export function useRunningStacks(hostId: string): ReadonlySet<string> {
 export const STACK_RUNNING = "An operation is running on this stack";
 
 /**
+ * Why a container of a stack cannot be edited, renamed or removed now, or "":
+ * the server refuses these while its stack has an operation or an update.
+ * Starting and stopping it stays possible.
+ */
+export function useStackChanges(hostId: string): (project: string | undefined) => string {
+  const running = useRunningStacks(hostId);
+  return (project) => (project && running.has(project) ? STACK_RUNNING : "");
+}
+
+/**
  * Why actions on a host have to wait, as the tooltip of the buttons that are
  * off, or "" when they can run. Pass `useHost().host`.
  */

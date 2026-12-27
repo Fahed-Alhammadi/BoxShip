@@ -7,6 +7,7 @@ package server
 // server: the API only says whether one is stored.
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -283,11 +284,18 @@ func (s *server) emailRoutes(r chi.Router) {
 type emailSettingsJSON struct {
 	emailSettings
 	HasPassword bool `json:"hasPassword"`
+	// PasswordVersion changes whenever a password is stored ("" = none). It
+	// says nothing about the password; a form sends it back in base.
+	PasswordVersion string `json:"passwordVersion"`
+}
+
+func newEmailSettingsJSON(v emailSettings, sealed []byte) emailSettingsJSON {
+	return emailSettingsJSON{emailSettings: v, HasPassword: len(sealed) > 0, PasswordVersion: sealedVersion(sealed)}
 }
 
 func (s *server) handleGetEmailSettings(w http.ResponseWriter, r *http.Request) {
 	v, sealed := s.emailSettings(r.Context())
-	writeJSON(w, http.StatusOK, emailSettingsJSON{emailSettings: v, HasPassword: len(sealed) > 0})
+	writeJSON(w, http.StatusOK, newEmailSettingsJSON(v, sealed))
 }
 
 // checkEmailSettings validates v; "" field means valid.
@@ -323,21 +331,45 @@ func checkEmailSettings(v *emailSettings) (field, msg string) {
 }
 
 func (s *server) handlePutEmailSettings(w http.ResponseWriter, r *http.Request) {
+	// Read before the lock: a slow client must not hold up others.
+	var raw json.RawMessage
+	if !decodeJSON(w, r, maxSmallBody, &raw) {
+		return
+	}
+	s.formMu.Lock()
+	defer s.formMu.Unlock()
 	old, sealed := s.emailSettings(r.Context())
 	// Fields the body leaves out keep their current value.
 	body := struct {
 		emailSettings
 		// Password: absent keeps the stored one, "" clears it.
 		Password *string `json:"password"`
-		// HasPassword is accepted so the GET answer can be sent back as it
-		// is; it changes nothing.
-		HasPassword *bool `json:"hasPassword"`
+		// HasPassword and PasswordVersion are accepted so the GET answer can
+		// be sent back as it is; they change nothing.
+		HasPassword     *bool    `json:"hasPassword"`
+		PasswordVersion *string  `json:"passwordVersion"`
+		Base            formBase `json:"base"` // optional: form_base.go
 	}{emailSettings: old}
-	if !decodeJSON(w, r, maxSmallBody, &body) {
+	if !decodeJSONFrom(w, bytes.NewReader(raw), maxSmallBody, &body) {
 		return
 	}
 	v := body.emailSettings
-	if field, msg := checkEmailSettings(&v); field != "" {
+	field, msg := checkEmailSettings(&v)
+	// Before the other refusals: they would talk about values the user has
+	// not seen.
+	changed, err := body.Base.changed(old, v)
+	if err != nil {
+		s.Logger.Error("compare email settings", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if body.Password != nil {
+		changed = body.Base.withPassword(changed, *body.Password, sealed, map[string]string{"host": old.Host, "username": old.Username})
+	}
+	if refuseChanged(w, changed) {
+		return
+	}
+	if field != "" {
 		writeFieldError(w, field, msg)
 		return
 	}
@@ -375,7 +407,7 @@ func (s *server) handlePutEmailSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.Logger.Info("email settings changed", "settings", v, "hasPassword", len(sealed) > 0, "by", adminName(r))
-	writeJSON(w, http.StatusOK, emailSettingsJSON{emailSettings: v, HasPassword: len(sealed) > 0})
+	writeJSON(w, http.StatusOK, newEmailSettingsJSON(v, sealed))
 }
 
 // handleTestEmailSettings: {to} → 204 when the relay accepted a test

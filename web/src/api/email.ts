@@ -14,6 +14,8 @@ export interface EmailSettings {
   username: string;
   /** A password is stored on the server (it is never sent back). */
   hasPassword: boolean;
+  /** Changes with the password; goes back in `base`. */
+  passwordVersion?: string;
   fromAddress: string;
   fromName: string;
   /** The address people open BoxShip at; used for links in emails. */
@@ -45,8 +47,9 @@ export function useEmailSettings(enabled = true) {
   });
 }
 
-export function saveEmailSettings(v: EmailSettingsUpdate) {
-  return api.put<EmailSettings>("/settings/email", v);
+/** `base` is what the form started from (see saveServerSettings). */
+export function saveEmailSettings(v: EmailSettingsUpdate, base: EmailSettings) {
+  return api.put<EmailSettings>("/settings/email", { ...v, base });
 }
 
 /** Sends a test email with the saved settings; fails with the mail server's own error text. */

@@ -14,9 +14,10 @@ export function HistoryCharts({ data, range, nowSec }: { data: HostMetrics; rang
   const diskTotal = [...points].reverse().find((p) => p.diskTotal)?.diskTotal ?? undefined;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <LazyTimeSeriesChart {...common} title="CPU" unit="percent" top={100} detail="of all CPUs" series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]} />
+      <LazyTimeSeriesChart {...common} color="cpu" title="CPU" unit="percent" top={100} detail="of all CPUs" series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]} />
       <LazyTimeSeriesChart
         {...common}
+        color="mem"
         title="Memory"
         unit="bytes"
         top={memTotal}
@@ -25,6 +26,7 @@ export function HistoryCharts({ data, range, nowSec }: { data: HostMetrics; rang
       />
       <LazyTimeSeriesChart
         {...common}
+        color="disk"
         title="Disk"
         unit="bytes"
         top={diskTotal}
@@ -33,6 +35,7 @@ export function HistoryCharts({ data, range, nowSec }: { data: HostMetrics; rang
       />
       <LazyTimeSeriesChart
         {...common}
+        color="net"
         title="Network"
         unit="rate"
         series={[

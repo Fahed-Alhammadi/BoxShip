@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -49,10 +51,25 @@ func (s *server) handleGetServerSettings(w http.ResponseWriter, _ *http.Request)
 }
 
 func (s *server) handlePutServerSettings(w http.ResponseWriter, r *http.Request) {
+	// Read before the lock: a slow client must not hold up others.
+	var raw json.RawMessage
+	if !decodeJSON(w, r, maxSmallBody, &raw) {
+		return
+	}
+	s.formMu.Lock()
+	defer s.formMu.Unlock()
 	// Fields the body leaves out keep their current value, so a client
 	// that does not know a newer setting cannot reset it.
-	v := s.settings()
-	if !decodeJSON(w, r, maxSmallBody, &v) {
+	old := s.settings()
+	body := struct {
+		settings.Server
+		Base formBase `json:"base"` // optional: form_base.go
+	}{Server: old}
+	if !decodeJSONFrom(w, bytes.NewReader(raw), maxSmallBody, &body) {
+		return
+	}
+	v := body.Server
+	if !s.checkBase(w, body.Base, old, v) {
 		return
 	}
 	err := s.Settings.Update(r.Context(), v)

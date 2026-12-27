@@ -13,7 +13,7 @@ Playwright install (`npm i -g playwright && npx playwright install chromium`; se
 ## Retake everything
 
 ```bash
-scripts/screenshots/retake.sh          # build, up, seed, all 63 shots into screenshots/web, README pictures, down
+scripts/screenshots/retake.sh          # build, up, seed, all 66 shots into screenshots/web, README pictures, down
 ```
 
 It ends with `readme.mjs`, which makes the pictures of the README in `docs/assets` (the header and
@@ -102,7 +102,7 @@ into `run/server/boxship.db` (`metric_host`, `metric_containers`, `metric_contai
 1-minute points, 15 s for the last 3 h), then runs an update check on both hosts and the
 BoxShip self-update check (downloads the fake NEWVERSION image by digest).
 
-## Screen map (63)
+## Screen map (66)
 
 Light mode unless noted. "atlas" = `/hosts/local`, "nas" = `/hosts/<media-nas id>` (from `GET /api/hosts`).
 Order that keeps state clean: everything else first; **19, 54** after `node seed.mjs reset-settings`;
@@ -144,7 +144,7 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | 32 | hosts-dark | 02 in dark. |
 | 33 | remote-host-overview | `/hosts/<nas>`. |
 | 34 | stacks | `/hosts/local/stacks` (gitea 3/3, paperless not deployed, wiki "Changes not deployed"; 7 external). |
-| 35 | stack-editor | `/hosts/local/stacks/gitea`, scroll the page a little (the editor has no scroll bar of its own), so that the `runner` service is in view (container_name, privileged and docker.sock warnings). |
+| 35 | stack-editor | `/hosts/local/stacks/gitea`: the other stacks at the left, the file, and the checks at the right (container_name, privileged and docker.sock warnings of the `runner` service). |
 | 36 | stack-deploy | `/hosts/local/stacks/wiki` → **Pull and redeploy** (or Deploy) → output → Done. Deploying wiki clears its "Changes not deployed" badge, so shoot 34 first. |
 | 37 | adopt-preview | `/hosts/local/stacks/external/monitoring/adopt` (read from the host, relative paths made absolute). |
 | 38 | templates | `/hosts/local/templates`. |
@@ -164,21 +164,24 @@ Order that keeps state clean: everything else first; **19, 54** after `node seed
 | 52 | update-job | on 51 click **Update** → confirm → job dialog until "done" (works fully: pull by digest, rollback pin, tag move, recreate, health). Uses up grafana's update. |
 | 53 | boxship-updates | `/settings/updates` (NEWVERSION downloaded, **Update server**, agents table: media-nas "already on the target version"). Do NOT click Update server. |
 | 54 | settings-server-updates | after reset-settings, `/settings/server` scrolled to Image updates + BoxShip updates. |
-| 55 | containers-selected | `/hosts/local/containers` with grafana, prometheus and node-exporter ticked (Start, Stop, Restart and Remove above the list are on). |
+| 55 | containers-selected | `/hosts/local/containers` with grafana, prometheus and node-exporter ticked: the bar with Start, Stop, Restart and Remove at the bottom. |
 | 56 | account-passkeys | `/settings/account` scrolled to Passkeys (none added: a passkey needs a real authenticator). |
 | 57 | settings-email | `/settings/email` (relay `mail.home.arpa`, which does not resolve, so nothing is sent; notifications off). |
 | 58 | forgot-password | signed out: `/login` → **Forgot password?** (shown because the seed switches it on). |
 | 59 | update-progress | taken inside 52, while the image downloads: the progress bar with "Step 1 of 3 · Downloading the new image" (the fake engine slows pulls by digest for this). |
 | 60 | gpus | `/hosts/local/gpus`: the RTX 3060 with load, temperature, memory, power and fan (the fake engine answers the GPU helper's `nvidia-smi`). |
-| 64 | update-review | `/hosts/local/updates` → **Review N workloads** in the page header: the dialog with the server's plan (workloads that restart, services that change). Taken right after 50. |
+| 64 | update-review | `/hosts/local/updates` → **Review** of homepage: the dialog with the server's plan for that one. Taken right after 50. |
 | 65 | ports | `/hosts/local/ports`: every published port of the host, and the ports only exposed inside Docker. |
+| 66 | container-sheet | `/hosts/local/containers?inspect=nginx-proxy&view=logs`: the sheet over the list, on Logs. |
+| 67 | search | dark, `/hosts/local` → search for `nas`. |
+| 68 | phone | `/hosts/local` at 390×844. |
 | 61 | database-backups | `/settings/updates` (Maintenance), scrolled to Agents: the Database backups table with the two copies `seed.mjs` writes into `run/server/backups`. |
 | 62 | update-without-backup | `/settings/updates` → **Update server**: the confirmation with "Back up the database first" switched off. Do NOT confirm. |
 
 ## Not capturable / caveats
 
 - **Running server self-update** (after clicking Update server): needs a real engine to run the helper container. Not captured before either.
-- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 63 shots and not checked in the UI.
+- **Volume file browser**: now answers (`GET …/volumes/<name>/files` returns a canned listing through the real helper path); not part of the 66 shots and not checked in the UI.
 - Live tiles' sparklines start empty and fill over the first minutes; wait ~1-2 min after seeding before shooting 02, 08, 43.
 - The first scheduled update check runs ~2 min after start (the "next" time on 03/50 is then 6 h later).
 - **39** and Gitea "Create stack" need internet (GitHub raw). Everything else is offline (`updatesHubThroughEngine=true`).

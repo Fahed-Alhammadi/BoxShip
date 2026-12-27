@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { useContainerList } from "../../api/containers";
 import { useHost } from "../../api/hosts";
-import { useActionsBlocked, useLive } from "../../api/live";
+import { useActionsBlocked, useLive, useStackChanges } from "../../api/live";
 import { useContainerRows } from "../../api/metrics";
 import { isOutdated, useOutdatedOnly, useUpdateIndex } from "../../api/updates";
 import {
@@ -14,21 +14,19 @@ import {
 } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { MenuButton, MenuDivider, MenuLink, RowMenu } from "../../components/RowMenu";
-import { LogsViewer } from "../../components/LogsViewer";
+import { ContainerLink } from "../../components/ContainerLink";
+import { StackCards } from "../../components/StackCards";
+import { useSheet } from "../../components/useSheet";
 import { LoadFailed, useLoadFailed } from "../../components/LoadFailed";
 import { RenameDialog } from "../../components/RenameDialog";
 import { TableFrame } from "../../components/TableFrame";
 import { Toolbar } from "../../components/Toolbar";
-import { ListHead } from "../../components/ListHead";
 import { Pager, usePager } from "../../components/Pager";
 import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../../components/Selection";
-import { OutdatedFilter } from "../../components/updates/OutdatedFilter";
 import { UpdateBadge } from "../../components/updates/UpdateBadge";
-import { Box, ChartNoAxesColumn, ChevronDown, Info, Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
+import { Box, ChartNoAxesColumn, ChevronDown, Layers, Play, Plus, RotateCw, ScrollText, Square, SquareTerminal, Trash2 } from "lucide-react";
 import { concerns } from "../../components/concerns";
-import { Badge, Button, ButtonLink, ErrorBanner, FilterChip, FilterMenu, IconButton, IconLink, NotRefreshed, PageHeader, Pending, panelClass, Pill, SearchField, Switch, table, TableMessage, Notice, FilterToggle, FilterSelect, LineSkeleton, SortTh, sortRows, useSort, type Tone } from "../../components/ui";
-import { yardBoxes } from "../../components/HostYard";
-import { Yard } from "../../components/Yard";
+import { Badge, Button, ButtonLink, ErrorBanner, FilterChip, FilterMenu, IconButton, iconButtonClass, NotRefreshed, PageHeader, Pending, panelClass, Pill, SearchField, Switch, table, TableMessage, Notice, Segmented, FilterSelect, LineSkeleton, SortTh, sortRows, useSort, type Tone } from "../../components/ui";
 import { useUrlText } from "../../components/useUrlText";
 import { formatPercent } from "../../components/charts/scale";
 import { formatBytes, sentenceCase } from "../../format";
@@ -45,7 +43,7 @@ import { PortList } from "./PortList";
 /** The poll while the live stream is cut. */
 const REFRESH_MS = 5000;
 const GROUPED_KEY = "boxship-containers-grouped";
-const YARD_KEY = "boxship-containers-yard";
+const CARDS_KEY = "boxship-containers-cards";
 const NOUN = ["container", "containers"] as const;
 
 function readGrouped(): boolean {
@@ -55,19 +53,21 @@ function readGrouped(): boolean {
     return false;
   }
 }
-/** Whether the stack chart above the list is open or folded (default: the list comes first); remembered on this device. */
-function useYardOpen(): [boolean, () => void] {
+/** Whether the stack cards above the list are open; remembered on this device. On a small window the list comes first. */
+function useCardsOpen(): [boolean, () => void] {
   const [open, setOpen] = useState(() => {
     try {
-      return localStorage.getItem(YARD_KEY) === "1";
+      const was = localStorage.getItem(CARDS_KEY);
+      if (was !== null) return was === "1";
     } catch {
-      return false;
+      // storage blocked: the default counts
     }
+    return window.matchMedia?.("(min-width: 1024px)").matches ?? false;
   });
   const toggle = () =>
     setOpen((o) => {
       try {
-        localStorage.setItem(YARD_KEY, o ? "0" : "1");
+        localStorage.setItem(CARDS_KEY, o ? "0" : "1");
       } catch {
         // storage blocked: the choice lasts until the page is left
       }
@@ -99,8 +99,8 @@ function UsageCell({ value, share, of }: { value: string; share: number | null; 
     <div title={share === null ? undefined : `${formatPercent(share * 100)} of ${of}`} className="figures ml-auto w-16 text-right whitespace-nowrap in-data-stacked:w-auto">
       {value}
       {share !== null && (
-        <div aria-hidden="true" className="mt-0.5 h-[3px] overflow-hidden rounded-full bg-idle-bg in-data-stacked:hidden">
-          <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(2, Math.min(100, share * 100))}%` }} />
+        <div aria-hidden="true" className="mt-0.5 h-1 overflow-hidden rounded-full bg-idle-bg in-data-stacked:hidden">
+          <div className="h-full rounded-full bg-cpu meter-fill" style={{ width: `${Math.max(2, Math.min(100, share * 100))}%` }} />
         </div>
       )}
     </div>
@@ -110,6 +110,7 @@ function UsageCell({ value, share, of }: { value: string; share: number | null; 
 /** What counts as a change of a row: not the engine's "Up 3 minutes", which changes by itself. */
 const rowSign = (c: Container) => [c.name, c.state, healthOf(c), c.imageId].join("|");
 
+type View = "all" | "running" | "stopped" | "updates";
 type SortKey = "name" | "state" | "cpu" | "memory";
 
 const SORTS: { id: SortKey | ""; label: string }[] = [
@@ -184,14 +185,15 @@ export function ContainersPage() {
   const [bulkRemove, setBulkRemove] = useState<{ volumes: boolean } | null>(null);
   const [killTarget, setKillTarget] = useState<Container | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
-  const [logsFor, setLogsFor] = useState<Container | null>(null);
   const [renameFor, setRenameFor] = useState<Container | null>(null);
   const updateIndex = useUpdateIndex(hostId);
-  const [outdatedOnly, setOutdatedOnly] = useOutdatedOnly();
-  const [yardOpen, toggleYard] = useYardOpen();
+  const [outdatedOnly] = useOutdatedOnly();
+  const [cardsOpen, toggleCards] = useCardsOpen();
+  const sheet = useSheet();
   // Actions need the engine: they wait while the host or the server is away.
   const blocked = useActionsBlocked(host);
   const offline = blocked !== "";
+  const stackBusy = useStackChanges(hostId);
   const unknown = useLive().state === "offline";
   const tip = (label: string) => blocked || label;
 
@@ -264,8 +266,7 @@ export function ContainersPage() {
   const columns = 7 + (showUsage ? 2 : 0) + (grouped ? 0 : 1);
 
   const linkAddress = hostLinkAddress(host);
-  const boxes = useMemo(() => yardBoxes(list.data ?? [], updateIndex), [list.data, updateIndex]);
-  // Rows in the order shown: piled by project like the yard, or as the engine lists them.
+  // Rows in the order shown: by stack, or as the engine lists them.
   const wanted = useMemo(
     () =>
       sortRows(visible, sort, {
@@ -337,7 +338,7 @@ export function ContainersPage() {
   const canStart = chosen.filter((c) => STOPPED_STATES.has(c.state));
   const canStop = chosen.filter((c) => (c.state === "running" || c.state === "restarting") && notSelf(c));
   const canRestart = chosen.filter((c) => c.state === "running");
-  const canRemove = chosen.filter(notSelf);
+  const canRemove = chosen.filter((c) => notSelf(c) && stackBusy(c.composeProject) === "");
   /** A bulk action: every chosen row waits, and each is free again once the list shows its new state. */
   const runBulkAction = (label: string, items: Container[], what: ContainerAction | "remove", work: (c: Container) => Promise<unknown>) => {
     if (items.length === 0 || bulk.busy) return;
@@ -359,7 +360,22 @@ export function ContainersPage() {
       return n;
     });
   // The secondary filters that hide rows now; each shows as a chip.
-  const activeFilters = (stack !== null ? 1 : 0) + (health !== "any" ? 1 : 0) + (outdatedOnly ? 1 : 0);
+  const activeFilters = (stack !== null ? 1 : 0) + (health !== "any" ? 1 : 0);
+  // The four views most people switch between; the other states come from links and show as a chip.
+  const view: View | "" = outdatedOnly ? "updates" : !stateFilter ? "all" : stateFilter === "running" || stateFilter === "stopped" ? stateFilter : "";
+  const setView = (v: View) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        n.delete("state");
+        n.delete("updates");
+        if (v === "updates") n.set("updates", "1");
+        else if (v !== "all") n.set("state", v);
+        return n;
+      },
+      { replace: true },
+    );
+  const countOf = (v: "running" | "stopped") => (list.data ?? []).filter((c) => matchesState(c, v)).length;
 
   function run(c: Container, action: ContainerAction) {
     void perform(c, action, () => api.post<void>(`${base}/${encodeURIComponent(c.id)}/${action}`));
@@ -386,32 +402,14 @@ export function ContainersPage() {
           )
         }
         actions={
-          boxes.length > 0 && (
-            <Button variant="ghost" className="max-sm:border-control max-sm:bg-surface max-sm:px-3 max-sm:text-fg" aria-expanded={yardOpen} aria-controls="containers-yard" onClick={toggleYard}>
-              <ChevronDown aria-hidden="true" className={`transition-transform ${yardOpen ? "rotate-180" : ""}`} />
-              {yardOpen ? "Hide stack chart" : "Show stack chart"}
-            </Button>
-          )
-        }
-      />
-
-      {boxes.length > 0 && yardOpen && (
-        <div id="containers-yard" className={panelClass}>
-          <Yard boxes={boxes} hostId={hostId} />
-        </div>
-      )}
-
-      {list.data && <NotRefreshed error={list.error} at={list.dataUpdatedAt} />}
-      {actionError && <ErrorBanner onDismiss={() => setActionError(null)}>{actionError}</ErrorBanner>}
-      {notice && <Notice>{notice}</Notice>}
-
-      <section aria-labelledby="containers-list" className={panelClass}>
-        <ListHead
-          id="containers-list"
-          icon={Box}
-          title="Container list"
-          actions={
-            offline ? (
+          <>
+            {list.data && list.data.length > 0 && (
+              <Button aria-expanded={cardsOpen} aria-controls="containers-cards" onClick={toggleCards}>
+                <ChevronDown aria-hidden="true" className={`transition-transform ${cardsOpen ? "rotate-180" : ""}`} />
+                {cardsOpen ? "Hide stack cards" : "Show stack cards"}
+              </Button>
+            )}
+            {offline ? (
               <Button variant="primary" disabled title={blocked}>
                 <Plus aria-hidden="true" />
                 Create container
@@ -421,9 +419,22 @@ export function ContainersPage() {
                 <Plus aria-hidden="true" />
                 Create container
               </ButtonLink>
-            )
-          }
-        />
+            )}
+          </>
+        }
+      />
+
+      {list.data && list.data.length > 0 && cardsOpen && (
+        <div id="containers-cards">
+          <StackCards hostId={hostId} active={stack} onPick={(name) => (stack === name ? clearParam("stack") : setParam("stack", name || "-"))} />
+        </div>
+      )}
+
+      {list.data && <NotRefreshed error={list.error} at={list.dataUpdatedAt} />}
+      {actionError && <ErrorBanner onDismiss={() => setActionError(null)}>{actionError}</ErrorBanner>}
+      {notice && <Notice>{notice}</Notice>}
+
+      <section aria-label="Container list" className={panelClass}>
         {failed ? (
           <LoadFailed q={list} what="containers" />
         ) : (
@@ -473,9 +484,17 @@ export function ContainersPage() {
                 onChange={setSearch}
                 className="w-full sm:w-72"
               />
-              <FilterToggle checked={stateFilter === "running"} onChange={(e) => setParam("state", e.target.checked ? "running" : "")}>
-                Only running
-              </FilterToggle>
+              <Segmented
+                label="Show"
+                value={view}
+                onChange={setView}
+                options={[
+                  { id: "all", label: "All", count: list.data?.length },
+                  { id: "running", label: "Running", count: list.data && countOf("running") },
+                  { id: "stopped", label: "Stopped", count: list.data && countOf("stopped") },
+                  { id: "updates", label: "Updates", count: list.data && outdatedCount },
+                ]}
+              />
               <FilterMenu active={activeFilters}>
                 {projects.length > 1 && (
                   <FilterSelect
@@ -499,7 +518,6 @@ export function ContainersPage() {
                     { id: "none", label: "No health check" },
                   ]}
                 />
-                <OutdatedFilter count={outdatedCount} />
                 <Switch checked={grouped} onChange={(e) => setGrouped(e.target.checked)}>
                   Group by stack
                 </Switch>
@@ -514,14 +532,14 @@ export function ContainersPage() {
                 </div>
               </FilterMenu>
             </Toolbar>
-            {((stateFilter && stateFilter !== "running") || stack !== null || health !== "any" || outdatedOnly || search) && (
+            {((stateFilter && view === "") || stack !== null || health !== "any" || search) && (
               <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2" aria-label="Active filters" role="group">
                 {search && (
                   <FilterChip clearLabel="Clear search" onClear={() => setSearch("")}>
                     “{search}”
                   </FilterChip>
                 )}
-                {stateFilter && stateFilter !== "running" && (
+                {stateFilter && view === "" && (
                   <FilterChip clearLabel="Clear state filter" onClear={() => clearParam("state")}>
                     {sentenceCase(stateFilter)} only
                   </FilterChip>
@@ -534,11 +552,6 @@ export function ContainersPage() {
                 {health !== "any" && (
                   <FilterChip clearLabel="Clear health filter" onClear={() => clearParam("health")}>
                     Health: {health === "none" ? "no health check" : health}
-                  </FilterChip>
-                )}
-                {outdatedOnly && (
-                  <FilterChip clearLabel="Clear outdated filter" onClear={() => setOutdatedOnly(false)}>
-                    Only outdated
                   </FilterChip>
                 )}
               </div>
@@ -584,6 +597,8 @@ export function ContainersPage() {
                           const self = isSelfContainer(host, c.id);
                           const waiting = pending.get(c.id);
                           const busy = offline || waiting !== undefined;
+                          // Its stack is at work: it cannot be replaced or removed meanwhile.
+                          const held = stackBusy(c.composeProject) !== "";
                           const update = updateIndex.byContainer.get(c.id);
                           const detail = `${page}/${encodeURIComponent(c.id)}`;
                           const actions = actionsFor(c.state).filter((a) => !(self && SELF_REFUSED.has(a.action)));
@@ -600,19 +615,26 @@ export function ContainersPage() {
                               data-row={c.id}
                               data-live={changed.has(c.id) || undefined}
                               aria-busy={waiting !== undefined || undefined}
-                              className={`group ${table.row} ${selection.has(c.id) ? "bg-accent-soft/60" : ""}`}
+                              className={`group cursor-pointer ${table.row} ${selection.has(c.id) ? "bg-accent-soft" : ""}`}
+                              onClick={(e) => {
+                                // Anywhere beside its links and buttons. Marking a text is not a click.
+                                if ((e.target as HTMLElement).closest("a, button, input, label, summary, details") || window.getSelection()?.toString()) return;
+                                sheet.open(c.name);
+                              }}
                             >
                               <SelectCell selection={selection} id={c.id} name={c.name} />
                               <td className={table.td} data-line="1" data-grow="">
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <Link
-                                    to={detail}
+                                  <ContainerLink
+                                    hostId={hostId}
+                                    id={c.id}
+                                    name={c.name}
                                     data-row-name=""
                                     title={c.name}
-                                    className="max-w-[16rem] min-w-0 truncate font-semibold text-accent hover:underline 3xl:max-w-[24rem] in-data-stacked:max-w-none"
+                                    className={`max-w-[16rem] min-w-0 truncate 3xl:max-w-[24rem] in-data-stacked:max-w-none ${table.name}`}
                                   >
                                     {c.name}
-                                  </Link>
+                                  </ContainerLink>
                                   {self && <Pill>BoxShip</Pill>}
                                   <UpdateBadge hostId={hostId} targets={update ? [update] : undefined} />
                                   {grouped && !isStack && c.composeProject && c.composeProject !== c.name && (
@@ -642,23 +664,17 @@ export function ContainersPage() {
                               </td>
                               {/* What one looks at most, one press away. On two lines they are in the menu. */}
                               <td className={`${table.td} py-0`}>
-                                <div className="-ml-1.5 flex items-center [&>*]:size-7 [&>*]:text-accent">
-                                  <IconButton label="Logs" title={tip("Logs")} disabled={offline} onClick={() => setLogsFor(c)}>
+                                <div className="-ml-1.5 flex items-center [&>*]:size-7 [&>*]:hover:text-accent">
+                                  <ContainerLink hostId={hostId} id={c.id} name={c.name} tab="logs" label="Logs" title="Logs" className={iconButtonClass()}>
                                     <ScrollText aria-hidden="true" />
-                                  </IconButton>
-                                  {/* The name leads there too. */}
-                                  {!slim && (
-                                    <IconLink to={detail} label="Details">
-                                      <Info aria-hidden="true" />
-                                    </IconLink>
-                                  )}
-                                  <IconLink to={`${detail}?tab=stats`} label="Stats">
+                                  </ContainerLink>
+                                  <ContainerLink hostId={hostId} id={c.id} name={c.name} tab="stats" label="Stats" title="Stats" className={iconButtonClass()}>
                                     <ChartNoAxesColumn aria-hidden="true" />
-                                  </IconLink>
+                                  </ContainerLink>
                                   {!offline && (
-                                    <IconLink to={`${detail}?tab=console`} label="Console">
+                                    <ContainerLink hostId={hostId} id={c.id} name={c.name} tab="console" label="Console" title="Console" className={iconButtonClass()}>
                                       <SquareTerminal aria-hidden="true" />
-                                    </IconLink>
+                                    </ContainerLink>
                                   )}
                                 </div>
                               </td>
@@ -746,17 +762,14 @@ export function ContainersPage() {
                                         {a.label}
                                       </MenuButton>
                                     ))}
-                                    {mode === "stacked" && (
-                                      <MenuButton disabled={offline} onClick={() => setLogsFor(c)}>
-                                        Logs
-                                      </MenuButton>
-                                    )}
-                                    {mode === "stacked" && <MenuLink to={`${detail}?tab=stats`}>Stats</MenuLink>}
-                                    {mode === "stacked" && !offline && <MenuLink to={`${detail}?tab=console`}>Console</MenuLink>}
+                                    {mode === "stacked" && <MenuButton onClick={() => sheet.open(c.name, "logs")}>Logs</MenuButton>}
+                                    {mode === "stacked" && <MenuButton onClick={() => sheet.open(c.name, "stats")}>Stats</MenuButton>}
+                                    {mode === "stacked" && !offline && <MenuButton onClick={() => sheet.open(c.name, "console")}>Console</MenuButton>}
                                     {(more.length > 0 || mode === "stacked") && <MenuDivider />}
-                                    {!self && !offline && <MenuLink to={`${detail}/edit`}>Edit</MenuLink>}
+                                    <MenuLink to={detail}>Open the full page</MenuLink>
+                                    {!self && !offline && !held && <MenuLink to={`${detail}/edit`}>Edit</MenuLink>}
                                     {!offline && <MenuLink to={`${detail}/duplicate`}>Duplicate</MenuLink>}
-                                    <MenuButton disabled={offline} onClick={() => setRenameFor(c)}>
+                                    <MenuButton disabled={offline || held} onClick={() => setRenameFor(c)}>
                                       Rename
                                     </MenuButton>
                                     {!self && (
@@ -764,7 +777,7 @@ export function ContainersPage() {
                                         <MenuDivider />
                                         <MenuButton
                                           danger
-                                          disabled={busy}
+                                          disabled={busy || held}
                                           onClick={() =>
                                             setRemoveTarget({
                                               container: c,
@@ -864,7 +877,7 @@ export function ContainersPage() {
         >
           <p>These containers are deleted and cannot be recovered. Running ones are stopped first:</p>
           <p className="font-mono text-code break-all text-fg">{canRemove.map((c) => c.name).join(", ")}</p>
-          {canRemove.length < chosen.length && <p>BoxShip's own container is left out.</p>}
+          {canRemove.length < chosen.length && <p>BoxShip's own container, and containers of a stack with an operation running, are left out.</p>}
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={bulkRemove.volumes} onChange={(e) => setBulkRemove({ ...bulkRemove, volumes: e.target.checked })} />
             Also remove anonymous volumes
@@ -872,7 +885,6 @@ export function ContainersPage() {
         </ConfirmDialog>
       )}
 
-      {logsFor && <LogsViewer hostId={hostId} container={logsFor} onClose={() => setLogsFor(null)} />}
       {renameFor && (
         <RenameDialog
           hostId={hostId}

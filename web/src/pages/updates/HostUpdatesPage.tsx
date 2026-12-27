@@ -64,6 +64,7 @@ import {
   workloadSearch,
 } from "./updateUnits";
 import { type Action, WorkloadRow } from "./WorkloadRow";
+import { planKey, UpdatePlan } from "./UpdatePlan";
 import { UpdatesHistory } from "./UpdatesHistory";
 
 const TABS = ["attention", "all", "history"] as const;
@@ -82,8 +83,9 @@ function lastAutoJob(jobs: UpdateJob[], w: Workload): UpdateJob | undefined {
 
 /**
  * /hosts/:hostId/updates: the host's workloads (standalone containers and
- * BoxShip stacks) and their updates. Check now only checks; Review shows
- * the server's own plan and starts exactly that; History lists the jobs.
+ * BoxShip stacks) and their updates. Check now only checks. Beside what waits
+ * stands the server's own plan for the ticked rows, and its button starts
+ * exactly that; Review does the same for one row; History lists the jobs.
  */
 export function HostUpdatesPage() {
   const { hostId = "" } = useParams();
@@ -108,7 +110,9 @@ export function HostUpdatesPage() {
       : "attention";
 
   const [pending, setPending] = useState<Action | null>(null);
-  const [review, setReview] = useState<{ only?: { kind: "container" | "stack"; target: string } } | null>(null);
+  // The updates a user took the tick from; what is new is ticked.
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set());
+  const [review, setReview] = useState<{ only: { kind: "container" | "stack"; target: string } } | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [retryIn, setRetryIn] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -126,6 +130,15 @@ export function HostUpdatesPage() {
   const workloads = useMemo(() => workloadsOf(targets), [targets]);
   const reviewable = workloads.filter(isReviewable);
   const attention = workloads.filter(needsAttention);
+  const keyOf = (w: Workload) => planKey({ kind: w.unit.kind, target: unitTarget(w.unit) });
+  const ticks = reviewable.filter((w) => !skipped.has(keyOf(w))).length;
+  const planning = tab === "attention" && reviewable.length > 0;
+  const tick = (w: Workload) =>
+    setSkipped((old) => {
+      const next = new Set(old);
+      if (!next.delete(keyOf(w))) next.add(keyOf(w));
+      return next;
+    });
   const nextRun = clockTime(summary?.nextRun) || undefined;
   const names = useMemo(() => new Map((users.data ?? []).map((u) => [u.id, displayName(u)])), [users.data]);
 
@@ -305,11 +318,6 @@ export function HostUpdatesPage() {
               <RefreshCw aria-hidden="true" className={summary?.running ? "animate-spin motion-reduce:animate-none" : undefined} />
               {check.isPending || summary?.running ? "Checking…" : "Check now"}
             </Button>
-            {reviewable.length > 0 && (
-              <Button variant="primary" disabled={!canAct} title={away || undefined} onClick={() => setReview({})}>
-                Review {reviewable.length} {reviewable.length === 1 ? "workload" : "workloads"}
-              </Button>
-            )}
           </>
         }
       />
@@ -363,7 +371,8 @@ export function HostUpdatesPage() {
               {jobs.data && <UpdatesHistory jobs={jobList} me={me} names={names} onOpen={setJobId} />}
             </>
           ) : (
-            <div className="space-y-3">
+            <div className={planning ? "grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(20rem,1fr)]" : ""}>
+            <div className="min-w-0 space-y-3">
               <section aria-label={tab === "attention" ? "Needs attention" : "All workloads"} className={panelClass}>
                 {!q.data && q.error ? (
                   <LoadFailed q={q} what="updates" />
@@ -378,6 +387,21 @@ export function HostUpdatesPage() {
                           value={filter}
                           onChange={setFilter}
                         />
+                      )}
+                      {planning && (
+                        <label className="ml-auto inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium lg:min-h-0">
+                          <input
+                            type="checkbox"
+                            ref={(el) => {
+                              if (el) el.indeterminate = ticks > 0 && ticks < reviewable.length;
+                            }}
+                            checked={ticks === reviewable.length}
+                            onChange={() => setSkipped(ticks === reviewable.length ? new Set(reviewable.map(keyOf)) : new Set())}
+                          />
+                          <span className="figures">
+                            All ({ticks} of {reviewable.length} ticked)
+                          </span>
+                        </label>
                       )}
                     </Toolbar>
                     <TableFrame stackBelow={720}>
@@ -418,6 +442,8 @@ export function HostUpdatesPage() {
                             nextRun={nextRun}
                             lastAuto={w.unit.auto ? lastAutoJob(jobList, w) : undefined}
                             stackRollback={w.unit.kind === "stack" ? q.data?.stackRollbacks?.find((r) => r.stack === w.unit.name) : undefined}
+                            ticked={!skipped.has(keyOf(w))}
+                            onTick={planning ? () => tick(w) : undefined}
                             expanded={expanded.has(w.key)}
                             onToggle={() => toggle(w.key)}
                             onReview={(x) => setReview({ only: { kind: x.unit.kind, target: unitTarget(x.unit) } })}
@@ -450,13 +476,13 @@ export function HostUpdatesPage() {
                 )}
               </section>
 
-              <p className="px-1 text-xs text-muted">Check now only checks. Review shows exactly what restarts before anything changes.</p>
+              <p className="px-1 text-xs text-muted">Check now only checks. Nothing changes until you press Update.</p>
 
               {targets.some((t) => t.containers.some((c) => c.protected) && isOutdated(t)) && (
                 <p className="px-1 text-xs text-muted">
                   BoxShip's own containers update from{" "}
                   {isAdmin ? (
-                    <Link to="/settings/updates" className="text-accent hover:underline">
+                    <Link to="/settings/updates" className="text-accent underline underline-offset-2">
                       Settings → Maintenance
                     </Link>
                   ) : (
@@ -465,6 +491,19 @@ export function HostUpdatesPage() {
                   .
                 </p>
               )}
+            </div>
+            {planning && (
+              <UpdatePlan
+                hostId={hostId}
+                waiting={reviewable.map((w) => `${keyOf(w)}@${w.targets.map((t) => t.remoteDigest ?? "").join(",")}`).join(" ")}
+                skipped={skipped}
+                blocked={away || (canAct ? "" : "Another update is running on this host")}
+                onStarted={(id) => {
+                  setJobId(id);
+                  void queryClient.invalidateQueries({ queryKey: updatesKey });
+                }}
+              />
+            )}
             </div>
           )}
         </TabPanel>

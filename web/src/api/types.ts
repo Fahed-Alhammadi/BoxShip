@@ -304,6 +304,8 @@ export interface Registry {
   /** All users may pull with this login. */
   shared: boolean;
   hasPassword: boolean;
+  /** Changes with the password; goes back in `base` (updateRegistry). */
+  passwordVersion?: string;
   createdAt: string;
   updatedAt: string;
 }

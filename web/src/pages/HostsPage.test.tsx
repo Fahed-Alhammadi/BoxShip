@@ -70,7 +70,7 @@ function renderPage(isAdmin: boolean, handler: Parameters<typeof mockFetch>[0] =
 }
 
 function card(name: string): HTMLElement {
-  return screen.getByText(name, { selector: "span" }).closest("a") as HTMLElement;
+  return screen.getByRole("link", { name }).closest("li") as HTMLElement;
 }
 
 describe("HostsPage", () => {
@@ -88,13 +88,15 @@ describe("HostsPage", () => {
     expect(within(card("lab")).getByText("Unreachable")).toBeInTheDocument();
     expect(within(card("same")).getByText("Agent on srv1, 0.3.1")).toBeInTheDocument();
     expect(within(card("same")).getByText(/newer than the server/)).toBeInTheDocument();
-    expect(card("nas")).toHaveAttribute("href", "/hosts/aaaaaaaaaaaa");
+    expect(screen.getByRole("link", { name: "nas" })).toHaveAttribute("href", "/hosts/aaaaaaaaaaaa");
+    // Only an administrator can set up the agent of a host that never connected.
+    expect(screen.queryByRole("link", { name: "Set up the agent" })).not.toBeInTheDocument();
   });
 
   it("shows meters, counts and badges per listed host, and totals", async () => {
     renderPage(false);
-    expect(await within(await screen.findByTestId("hosts-totals")).findByText(/containers running/)).toBeInTheDocument();
-    expect(screen.getByTestId("hosts-totals")).toHaveTextContent("2 of 6 hosts online, 5 of 7 containers running");
+    await vi.waitFor(() => expect(screen.getByTestId("hosts-totals")).toHaveTextContent(/Containers running5 \/ {1,2}of 72 stopped/));
+    expect(screen.getByTestId("hosts-totals")).toHaveTextContent(/Hosts online2 \/ {1,2}of 6/);
     expect(within(card("server")).getByRole("meter", { name: "CPU" })).toHaveAttribute("aria-valuenow", "42");
     expect(within(card("server")).getByText("4 running, 2 stopped")).toBeInTheDocument();
     expect(within(card("server")).getByText("GPU ×2")).toBeInTheDocument();
@@ -112,7 +114,7 @@ describe("HostsPage", () => {
       url.startsWith("/api/hosts/local/containers") ? jsonResponse(200, [row("a", "running"), row("b", "exited"), row("c", "exited")]) : base(url, init),
     );
     // The offline host keeps its last sample: 1 of 1.
-    await vi.waitFor(() => expect(screen.getByTestId("hosts-totals")).toHaveTextContent("2 of 4 containers running"));
+    await vi.waitFor(() => expect(screen.getByTestId("hosts-totals")).toHaveTextContent(/Containers running2 \/ {1,2}of 4/));
     expect(within(card("server")).getByText("1 running, 2 stopped")).toBeInTheDocument();
   });
 

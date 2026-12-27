@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { displayRef, isOutdated, shortDigest } from "../../api/updates";
 import type { UpdateStatus, UpdateTarget } from "../../api/types";
 import { formatDate } from "../../format";
-import { StatusChip } from "./shared";
+import { StatusChip, statusLook } from "./shared";
 
 // Most telling first: an update beats an error beats "not checked" beats "ignored".
 const rank: Record<UpdateStatus, number> = {
@@ -57,8 +57,8 @@ export function UpdateBadge({ hostId, targets }: { hostId: string; targets: Upda
     <Link
       to={`/hosts/${encodeURIComponent(hostId)}/updates${filter}`}
       title={text}
-      aria-label={text}
-      className="inline-flex align-middle hover:opacity-80"
+      aria-label={`${statusLook[t.status].label}: ${text}`}
+      className="-my-0.5 inline-flex py-0.5 align-middle hover:opacity-80"
     >
       <StatusChip status={t.status} />
     </Link>

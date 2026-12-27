@@ -101,10 +101,10 @@ export function createUser(u: NewUser) {
   return api.post<AdminUser>("/users", u);
 }
 
-/** Rename, change the role and/or the profile details (omitted fields stay as they are). */
-export async function updateUser(u: UserRef, patch: { username?: string; isAdmin?: boolean } & Partial<UserProfile>) {
+/** Rename, change the role and/or the profile details (omitted fields stay as they are). `u` is what the form started from (see saveServerSettings). */
+export async function updateUser(u: AdminUser, patch: { username?: string; isAdmin?: boolean } & Partial<UserProfile>) {
   const res = await send("PATCH", userPath(u), {
-    body: JSON.stringify(patch),
+    body: JSON.stringify({ ...patch, base: { username: u.username, isAdmin: u.isAdmin, firstName: u.firstName, lastName: u.lastName, email: u.email } }),
     headers: { "Content-Type": "application/json" },
   });
   return (await res.json()) as AdminUser;

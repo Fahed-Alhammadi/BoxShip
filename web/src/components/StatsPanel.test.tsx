@@ -88,7 +88,7 @@ describe("rates", () => {
 });
 
 /** What the strip says beside a label. */
-const figure = (label: string) => screen.getByText(label, { selector: "dt span" }).closest("div")!.querySelector("dd")!;
+const figure = (label: string) => screen.getByText(label, { selector: "dt" }).closest("div")!.querySelector("dd")!;
 
 describe("StatsPanel", () => {
   it("streams samples into the tiles and shows the end of the stream", () => {

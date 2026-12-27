@@ -12,6 +12,7 @@ design. To install it, see [Installing](guides/install.md); for the daily jobs, 
 - [App templates](#app-templates)
 - [Registries](#registries)
 - [Live pages](#live-pages)
+- [The container sheet](#the-container-sheet)
 - [Selecting several items](#selecting-several-items)
 - [Metrics](#metrics)
 - [GPU](#gpu)
@@ -233,12 +234,23 @@ updates, users and settings. The top bar says how things stand:
 
 What this needs from a reverse proxy is under [Behind a reverse proxy](#behind-a-reverse-proxy).
 
+## The container sheet
+
+A click on a container, in any list, on a stack's card or in the search, opens it in a sheet over the page: its state, the
+buttons to start, stop, restart, pause and remove it, a waiting update, and tabs for **Overview**, **Logs**, **Stats**,
+**Console** and **Inspect**. The page below keeps its filters and its place. **Escape**, a click beside the sheet or the
+browser's Back closes it.
+
+The arrows at the top of the sheet open the container's own page, which also has its processes and its settings. A link opened
+in a new tab leads there directly. The address of an open sheet can be bookmarked: it names the container, so it still works
+after an update has replaced it.
+
 ## Selecting several items
 
 The Containers, Images, Networks, Volumes and Stacks lists have a box at the start of each row
 and one in the header that ticks every row shown (a search or filter narrows what "all" means, and
 in a list with pages it is the page in view).
-The actions stand above the list and switch on when rows are ticked:
+The actions show in a bar at the bottom of the window as soon as a row is ticked:
 
 | List | Actions |
 | --- | --- |
@@ -459,10 +471,11 @@ job continues if you close the dialog or the page.
   that are not deployed yet cannot be updated (the update would deploy them too). External Compose
   projects are updated container by container, and their compose labels are kept, so a later
   `docker compose up -d` changes nothing.
-- **Review N workloads** at the top of a host's Updates page (or **Review** on one row) shows the list as the
-  server plans it: which workloads restart, in which order, and which stack services change.
+- **What will happen**, beside the list on a host's Updates page, shows the ticked updates as the server plans
+  them: which workloads restart, in which order, and which stack services change. Every update is ticked at
+  first; take the tick away from what should wait. (**Review** on a row shows the same for that one alone.)
   **Update** runs exactly that list, one at a time, and stops at the first failure. If something
-  changed since you opened the review (a new update, a different image), BoxShip asks you to review
+  changed since you opened the page (a new update, a different image), BoxShip shows the new plan and asks
   again instead of updating more than you saw. A failed update is put back to the previous version
   when it had already started; one that failed before anything changed has nothing to undo.
 - **Automatic updates** are off for everything until an administrator switches on **Automatic**

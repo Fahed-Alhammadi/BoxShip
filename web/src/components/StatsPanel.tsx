@@ -163,7 +163,7 @@ function LiveStats({ hostId, containerId }: { hostId: string; containerId: strin
   const r = hist.rate;
   const rate = (n: number | undefined) => (n === undefined ? "—" : `${formatBytes(n)}/s`);
   const line = (values: number[], label: string, max?: number) => (
-    <Sparkline values={values} max={max} capacity={STATS_WINDOW} label={`${label} over the last minute`} tone="text-chart-1" />
+    <Sparkline values={values} max={max} capacity={STATS_WINDOW} label={`${label} over the last minute`} tone="block" />
   );
 
   return (
@@ -180,12 +180,14 @@ function LiveStats({ hostId, containerId }: { hostId: string; containerId: strin
         },
         {
           label: "Memory",
+          color: "mem",
           value: <Figure text={s ? formatBytes(s.memUsage) : "—"} />,
           detail: s && (s.memLimit > 0 ? `of ${formatBytes(s.memLimit)} (${s.memPercent.toFixed(1)} %)` : "no limit"),
           chart: line(hist.mem, "Memory use", s?.memLimit || undefined),
         },
         {
           label: "Network",
+          color: "net",
           value: (
             <>
               ↓ <Figure text={rate(r?.netRx)} />
@@ -196,6 +198,7 @@ function LiveStats({ hostId, containerId }: { hostId: string; containerId: strin
         },
         {
           label: "Block I/O",
+          color: "disk",
           value: (
             <>
               <span className="text-sm font-medium">Read </span>

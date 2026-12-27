@@ -21,7 +21,7 @@ export function DetailState({ q, noun, list, all }: { q: Answer; noun: string; l
   if (q.data === undefined) return null;
   if (!isGone(q)) return <NotRefreshed error={q.error} at={q.dataUpdatedAt} />;
   return (
-    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm">
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg glass px-4 py-3 text-sm">
       <span>This {noun} was removed. Below is its last known state.</span>
       <ButtonLink to={list}>{all}</ButtonLink>
     </div>

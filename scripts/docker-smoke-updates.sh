@@ -10,7 +10,9 @@
 # automatic rollback to the same container, a manual rollback, the rollback
 # tag, a stack with `pull_policy: always` (the no-pull redeploy) and a
 # one-shot service, Update all, recovery after the server is killed during
-# an update, the server's own update (and a broken release), and agents.
+# an update, a server installed by digest (image: name@sha256:...) that is
+# then switched to the tag, its own update (the image it was installed from
+# goes; and a broken release), and agents.
 # Usage: scripts/docker-smoke-updates.sh IMAGE   (e.g. boxship:ci)
 # Needs docker with the compose plugin, curl, jq, openssl and python3 (all on
 # GitHub's ubuntu runners). Network use: busybox and registry:2 from Docker
@@ -318,11 +320,12 @@ DP9910="$(reg_digest "$PREFIX/boxship" 9.9.10)"
 reg_latest "$PREFIX/boxship" 9.9.8
 reg_tag "$PREFIX/boxship" 9.9.8 old # the agents' tag
 
-step "start BoxShip 9.9.8 with docker compose as PUID $PUID, hardened, with the stacks and /proc mounts (port $PORT)"
-cat >"$DPDIR/docker-compose.yaml" <<EOF
+step "start BoxShip 9.9.8, installed by digest, with docker compose as PUID $PUID, hardened, with the stacks and /proc mounts (port $PORT)"
+write_compose() { # IMAGE
+  cat >"$DPDIR/docker-compose.yaml" <<EOF
 services:
   boxship:
-    image: $DP:latest
+    image: $1
     container_name: $SERVER
     restart: unless-stopped
     ports:
@@ -344,10 +347,13 @@ networks:
     name: $NET
     external: true
 EOF
+}
+write_compose "$DP@$DP998"
 printf 'PUID=%s\nPGID=%s\nBOXSHIP_ADMIN_USERNAME=smoke\nBOXSHIP_ADMIN_PASSWORD=%s\nBOXSHIP_STACKS_DIR=%s\n' "$PUID" "$PGID" "$PASSWORD" "$STACKS" >"$DPDIR/.env"
 compose_up() { compose up -d --quiet-pull >"$WORK/compose.log" 2>&1 || { cat "$WORK/compose.log" >&2; fail "docker compose up -d"; }; }
 compose_up
-record_image "$DP:latest"
+BOXSHIP_V998="$(img_id "$DP@$DP998")"
+IMAGE_IDS+=("$BOXSHIP_V998")
 wait_health
 rm -f "$JAR"
 CODE="$(curl --max-time 30 -sS -c "$JAR" -H 'X-Requested-With: boxship' -H 'Content-Type: application/json' \
@@ -363,6 +369,30 @@ want 200 "update settings"
 step "the server runs as PUID $PUID with no capabilities"
 [ "$(uid_of "$SERVER")" = "$PUID" ] || fail "server PID 1 is not uid $PUID"
 [ "$(capeff_of "$SERVER")" = "0000000000000000" ] || fail "server PID 1 kept capabilities"
+
+step "installed by digest: the server says why it cannot update itself, refuses to, and compose leaves it alone"
+PINNED_SERVER="$(cid "$SERVER")"
+[ "$(docker inspect -f '{{.Config.Image}}' "$SERVER")" = "$DP@$DP998" ] || fail "the server was not started by digest"
+[ "$(runs "$SERVER")" = "$BOXSHIP_V998" ] || fail "the server runs $(runs "$SERVER"), want 9.9.8 $BOXSHIP_V998"
+call GET /system/update
+want 200 "self-update status of a server installed by digest"
+jq -e '.supported == false and (.reason | contains("digest")) and (.available == null)' <<<"$BODY" >/dev/null ||
+  fail "self-update status, installed by digest: $(jq -c '{supported, reason, current, available}' <<<"$BODY")"
+jcall POST /system/update "{\"digest\":\"$DP999\"}"
+want 409 "a self-update of a server installed by digest"
+[[ "$BODY" == *digest* ]] || fail "the refusal does not say why: $BODY"
+compose_up
+[ "$(cid "$SERVER")" = "$PINNED_SERVER" ] || { cat "$WORK/compose.log" >&2; fail "docker compose recreated the server installed by digest"; }
+
+step "switched to $DP:latest (the same image): the same data, and the sign-in still works"
+write_compose "$DP:latest"
+compose_up
+wait_health
+[ "$(cid "$SERVER")" != "$PINNED_SERVER" ] || fail "docker compose did not switch the server to the tag"
+[ "$(runs "$SERVER")" = "$BOXSHIP_V998" ] || fail "the tag is another image: $(runs "$SERVER"), want $BOXSHIP_V998"
+call GET /settings/server
+want 200 "the settings after the switch"
+jq -e '.values.selfUpdateHealthSeconds == 30' <<<"$BODY" >/dev/null || fail "the settings are gone after the switch"
 
 step "self-update is available here: compose-started container, socket mounted, image from a registry (9.9.8's digest)"
 call GET /system/update
@@ -555,7 +585,12 @@ docker run -d --name "$ALLB" "$APP:latest" >/dev/null
 ALLA_ID="$(cid "$ALLA")"
 reg_latest "$PREFIX/app" v3
 check_until "$ALLA" "(.status == \"available\") and (.remoteDigest == \"$D3\") and ((.containers | length) == 3)" "check for Update all"
-start_job /hosts/local/updates/all "Update all"
+# Only this test's own items, as confirmed in the review: the engine may be
+# shared, and Update all without a list updates everybody's containers.
+call GET /hosts/local/updates/plan
+want 200 "the plan of Update all"
+MINE="$(jq -c --arg p "$PREFIX" '{items: [.items[] | select(.target | startswith($p)) | {kind, target, digest}]}' <<<"$BODY")"
+start_job /hosts/local/updates/all "Update all" "$MINE"
 wait_job "$JOB_ID" 600
 [ "$(jq -r '.items[0].target' <<<"$JOB")" = "$ALLA" ] || fail "Update all started with $(jq -c '.items[0]' <<<"$JOB")"
 [ "$(jq -r '.items[0].status' <<<"$JOB")" = rolled-back ] || { job_steps >&2; fail "Update all, first item: $(jq -c '.items[0]' <<<"$JOB")"; }
@@ -675,6 +710,11 @@ done
 
 for _ in $(seq 1 30); do [ -z "$(img_id boxship-rollback:server)" ] && break; sleep 1; done
 [ -z "$(img_id boxship-rollback:server)" ] || { docker logs "$SERVER" >&2; fail "the previous BoxShip image is still kept as boxship-rollback:server"; }
+# Pulled by digest at the install, so the containerd image store lists it as
+# name@sha256:... too: that is no tag of the user's and must not keep it.
+for _ in $(seq 1 30); do [ -z "$(img_id "$BOXSHIP_V998")" ] && break; sleep 1; done
+[ -z "$(img_id "$BOXSHIP_V998")" ] ||
+  fail "the image the server was installed from is left: $(docker image inspect -f '{{.RepoTags}} {{.RepoDigests}}' "$BOXSHIP_V998")"
 jcall PUT /settings/server '{"updatesKeepRollbackDays":7}'
 want 200 "keep the previous version again"
 

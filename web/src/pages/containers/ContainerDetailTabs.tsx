@@ -94,7 +94,7 @@ export function InspectTab({ c }: { c: ContainerInspect }) {
 }
 
 /** Overview tab: what is known about the container on the left, what it says and uses on the right. */
-export function InfoTab({ c, hostId, address, onLogs }: { c: ContainerInspect; hostId: string; address: string; onLogs: () => void }) {
+export function InfoTab({ c, hostId, address, onLogs, narrow = false }: { c: ContainerInspect; hostId: string; address: string; onLogs?: () => void; /** One column, without the recent logs: in the sheet. */ narrow?: boolean }) {
   const st = c.State ?? {};
   const ports = Object.entries(c.NetworkSettings?.Ports ?? {}).flatMap(([port, binds]) =>
     binds?.length
@@ -120,10 +120,12 @@ export function InfoTab({ c, hostId, address, onLogs }: { c: ContainerInspect; h
   const project = c.Config?.Labels?.["com.docker.compose.project"] ?? "";
   const host = `/hosts/${encodeURIComponent(hostId)}`;
   const mono = "font-mono text-code break-all";
+  // Below two columns the panels of both fall into one, in the order that suits.
+  const column = narrow ? "contents" : "flex min-w-0 flex-col gap-4 max-xl:contents";
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-      <div className="flex min-w-0 flex-col gap-4 max-xl:contents">
+    <div className={narrow ? "flex flex-col gap-4" : "grid grid-cols-1 items-start gap-4 xl:grid-cols-2"}>
+      <div className={column}>
         <Card title="Details">
           <Facts
             known
@@ -226,7 +228,7 @@ export function InfoTab({ c, hostId, address, onLogs }: { c: ContainerInspect; h
             </div>
           )}
         </Card>
-        <Card title="Labels" flush className="max-xl:order-last">
+        <Card title="Labels" flush className={narrow ? "order-last" : "max-xl:order-last"}>
           {labels.length === 0 ? (
             <p className="px-4 py-3 text-sm text-muted">No labels.</p>
           ) : (
@@ -255,10 +257,12 @@ export function InfoTab({ c, hostId, address, onLogs }: { c: ContainerInspect; h
           )}
         </Card>
       </div>
-      <div className="flex min-w-0 flex-col gap-4 max-xl:contents">
-        <div className="min-w-0 max-xl:order-first">
-          <RecentLogs hostId={hostId} id={c.Id} running={!!st.Running} onOpen={onLogs} />
-        </div>
+      <div className={column}>
+        {onLogs && (
+          <div className="min-w-0 max-xl:order-first">
+            <RecentLogs hostId={hostId} id={c.Id} running={!!st.Running} onOpen={onLogs} />
+          </div>
+        )}
         <Card title="Mounts" flush>
           {mounts.length === 0 ? (
             <p className="px-4 py-3 text-sm text-muted">No mounts.</p>

@@ -88,14 +88,14 @@ describe("the keyboard's focus", () => {
     expect(screen.getByRole("checkbox", { name: "Select all rows" })).toHaveFocus();
   });
 
-  it("goes to the select-all box when a bulk action has run and its button is off", async () => {
+  it("goes to the select-all box when a bulk action has run and the dock is gone", async () => {
     renderWithProviders(<List />);
     const user = userEvent.setup();
-    expect(screen.getByRole("button", { name: "Do it" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Do it" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Select a" }));
     screen.getByRole("button", { name: "Do it" }).focus();
     await user.keyboard("{Enter}");
-    expect(screen.getByRole("button", { name: "Do it" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Do it" })).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select all rows" })).toHaveFocus();
   });
 

@@ -28,7 +28,7 @@ export function ToastArea({ className = "" }: { className?: string }) {
         return (
           <div
             key={t.id}
-            className="pointer-events-auto flex w-full max-w-96 items-start gap-2.5 rounded-lg border border-line-strong bg-surface px-4 py-3 text-sm text-fg shadow-pop"
+            className="pointer-events-auto flex w-full max-w-96 items-start gap-2.5 rounded-lg float px-4 py-3 text-sm text-fg"
           >
             <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${t.tone === "ok" ? "text-ok" : "text-bad"}`} />
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">

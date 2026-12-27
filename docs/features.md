@@ -7,17 +7,18 @@ Everything BoxShip does, by area. What it does not do is under [Known limitation
 - The Docker engine of the server itself, and any number of remote hosts through agents
 - Agents connect out to the server over one WebSocket: no open port and no published Docker socket on the remote host
 - Agents are paired with a token that works once, then prove themselves with their own key
-- A dashboard for each host: CPU, memory, disk and network live, a tile for each kind of thing on it, what needs attention, its stacks and recent activity
+- A dashboard for each host: CPU, memory, disk and network live, a tile for each kind of thing on it, what needs attention, its stacks as cards and recent activity
 - Pages that change by themselves, whoever made the change: you, another user, the `docker` command or another host
 - A notice when the server cannot be reached, with the time of the last known state
-- Search over the pages and containers of every online host with `Ctrl K` or `⌘ K`
+- Search over hosts, pages and the containers of every online host with `Ctrl K` or `⌘ K`
 
 ## Containers
 
 - Start, stop, restart, pause, remove, create, and edit in a form
 - Live logs with search that connect again after a break, a console in the browser, live stats and their history, processes, inspect
 - One list with search, filters, sorting, pages, and stack, ports, CPU and memory in each row; grouped by stack if you like
-- Logs, details, stats and the console one click away in every row
+- Logs, stats and the console one click away in every row
+- A sheet over the page with the state, actions, logs, stats, console and inspect of a container
 - Several rows started, stopped, restarted or removed together
 - Published ports as links that open the app
 - Environment values hidden until you ask for them
@@ -42,7 +43,7 @@ Everything BoxShip does, by area. What it does not do is under [Known limitation
 ## Updates
 
 - Compares each running image with its registry, every 6 hours or when you ask. Checks on Docker Hub do not use up your pulls
-- A review of what restarts and in which order. Update runs exactly that list
+- Tick what to update, and see what restarts and in which order. Update runs exactly that list
 - The new version has to stay up or turn healthy. If it does not, the same old container is started again
 - Roll back by hand for 7 days, or as long as you set
 - An update cut off by a restart or a lost connection is put back when the host answers again

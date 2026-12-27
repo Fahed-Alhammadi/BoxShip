@@ -85,7 +85,7 @@ export function ReviewUpdatesDialog({ hostId, hostName, only, current, onClose, 
   const title = only ? `Update ${only.kind === "stack" ? `stack ${only.target}` : only.target} on ${hostName}?` : `Review updates on ${hostName}`;
 
   return (
-    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-sm" onMouseDown={onClose}>
       <div
         ref={ref}
         role="dialog"
@@ -95,7 +95,7 @@ export function ReviewUpdatesDialog({ hostId, hostName, only, current, onClose, 
         aria-busy={loading}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-xl flex-col rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col animate-pop rounded-xl float p-5 outline-none"
       >
         <h2 id={titleId} className="text-base font-semibold">
           {title}

@@ -226,7 +226,7 @@ func (s *server) runAutoUpdates(hostID string) {
 	skipped := map[string]bool{}
 	req := updates.AllRequest{
 		HostID: hostID, User: nobody, RegistryAuth: s.authFor(hostID), Stack: s.prepareStackUpdate(hostID, nobody),
-		LockContainer: func(hostID, containerID string) (func(), bool) { return lockRecreate(hostID + "/" + containerID) },
+		LockContainer: s.claimItem,
 		Only:          due,
 		KeepGoing:     true,
 		Intro:         "Automatic update: a newer image was found for items set to update automatically",

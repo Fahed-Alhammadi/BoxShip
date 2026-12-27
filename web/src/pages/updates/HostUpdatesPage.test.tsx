@@ -244,18 +244,14 @@ describe("HostUpdatesPage", () => {
     expect(button).toHaveFocus();
   });
 
-  it("reviews every workload in the server's order, without BoxShip", async () => {
+  it("shows the server's plan beside the list, without BoxShip, and starts exactly that", async () => {
     const fetch = api();
     renderPage();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Review 2 workloads" }));
-    const dialog = screen.getByRole("dialog", { name: "Review updates on atlas" });
-    const list = await within(dialog).findByRole("list", { name: "Workloads to update" });
-    const items = within(list).getAllByRole("listitem").filter((li) => li.parentElement === list);
-    expect(items.map((li) => li.querySelector(".font-medium")?.textContent)).toEqual(["web", "blog"]);
-    expect(dialog).toHaveTextContent("It stops at the first update that fails.");
-    expect(dialog).not.toHaveTextContent("that one is rolled back");
-    await user.click(within(dialog).getByRole("button", { name: "Update 2 workloads" }));
+    const list = await screen.findByRole("list", { name: "Workloads to update" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.querySelector(".font-semibold:not(.figures)")?.textContent)).toEqual(["web", "blogstack"]);
+    expect(b4Calls(fetch, "POST", "/api/hosts/local/updates/all")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Update 2 workloads" }));
     await screen.findByRole("dialog", { name: "Update web" });
     expect(JSON.parse(String(b4Calls(fetch, "POST", "/api/hosts/local/updates/all")[0].body))).toEqual({
       items: [
@@ -265,7 +261,23 @@ describe("HostUpdatesPage", () => {
     });
   });
 
-  it("shows the plan again when it changed before the confirmation", async () => {
+  it("leaves out what is not ticked", async () => {
+    const fetch = api();
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "Update 2 workloads" });
+    const all = screen.getByRole("checkbox", { name: "All (2 of 2 ticked)" });
+    await user.click(all);
+    expect(screen.getByRole("button", { name: "Update 0 workloads" })).toBeDisabled();
+    expect(screen.getByText("Tick a workload in the list to update it.")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Update stack blog" }));
+    expect(screen.getByRole("checkbox", { name: "All (1 of 2 ticked)" })).toBePartiallyChecked();
+    await user.click(screen.getByRole("button", { name: "Update 1 of 2 workloads" }));
+    await vi.waitFor(() => expect(b4Calls(fetch, "POST", "/api/hosts/local/updates/all")).toHaveLength(1));
+    expect(JSON.parse(String(b4Calls(fetch, "POST", "/api/hosts/local/updates/all")[0].body))).toEqual({ items: [{ kind: "stack", target: "blog", digest: B4_REMOTE }] });
+  });
+
+  it("shows the plan again when it changed before the start", async () => {
     const third = { kind: "container", target: "cache", digest: "sha256:" + "3".repeat(64), services: [] };
     let posts = 0;
     const fetch = api({
@@ -275,12 +287,9 @@ describe("HostUpdatesPage", () => {
     });
     renderPage();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Review 2 workloads" }));
-    const dialog = screen.getByRole("dialog");
-    await within(dialog).findByRole("button", { name: "Update 2 workloads" });
-    await user.click(within(dialog).getByRole("button", { name: "Update 2 workloads" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The updates changed since you opened this. Review them again.");
-    await user.click(await within(dialog).findByRole("button", { name: "Update 3 workloads" }));
+    await user.click(await screen.findByRole("button", { name: "Update 2 workloads" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The updates changed since you opened this. Look at them again.");
+    await user.click(await screen.findByRole("button", { name: "Update 3 workloads" }));
     await screen.findByRole("dialog", { name: "Update web" });
     const bodies = b4Calls(fetch, "POST", "/api/hosts/local/updates/all").map((c) => JSON.parse(String(c.body)));
     expect(bodies[0].items).toHaveLength(2);
@@ -290,8 +299,6 @@ describe("HostUpdatesPage", () => {
   it("warns when the server could not read every container", async () => {
     api({ plans: [{ ...plan, incomplete: true, unreadable: ["db", "cache"] }] });
     renderPage();
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Review 2 workloads" }));
     expect(await screen.findByRole("note")).toHaveTextContent("Could not read 2 containers on this host; the list may be incomplete.");
   });
 
@@ -515,7 +522,7 @@ describe("HostUpdatesPage", () => {
     expect(screen.getByText("(17%)")).toBeInTheDocument();
     expect(screen.getByText(/is running on this host/)).toBeInTheDocument();
     await screen.findByRole("link", { name: "web" });
-    expect(screen.getByRole("button", { name: /^Review \d+ workload/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: /^Update \d+ workload/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Review web" })).toBeDisabled();
   });
 

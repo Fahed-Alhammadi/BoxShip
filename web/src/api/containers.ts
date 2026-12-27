@@ -161,7 +161,7 @@ export function containerListQuery(hostId: string) {
 
 /**
  * Every container of a host (stopped ones too). Shares its cache with the
- * containers page; the yard and the search use it. `refetchInterval` is the
+ * containers page; the stack cards and the search use it. `refetchInterval` is the
  * poll while the live stream is cut; with it the list is asked once a minute.
  */
 export function useContainerList(hostId: string, opts: { enabled?: boolean; refetchInterval?: number } = {}) {

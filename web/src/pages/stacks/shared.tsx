@@ -3,9 +3,9 @@ import { stackApi } from "../../api/stacks";
 import type { ComposeIssue, Container, StackStatus, ValidateResult } from "../../api/types";
 import { ComposeEditor, type EditorDiagnostic } from "../../components/ComposeEditor";
 import { Tabs } from "../../components/Tabs";
-import { CircleAlert, Lock, TriangleAlert } from "lucide-react";
-import { Link } from "react-router";
-import { Badge, Pill, table, type Tone } from "../../components/ui";
+import { CircleAlert, CircleCheck, Eye, Lock, TriangleAlert } from "lucide-react";
+import { ContainerLink } from "../../components/ContainerLink";
+import { Badge, Button, Card, Pill, table, type Tone } from "../../components/ui";
 import { sentenceCase } from "../../format";
 import { stateTone } from "../containers/containerState";
 
@@ -62,9 +62,9 @@ export function ContainerLine({ hostId, container: c }: { hostId: string; contai
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <Link to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(c.id)}`} className={table.name}>
+        <ContainerLink hostId={hostId} id={c.id} name={c.name} className={table.name}>
           {c.name}
-        </Link>
+        </ContainerLink>
         <Badge tone={stateTone(c.state)}>{sentenceCase(c.state)}</Badge>
       </div>
       <p className="truncate font-mono text-xs text-muted" title={c.image}>
@@ -160,11 +160,53 @@ interface FilesProps {
   validation: Validation;
   /** Errors from a refused save (shown until the next validation). */
   saveIssues?: ComposeIssue[];
+  /** The errors and warnings are listed beside the file (Diagnostics), not under it. */
+  issuesBeside?: boolean;
+}
+
+/** What the check of the file found, as a panel beside it: always in view, whatever the length of the file. */
+export function Diagnostics({ validation, saveIssues }: { validation: Validation; saveIssues?: ComposeIssue[] }) {
+  const errors = validation.result?.errors ?? saveIssues ?? [];
+  const warnings = validation.result?.warnings ?? [];
+  const n = errors.length + warnings.length;
+  const row = (i: ComposeIssue, k: string, tone: "bad" | "warn") => {
+    const Icon = tone === "bad" ? CircleAlert : TriangleAlert;
+    return (
+      <li key={k} className="flex items-start gap-2.5 px-4 py-2.5 text-sm">
+        <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone === "bad" ? "text-bad" : "text-warn"}`} />
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          <span className="sr-only">{tone === "bad" ? "Error" : "Warning"}: </span>
+          {i.line > 0 && <span className={`mr-1.5 font-mono text-code font-semibold ${tone === "bad" ? "text-bad" : "text-warn"}`}>{i.code === "env" ? ".env " : ""}line {i.line}</span>}
+          {i.message}
+        </span>
+      </li>
+    );
+  };
+  return (
+    <Card title="Checks" flush actions={n > 0 && <span className="figures text-xs text-muted">{[errors.length > 0 && `${errors.length} ${errors.length === 1 ? "error" : "errors"}`, warnings.length > 0 && `${warnings.length} ${warnings.length === 1 ? "warning" : "warnings"}`].filter(Boolean).join(", ")}</span>}>
+      {n > 0 ? (
+        <ul aria-label="Errors and warnings" className="divide-y divide-line">
+          {errors.map((e, i) => row(e, `e${i}`, "bad"))}
+          {warnings.map((w, i) => row(w, `w${i}`, "warn"))}
+        </ul>
+      ) : validation.result ? (
+        <p className="flex items-center gap-2.5 px-4 py-3 text-sm">
+          <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-ok" />
+          No errors and no warnings.
+        </p>
+      ) : (
+        <p className="px-4 py-3 text-sm text-muted">{validation.error ? "The file could not be checked." : validation.checking ? "Checking…" : "Nothing to check yet."}</p>
+      )}
+    </Card>
+  );
 }
 
 /** compose.yaml and .env editors with the server's errors and warnings. */
-export function StackFiles({ compose, env, onCompose, onEnv, validation, saveIssues }: FilesProps) {
+export function StackFiles({ compose, env, onCompose, onEnv, validation, saveIssues, issuesBeside = false }: FilesProps) {
   const [tab, setTab] = useState<FileTab>("compose");
+  // The values often are passwords: they show when asked for, or once something is typed here.
+  const [revealed, setRevealed] = useState(false);
+  const masked = !revealed && env.trim() !== "";
   const { errors, warnings, composeMarks, envMarks } = useMemo(() => {
     const errors = validation.result?.errors ?? saveIssues ?? [];
     const warnings = validation.result?.warnings ?? [];
@@ -195,7 +237,7 @@ export function StackFiles({ compose, env, onCompose, onEnv, validation, saveIss
 
   return (
     <div>
-      <div className="px-4">
+      <div className="border-b border-line px-3 py-2">
         <Tabs tabs={FILE_TABS} active={tab} onChange={setTab} label="Stack files" idPrefix="stack-file" />
       </div>
       {/* Not a TabPanel: the editor runs from edge to edge, right under the tabs. */}
@@ -208,15 +250,44 @@ export function StackFiles({ compose, env, onCompose, onEnv, validation, saveIss
               Variables for <span className="font-mono">${"{NAME}"}</span> in compose.yaml. Stored encrypted; put
               passwords here rather than in compose.yaml.
             </p>
-            <ComposeEditor value={env} onChange={onEnv} language="env" label=".env" diagnostics={envMarks} />
+            {masked ? (
+              <div className="space-y-3 px-4 py-3">
+                <ul aria-label="Variables" className="divide-y divide-line font-mono text-code">
+                  {env
+                    .split(/\r?\n/)
+                    .filter((l) => l.trim() !== "" && !l.trim().startsWith("#"))
+                    .map((l, i) => (
+                      <li key={i} className="flex justify-between gap-4 py-1.5">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{l.split("=")[0]}</span>
+                        <span className="text-muted">••••••••</span>
+                      </li>
+                    ))}
+                </ul>
+                <Button onClick={() => setRevealed(true)}>
+                  <Eye aria-hidden="true" />
+                  Show and edit values
+                </Button>
+              </div>
+            ) : (
+              <ComposeEditor
+                value={env}
+                onChange={(v) => {
+                  setRevealed(true);
+                  onEnv(v);
+                }}
+                language="env"
+                label=".env"
+                diagnostics={envMarks}
+              />
+            )}
           </>
         )}
       </div>
       <p aria-live="polite" className="flex min-h-9 items-center border-t border-line px-4 py-2 text-xs text-muted empty:hidden">
         {status}
       </p>
-      <IssueList title={errors.length === 1 ? "1 error" : `${errors.length} errors`} issues={errors} tone="bad" />
-      <IssueList title={warnings.length === 1 ? "1 warning" : `${warnings.length} warnings`} issues={warnings} tone="warn" />
+      {!issuesBeside && <IssueList title={errors.length === 1 ? "1 error" : `${errors.length} errors`} issues={errors} tone="bad" />}
+      {!issuesBeside && <IssueList title={warnings.length === 1 ? "1 warning" : `${warnings.length} warnings`} issues={warnings} tone="warn" />}
     </div>
   );
 }

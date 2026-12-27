@@ -15,15 +15,21 @@ package server
 //   - engine_watch.go: Docker events and the status of every host;
 //   - live_routes.go: changes made through the API (one table).
 //
+// A new stream starts with hello, then what a page cannot read elsewhere:
+// each host's state and the stack operations that run now.
+//
 // The page keeps slow polls as a fallback when the stream is cut (a proxy
 // that buffers or closes it).
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -182,13 +188,8 @@ func (h *liveHub) publish(ev liveEvent) {
 		if ev.userID != 0 && sub.userID != ev.userID {
 			continue
 		}
-		if sub.lost {
-			select {
-			case sub.ch <- resyncEvent:
-				sub.lost = false
-			default:
-				continue
-			}
+		if !sub.catchUp() {
+			continue
 		}
 		select {
 		case sub.ch <- ev:
@@ -196,6 +197,29 @@ func (h *liveHub) publish(ev liveEvent) {
 			sub.lost = true
 		}
 	}
+}
+
+// catchUp queues the resync a stream is owed after it lost events; false
+// when its queue is still full. The caller holds the hub's lock.
+func (sub *liveSub) catchUp() bool {
+	if !sub.lost {
+		return true
+	}
+	select {
+	case sub.ch <- resyncEvent:
+		sub.lost = false
+		return true
+	default:
+		return false
+	}
+}
+
+// catchUp is for a stream with nothing to do: the resync it is owed must
+// not wait for the next event, which may be a long time away.
+func (h *liveHub) catchUp(sub *liveSub) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	sub.catchUp()
 }
 
 var resyncEvent = liveEvent{Type: liveResync, everyone: true}
@@ -233,9 +257,52 @@ func (s *server) checkSessions(userID int64) {
 }
 
 // publishStack says that a stack's record or its running operation changed.
+// The state is read and queued under one lock: otherwise a "running" read
+// just before the end could be queued after it, and pages would believe the
+// operation runs for ever.
 func (s *server) publishStack(hostID, name string) {
-	running := s.stackBusy(hostID, name)
+	st := &s.stackState
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	running := st.busy[stackKey{hostID, name}]
 	s.live.publish(liveEvent{Type: liveStack, HostID: hostID, Name: name, Running: &running})
+}
+
+// subscribeLive opens a stream's queue and returns the stack operations
+// running at that very moment: whatever starts or ends later is in the
+// queue, once.
+func (s *server) subscribeLive(userID int64) (*liveSub, []liveEvent, error) {
+	st := &s.stackState
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	sub, err := s.live.subscribe(userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return sub, st.running(), nil
+}
+
+// runningStacks are the operations running now, for a stream that is
+// already open. Events still in its queue may be older, but the last one
+// about a stack always tells its state.
+func (s *server) runningStacks() []liveEvent {
+	st := &s.stackState
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.running()
+}
+
+// running has one event for every operation that runs. The caller holds mu.
+func (st *stackState) running() []liveEvent {
+	out := make([]liveEvent, 0, len(st.busy))
+	running := true
+	for key := range st.busy {
+		out = append(out, liveEvent{Type: liveStack, HostID: key.hostID, Name: key.name, Running: &running})
+	}
+	slices.SortFunc(out, func(a, b liveEvent) int {
+		return cmp.Or(strings.Compare(a.HostID, b.HostID), strings.Compare(a.Name, b.Name))
+	})
+	return out
 }
 
 // publishUpdates says that what the Updates page of a host shows changed
@@ -282,7 +349,7 @@ func (s *server) watchUpdates() {
 func (s *server) handleUpdateEvents(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u, _ := currentUser(ctx)
-	sub, err := s.live.subscribe(u.ID)
+	sub, running, err := s.subscribeLive(u.ID)
 	if err != nil {
 		code := http.StatusServiceUnavailable
 		if errors.Is(err, errLiveUserFull) {
@@ -376,6 +443,17 @@ func (s *server) handleUpdateEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	sendStacks := func(running []liveEvent) bool {
+		for _, ev := range running {
+			if allowed(ev) && !send(ev) {
+				return false
+			}
+		}
+		return true
+	}
+	if !sendStacks(running) {
+		return
+	}
 
 	recheck := time.NewTicker(time.Duration(wsSessionRecheck.Load()))
 	defer recheck.Stop()
@@ -394,7 +472,7 @@ func (s *server) handleUpdateEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			if fresh && missed {
 				missed = false
-				if !send(resyncEvent) {
+				if !send(resyncEvent) || !sendStacks(s.runningStacks()) {
 					return
 				}
 			}
@@ -402,6 +480,7 @@ func (s *server) handleUpdateEvents(w http.ResponseWriter, r *http.Request) {
 			if !send(liveEvent{Type: livePing}) {
 				return
 			}
+			s.live.catchUp(sub)
 		case ev := <-sub.ch:
 			if s.live.access.Load() != seen {
 				alive, fresh := check()
@@ -417,6 +496,11 @@ func (s *server) handleUpdateEvents(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if !send(ev) {
+				return
+			}
+			// After a resync the page has forgotten what runs, and after a
+			// change of access it may see hosts it was told nothing about.
+			if (ev.Type == liveResync || ev.Type == liveHosts) && !sendStacks(s.runningStacks()) {
 				return
 			}
 		}

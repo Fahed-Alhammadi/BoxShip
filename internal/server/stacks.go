@@ -372,7 +372,7 @@ func (s *server) startStackOp(w http.ResponseWriter, r *http.Request, needRunner
 	}
 	release, ok := s.lockStack(h.ID, row.Name)
 	if !ok {
-		writeError(w, http.StatusConflict, stackBusyMessage)
+		writeStackBusy(w, s.stackBusyReason(h.ID, row.Name))
 		return op, false
 	}
 	runner, info := s.runnerInfo(r.Context(), h)

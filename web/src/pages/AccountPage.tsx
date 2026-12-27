@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { updateProfile } from "../api/account";
-import { ApiError } from "../api/client";
+import { ApiError, changedMeanwhile } from "../api/client";
 import { displayName, emailError, nameError, type User } from "../api/types";
 import { useAuth } from "../auth/context";
 import { Avatar } from "../components/Avatar";
@@ -25,6 +25,7 @@ const PROFILE_LABELS = { firstName: "First name", lastName: "Last name", email: 
  * address needs the current password, asked for in the same form.
  */
 function ProfileForm({ user, onSaved }: { user: User; onSaved: (u: User) => void }) {
+  const { refresh } = useAuth();
   const saved = { firstName: user.firstName ?? "", lastName: user.lastName ?? "", email: user.email ?? "" };
   const draft = useFormDraft(saved);
   const form = draft.value;
@@ -57,13 +58,14 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: (u: User) => void
     setBusy(true);
     setError(null);
     try {
-      const u = await updateProfile({ ...pick(next, changed), ...(emailChanged ? { password } : {}) });
+      const u = await updateProfile({ ...pick(next, changed), ...(emailChanged ? { password } : {}) }, saved);
       draft.saved(form, { firstName: u.firstName ?? "", lastName: u.lastName ?? "", email: u.email ?? "" });
       setPassword("");
       toast("Profile saved.");
       onSaved(u);
     } catch (err) {
       setError(err instanceof ApiError ? { message: err.message, field: err.field } : { message: "Could not save the profile." });
+      if (changedMeanwhile(err)) await refresh().catch(() => {});
     } finally {
       setBusy(false);
     }

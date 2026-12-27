@@ -1,7 +1,7 @@
 import { sentenceCase } from "../../format";
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { stackApi, stacksKey, externalKey, useExternalStack, type ExternalResult } from "../../api/stacks";
 import { normalizeContainer } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -30,6 +30,8 @@ import { TableFrame } from "../../components/TableFrame";
 import { useHost } from "../../api/hosts";
 import { STACK_RUNNING, useActionsBlocked, useRunningStacks } from "../../api/live";
 import { stateTone } from "../containers/containerState";
+import { ContainerLink } from "../../components/ContainerLink";
+import { StackExplorer } from "./StackExplorer";
 import { opButtons, ProtectedBadge, StackStatusBadge } from "./shared";
 
 function failures(r: ExternalResult): string | null {
@@ -223,7 +225,8 @@ function ExternalStack() {
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       {locked && <p className="text-sm text-muted">This is BoxShip's own stack. It cannot be stopped, removed or adopted from here.</p>}
 
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] min-[90rem]:grid-cols-[13.5rem_minmax(0,1fr)_19rem]">
+        <StackExplorer hostId={hostId} current={project} />
         <Card title="Containers" flush className="min-w-0">
           <TableFrame stackBelow={640}>
             <table className={table.table}>
@@ -240,9 +243,9 @@ function ExternalStack() {
                 {containers.map((c) => (
                   <tr key={c.id} className={table.row}>
                     <td className={`${table.td} whitespace-nowrap in-data-stacked:whitespace-normal`} data-line="1" data-grow="">
-                      <Link to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(c.id)}`} className={table.name}>
+                      <ContainerLink hostId={hostId} id={c.id} name={c.name} className={table.name}>
                         {c.name}
-                      </Link>
+                      </ContainerLink>
                     </td>
                     <td className={table.td} data-line="2">
                       <Badge tone={stateTone(c.state)}>{sentenceCase(c.state)}</Badge>

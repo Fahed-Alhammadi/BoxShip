@@ -5,7 +5,7 @@ import { retryDelay } from "../../api/backoff";
 import { ApiError, api } from "../../api/client";
 import { containerPath, inspectKey, inspectQuery, useContainerInspect, useContainerList } from "../../api/containers";
 import { useHost } from "../../api/hosts";
-import { useActionsBlocked } from "../../api/live";
+import { useActionsBlocked, useStackChanges } from "../../api/live";
 import { useContainerRows } from "../../api/metrics";
 import { hostLinkAddress } from "./portLink";
 import { isSelfContainer, type ContainerAction } from "../../api/types";
@@ -76,6 +76,7 @@ export function ContainerDetailPage() {
   const [confirm, setConfirm] = useState<"kill" | "remove" | null>(null);
   const [renaming, setRenaming] = useState(false);
   const away = useActionsBlocked(host);
+  const stackBusy = useStackChanges(hostId);
   const rows = useContainerRows(hostId).data;
   const mounted = useMounted();
 
@@ -166,6 +167,8 @@ export function ContainerDetailPage() {
   // Without the engine's word on the state now, nothing is offered that acts on it.
   const unread = inspect.error !== null || away !== "";
   const blocked = busy || unread;
+  // Its stack is at work: it cannot be replaced, renamed or removed meanwhile.
+  const held = stackBusy(c.Config?.Labels?.["com.docker.compose.project"]);
   // The last stored sample, as in the Containers list.
   const use = running && !gone ? (Array.isArray(rows) ? rows : []).find((r) => r.name === name)?.latest : undefined;
   const figures = use
@@ -237,12 +240,12 @@ export function ContainerDetailPage() {
                     {a.label}
                   </MenuButton>
                 ))}
-                <MenuButton disabled={away !== ""} onClick={() => setRenaming(true)}>Rename</MenuButton>
+                <MenuButton disabled={away !== "" || held !== ""} onClick={() => setRenaming(true)}>Rename</MenuButton>
                 <MenuLink to={`${page}/duplicate`}>Duplicate</MenuLink>
                 {!self && (
                   <>
                     <MenuDivider />
-                    <MenuButton danger disabled={blocked} onClick={() => setConfirm("remove")}>
+                    <MenuButton danger disabled={blocked || held !== ""} onClick={() => setConfirm("remove")}>
                       Remove
                     </MenuButton>
                   </>
@@ -259,7 +262,7 @@ export function ContainerDetailPage() {
         (searching || next ? (
           <Loading label={next ? "This container was replaced. Opening the new one…" : "This container is gone. Looking for a new one with its name…"} />
         ) : (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4 text-sm">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg glass px-5 py-4 text-sm">
             <span>This container was removed. If one with the same name is created, this page opens it.</span>
             <ButtonLink to={list}>All containers</ButtonLink>
           </div>
@@ -336,7 +339,7 @@ export function ContainerDetailPage() {
                       label="Rename"
                       hint="Renaming does not recreate the container."
                       control={
-                        <Button disabled={away !== ""} title={away || undefined} onClick={() => setRenaming(true)}>
+                        <Button disabled={away !== "" || held !== ""} title={away || held || undefined} onClick={() => setRenaming(true)}>
                           <TextCursorInput aria-hidden="true" />
                           Rename
                         </Button>

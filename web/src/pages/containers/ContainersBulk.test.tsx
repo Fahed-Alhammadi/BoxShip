@@ -33,17 +33,13 @@ describe("ContainersPage multi-select", () => {
     const user = userEvent.setup();
 
     await screen.findByRole("link", { name: "web" });
-    // The buttons are there from the start, and off while nothing is ticked.
-    const bar = screen.getByRole("group", { name: "Selected items" });
-    for (const name of ["Start", "Stop", "Restart", "Remove"]) expect(within(bar).getByRole("button", { name })).toBeDisabled();
+    // The dock comes with the first tick.
+    expect(screen.queryByRole("group", { name: "Selected items" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Select web" }));
     await user.click(screen.getByRole("checkbox", { name: "Select db" }));
 
+    const bar = screen.getByRole("group", { name: "Selected items" });
     expect(bar).toHaveTextContent("2 containers selected");
-    // They stand in the toolbar: ticking a row must not move the list.
-    const toolbar = screen.getByTestId("toolbar");
-    expect(toolbar).toContainElement(bar);
-    expect(toolbar).toContainElement(screen.getByRole("searchbox", { name: "Search containers" }));
     // Both run, so there is nothing to start.
     expect(within(bar).getByRole("button", { name: "Start" })).toBeDisabled();
     await user.click(within(bar).getByRole("button", { name: "Stop" }));
@@ -54,8 +50,7 @@ describe("ContainersPage multi-select", () => {
       expect(fetchFn).toHaveBeenCalledWith(`/api/hosts/local/containers/${id}/stop`, expect.objectContaining({ method: "POST" }));
     }
     // The selection is cleared once the action has run.
-    expect(bar).not.toHaveTextContent("selected");
-    expect(within(bar).getByRole("button", { name: "Stop" })).toBeDisabled();
+    expect(screen.queryByRole("group", { name: "Selected items" })).not.toBeInTheDocument();
   });
 
   it("selects all rows shown and removes them after a confirmation", async () => {
@@ -65,7 +60,7 @@ describe("ContainersPage multi-select", () => {
 
     await screen.findByRole("link", { name: "web" });
     // "All" means the rows shown: the two running ones.
-    await user.click(screen.getByRole("checkbox", { name: "Only running" }));
+    await user.click(screen.getByRole("button", { name: /^Running/ }));
     await user.click(screen.getByRole("checkbox", { name: "Select all containers" }));
     const bar = screen.getByRole("group", { name: "Selected items" });
     expect(bar).toHaveTextContent("2 containers selected");

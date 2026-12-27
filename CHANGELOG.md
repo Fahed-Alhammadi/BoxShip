@@ -1,5 +1,49 @@
 # Changelog
 
+## Unreleased
+
+**A new look of glass and light, and a sheet that shows a container without leaving the page.**
+
+### Added
+
+- **The container sheet.** Click a container anywhere, in a list, on a stack's card, in the search, and it opens over the page: its
+  state, Start, Stop, Restart, Pause and Remove, a waiting update, and tabs for the overview, logs, stats, console and inspect.
+  The page below keeps its filters and its place. Escape or the browser's Back closes it. The full page with all tabs is one
+  click away, and links to it work as before.
+- **Stacks as cards**, on the dashboard and above the Containers list. Each shows how much of it runs, what it uses, which updates
+  wait, and its containers. A click on a card's name shows only that stack in the list. The cards can be hidden.
+- **Choose what to update.** Updates now shows the plan beside the list: tick the workloads you want, see what restarts and in
+  which order, and start exactly that. Nothing changes before you press Update.
+- **The Hosts page counts what all hosts have together:** hosts online, containers running, memory, and updates ready.
+- **The search finds more:** hosts, containers, pages and a few actions, each with its own filter. A host whose name fits comes
+  before the containers that run on it.
+- **The stacks of a host stand beside the open one** on a wide screen, and what the check of a compose file found has its own panel.
+- One switch above the Containers list for all, running, stopped and those with an update.
+- Errors and warnings in logs are coloured.
+
+### Changed
+
+- **New look in light and dark:** glass panels on a soft field of colour, coloured symbols, and rings for CPU, memory and disk.
+  All pages, functions and links are still there.
+- **The menu floats at the left** and has the theme switch, your account and Sign out at its foot.
+- **The actions for ticked rows** float at the bottom of the window as soon as you tick a row.
+- **The dashboard starts with the state of the host in one line:** unhealthy containers, updates ready and what is stopped, each a
+  link.
+- **Values in a stack's `.env` stay hidden** until you choose Show and edit values.
+- In the list of hosts, those that never connected come last, with a button to set up their agent.
+
+### Fixed
+
+- **Two administrators saving the same form at the same moment:** the second one no longer overwrites the first without a word.
+  Nothing is saved, and the form shows the new value with a choice. This covers the server and email settings, registries, users
+  and your own profile.
+- **A container cannot be edited, renamed or removed while its stack is being deployed or updated**, or while an update or an edit
+  of that container itself runs. The other way round, a stack waits until its containers are free.
+- A stack's page opened in the middle of an operation says so at once.
+- On a phone, Safari no longer zooms into the page when you tap a field.
+- Closing a dialog no longer scrolls the page.
+- An update of a single workload is named after it in the history, not "Update all".
+
 ## 1.23.0 (2026-12-26)
 
 **A new, familiar look: the host and its pages in one box, a dashboard of tiles, and lists with their actions in view.**

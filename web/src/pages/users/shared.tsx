@@ -87,7 +87,7 @@ export function FormDialog({ title, submitLabel, busy, danger, submitDisabled, o
   }
 
   return (
-    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-sm" onMouseDown={onClose}>
       <form
         ref={ref}
         role="dialog"
@@ -98,7 +98,7 @@ export function FormDialog({ title, submitLabel, busy, danger, submitDisabled, o
         onSubmit={submit}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="max-h-[calc(100vh-2rem)] w-full max-w-md space-y-3 overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
+        className="max-h-[calc(100vh-2rem)] w-full max-w-md space-y-3 overflow-y-auto animate-pop rounded-xl float p-5 outline-none"
       >
         <h2 id={titleId} className="text-base font-semibold">
           {title}

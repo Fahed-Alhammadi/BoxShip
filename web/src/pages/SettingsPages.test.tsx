@@ -41,7 +41,7 @@ describe("Settings", () => {
     renderAt("/settings");
     await userEvent.click(await screen.findByRole("link", { name: /admin.*Administrator/ }));
     expect(await screen.findByText("Role")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 
   it("has About as its own last row", async () => {
@@ -127,7 +127,7 @@ describe("Settings", () => {
 
   it("signs out from the Account page", async () => {
     const fetch = renderAt("/settings/account");
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click(await within(await screen.findByRole("main")).findByRole("button", { name: "Sign out" }));
     expect(fetch.mock.calls.some(([u]) => String(u) === "/api/auth/logout")).toBe(true);
   });
 });

@@ -10,6 +10,7 @@ import { BulkBar, SelectAllCell, SelectCell, useBulk, useSelection } from "../..
 import { KeyValueEditor, toRecord, type KeyValue } from "../../components/KeyValueEditor";
 import { Plus, Trash2, HardDrive } from "lucide-react";
 import { Button, ErrorBanner, inputClass, IconButton, FilterSelect, PageHeader, SearchField, SortTh, sortRows, useSort, TableMessage, When, table, LineSkeleton, NotRefreshed, panelClass, Pill, Notice } from "../../components/ui";
+import { ContainerLink } from "../../components/ContainerLink";
 import { Toolbar } from "../../components/Toolbar";
 import { ListHead } from "../../components/ListHead";
 import { Pager, usePager } from "../../components/Pager";
@@ -331,12 +332,9 @@ export function VolumesPage() {
                             {v.usedBy.map((name, i) => (
                               <Fragment key={name}>
                                 {i > 0 && ", "}
-                                <Link
-                                  to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(name)}`}
-                                  className="text-accent hover:underline"
-                                >
+                                <ContainerLink hostId={hostId} id={name} name={name} className="text-accent underline underline-offset-2">
                                   {name}
-                                </Link>
+                                </ContainerLink>
                               </Fragment>
                             ))}
                           </span>

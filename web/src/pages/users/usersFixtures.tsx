@@ -5,7 +5,7 @@ import type { Host } from "../../api/types";
 import type { AdminUser } from "../../api/users";
 import { AuthProvider } from "../../auth/AuthProvider";
 import { ToastArea } from "../../components/ToastArea";
-import { jsonResponse, mockFetch, renderWithProviders, type Handler } from "../../test-utils";
+import { jsonResponse, mockFetch, renderWithProviders, type Handler, sentOf } from "../../test-utils";
 import { TeamDetailPage } from "./TeamDetailPage";
 import { UserDetailPage } from "./UserDetailPage";
 import { UsersPage } from "./UsersPage";
@@ -97,5 +97,5 @@ export function renderUsers(world: UsersWorld, route: string) {
 export function writes(fetchFn: ReturnType<typeof mockFetch>): [string, string, unknown][] {
   return fetchFn.mock.calls
     .filter(([, init]) => init?.method && init.method !== "GET")
-    .map(([url, init]) => [init!.method!, String(url), init!.body ? JSON.parse(String(init!.body)) : undefined]);
+    .map(([url, init]) => [init!.method!, String(url), init!.body ? (init!.method === "PATCH" && /^\/api\/users\/\d+\?/.test(String(url)) ? sentOf(init!.body) : JSON.parse(String(init!.body))) : undefined]);
 }

@@ -7,7 +7,7 @@ import { ServerSettingsPage } from "./ServerSettingsPage";
 import { SERVER_GROUPS } from "../components/serverSettingsGroups";
 import { groupAnchor } from "../components/SettingsList";
 import { ToastArea } from "../components/ToastArea";
-import { jsonResponse, mockFetch, refetchAll, renderWithProviders } from "../test-utils";
+import { jsonResponse, mockFetch, refetchAll, renderWithProviders, sentOf } from "../test-utils";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -82,7 +82,7 @@ describe("ServerSettingsPage", () => {
 
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    expect(JSON.parse(String(put[1]!.body))).toEqual({ sessionTtlHours: 12 });
+    expect(sentOf(put[1]!.body)).toEqual({ sessionTtlHours: 12 });
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
@@ -133,7 +133,7 @@ describe("ServerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    expect(JSON.parse(String(put[1]!.body)).agentJoinTokenHours).toBe(48);
+    expect(sentOf(put[1]!.body).agentJoinTokenHours).toBe(48);
   });
 
   it("shows the Stacks card and checks its bounds", async () => {
@@ -160,7 +160,7 @@ describe("ServerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    expect(JSON.parse(String(put[1]!.body))).toEqual({ stackFileLimitKb: 1024, stackDeployTimeoutMinutes: 30 });
+    expect(sentOf(put[1]!.body)).toEqual({ stackFileLimitKb: 1024, stackDeployTimeoutMinutes: 30 });
   });
 
   it("edits the App templates card; the list address must be https", async () => {
@@ -189,7 +189,7 @@ describe("ServerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    expect(JSON.parse(String(put[1]!.body))).toMatchObject({
+    expect(sentOf(put[1]!.body)).toMatchObject({
       templatesUrl: "https://templates.example.com/list.json",
       templateCacheMinutes: 0,
       fetchPrivateNetworks: true,
@@ -237,7 +237,7 @@ describe("ServerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    expect(JSON.parse(String(put[1]!.body))).toEqual({
+    expect(sentOf(put[1]!.body)).toEqual({
       metricsEnabled: false,
       metricsRetentionHours: 48,
       metricsMaxContainersPerHost: 0,
@@ -297,7 +297,7 @@ describe("ServerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    expect(JSON.parse(String(put[1]!.body))).toMatchObject({
+    expect(sentOf(put[1]!.body)).toMatchObject({
       updatesCheckEnabled: false,
       updatesHubThroughEngine: true,
       updatesHealthSeconds: 90,
@@ -322,7 +322,7 @@ describe("ServerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    expect(JSON.parse(String(put[1]!.body))).toMatchObject({ updatesKeepRollbackDays: 30 });
+    expect(sentOf(put[1]!.body)).toMatchObject({ updatesKeepRollbackDays: 30 });
   });
 
   it("shows the BoxShip updates card", async () => {
@@ -346,7 +346,7 @@ describe("ServerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    expect(JSON.parse(String(put[1]!.body))).toMatchObject({ selfUpdateDownload: false, selfUpdateHealthSeconds: 300 });
+    expect(sentOf(put[1]!.body)).toMatchObject({ selfUpdateDownload: false, selfUpdateHealthSeconds: 300 });
   });
 
   it("is not available to non-admins", async () => {
@@ -368,7 +368,7 @@ describe("ServerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     const put = fetchFn.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    expect(JSON.parse(String(put[1]!.body))).toEqual({ sessionTtlHours: 12 });
+    expect(sentOf(put[1]!.body)).toEqual({ sessionTtlHours: 12 });
   });
 
   it("asks which value to keep when the same setting changed meanwhile", async () => {
@@ -392,6 +392,30 @@ describe("ServerSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Use the new values" }));
     expect(ttl).toHaveValue(72);
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("saves nothing when somebody was faster, and shows the new value with a choice", async () => {
+    let first = true;
+    const fetchFn = renderPage((b) => {
+      if (!first) return jsonResponse(200, response(b));
+      first = false;
+      // Another admin's save arrived at the server just before this one.
+      others = { sessionTtlHours: 48 };
+      return jsonResponse(409, { error: "someone else changed this since you opened it: nothing was saved. Look at the new values and save again", code: "changed-meanwhile", fields: ["sessionTtlHours"] });
+    });
+    const user = userEvent.setup();
+    const ttl = await screen.findByRole("spinbutton", { name: "Session length" });
+    await user.clear(ttl);
+    await user.type(ttl, "12");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Changed by someone else while you were editing")).toBeInTheDocument();
+    expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
+    expect(ttl).toHaveValue(12);
+    await user.click(screen.getByRole("button", { name: "Keep mine" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    const puts = fetchFn.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => (JSON.parse(String(init!.body)) as { base: { sessionTtlHours: number } }).base.sessionTtlHours);
+    expect(puts.at(-1)).toBe(48);
   });
 
   it("keeps the typed values when a refresh fails", async () => {

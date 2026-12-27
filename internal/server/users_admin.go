@@ -78,6 +78,30 @@ func (p *profileInput) check(w http.ResponseWriter) bool {
 // any reports whether the request carried one of the fields.
 func (p profileInput) any() bool { return p.FirstName != nil || p.LastName != nil || p.Email != nil }
 
+// userForm is what the forms about a user change, for form_base.go.
+type userForm struct {
+	Username  string `json:"username"`
+	IsAdmin   bool   `json:"isAdmin"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
+	Email     string `json:"email"`
+}
+
+// with is f after a request that sent these fields (nil = not sent).
+func (f userForm) with(username *string, isAdmin *bool, p profileInput) userForm {
+	if isAdmin != nil {
+		f.IsAdmin = *isAdmin
+	}
+	for _, c := range []struct{ to, from *string }{
+		{&f.Username, username}, {&f.FirstName, p.FirstName}, {&f.LastName, p.LastName}, {&f.Email, p.Email},
+	} {
+		if c.from != nil {
+			*c.to = *c.from
+		}
+	}
+	return f
+}
+
 func (p profileInput) store() store.Profile {
 	return store.Profile{FirstName: p.FirstName, LastName: p.LastName, Email: p.Email}
 }
@@ -299,6 +323,7 @@ func (s *server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		Username *string `json:"username"`
 		IsAdmin  *bool   `json:"isAdmin"`
 		profileInput
+		Base formBase `json:"base"` // optional: form_base.go
 	}
 	if !decodeJSON(w, r, maxUsersBody, &req) {
 		return
@@ -314,8 +339,14 @@ func (s *server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, msgSelfRole)
 		return
 	}
+	s.formMu.Lock()
+	defer s.formMu.Unlock()
 	before, ok := s.targetUser(w, r, id)
 	if !ok {
+		return
+	}
+	stored := userForm{before.Username, before.IsAdmin, before.FirstName, before.LastName, before.Email}
+	if !s.checkBase(w, req.Base, stored, stored.with(req.Username, req.IsAdmin, req.profileInput)) {
 		return
 	}
 	// A demotion ends the user's sessions in the same transaction, so

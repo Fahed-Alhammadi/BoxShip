@@ -35,12 +35,14 @@ function Device({ d, ready, r, waiting }: { d: Gpu; ready: boolean; r: GpuReadin
     text === null ? <span className="text-sm font-normal">{waiting ? "Reading…" : "Not reported"}</span> : <Figure text={text} />;
   const fan = whole(r?.fan, " %");
   const stats: Stat[] = [
-    { label: "Load", value: value(whole(r?.load, " %")) },
+    { label: "Load", color: "gpu", ...(r?.load != null ? { percent: r.load } : {}), detail: "of the whole GPU", value: value(whole(r?.load, " %")) },
     { label: "Temperature", value: value(whole(r?.temperature, " °C")), detail: waiting ? "" : fan === null ? "Fan not reported" : `Fan ${fan}` },
     {
       label: "Memory",
-      value: value(r?.memoryUsed != null ? formatBytes(r.memoryUsed) : null),
-      detail: r?.memoryUsed != null && r.memoryTotal != null ? `of ${formatBytes(r.memoryTotal)}${memoryPercent !== null ? `, ${Math.round(memoryPercent)} %` : ""}` : "",
+      color: "mem",
+      ...(memoryPercent !== null ? { percent: memoryPercent } : {}),
+      value: value(memoryPercent !== null ? whole(memoryPercent, " %") : r?.memoryUsed != null ? formatBytes(r.memoryUsed) : null),
+      detail: r?.memoryUsed != null && r.memoryTotal != null ? `${formatBytes(r.memoryUsed)} of ${formatBytes(r.memoryTotal)}` : "",
     },
     { label: "Power", value: value(whole(r?.power, " W")) },
   ];
@@ -123,21 +125,22 @@ function GpuCharts({ d, samples, named }: { d: Gpu; samples: Sample[]; named: bo
         </h3>
       )}
       <div className={chartGrid}>
-        {has(load) && <LazyTimeSeriesChart {...common} title="Load" unit="percent" top={100} series={[{ key: "load", label: "Load", values: load }]} />}
+        {has(load) && <LazyTimeSeriesChart {...common} color="gpu" title="Load" unit="percent" top={100} series={[{ key: "load", label: "Load", values: load }]} />}
         {has(temperature) && (
-          <LazyTimeSeriesChart {...common} title="Temperature" unit="number" detail="°C" series={[{ key: "temp", label: "Temperature", values: temperature }]} />
+          <LazyTimeSeriesChart {...common} color="warm" title="Temperature" unit="number" detail="°C" series={[{ key: "temp", label: "Temperature", values: temperature }]} />
         )}
         {has(memory) && (
           <LazyTimeSeriesChart
             {...common}
-            title="Memory"
+            color="mem"
+        title="Memory"
             unit="bytes"
             top={total}
             detail={total ? `of ${formatBytes(total)}` : undefined}
             series={[{ key: "mem", label: "Used", values: memory }]}
           />
         )}
-        {has(power) && <LazyTimeSeriesChart {...common} title="Power" unit="number" detail="watts" series={[{ key: "power", label: "Power", values: power }]} />}
+        {has(power) && <LazyTimeSeriesChart {...common} color="cpu" title="Power" unit="number" detail="watts" series={[{ key: "power", label: "Power", values: power }]} />}
       </div>
     </li>
   );

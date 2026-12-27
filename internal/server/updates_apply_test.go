@@ -40,6 +40,7 @@ type b2uEnv struct {
 
 	mu        sync.Mutex
 	authUsers []string // the signed-in user seen by each registry login lookup
+	onAuth    func()   // called by each lookup: an update or a pull has begun
 }
 
 func b2uSettings() settings.Server {
@@ -71,7 +72,11 @@ func b2uNewEnv(t *testing.T, selfID string) *b2uEnv {
 			u, _ := currentUser(ctx)
 			e.mu.Lock()
 			e.authUsers = append(e.authUsers, u.Username)
+			hook := e.onAuth
 			e.mu.Unlock()
+			if hook != nil {
+				hook()
+			}
 			return "", nil
 		}
 		e.deps = *d

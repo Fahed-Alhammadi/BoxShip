@@ -24,10 +24,10 @@ type AllRequest struct {
 	// runner) and returns its redeploy and the lock's release. An error
 	// fails that item.
 	Stack func(ctx context.Context, name string) (RedeployFunc, func(), error)
-	// LockContainer takes the per-container edit lock (the server's
-	// recreate lock, key host ID + "/" + container ID) for one container
-	// item; ok false fails the item with ErrContainerBusy. nil: no lock.
-	LockContainer func(hostID, containerID string) (unlock func(), ok bool)
+	// LockContainer keeps everything else from changing the container of
+	// one container item (the server's claimContainer). An error fails the
+	// item as not tried. nil: no lock.
+	LockContainer func(hostID string, it AllItem) (unlock func(), err error)
 
 	// Only limits the job to the planned items it accepts (nil: all).
 	// Automatic updates pass the chosen containers and stacks.
@@ -50,6 +50,7 @@ type AllItem struct {
 	Kind      JobKind // JobContainer or JobStack
 	Target    string  // container name or stack name
 	Container string  // container ID (containers)
+	Project   string  // its compose project, "" = none (containers)
 	// Digest is the digest to install (containers) or, for a stack, the
 	// digests its services would get, sorted and joined with ",": the
 	// version an automatic update remembers when it fails.
@@ -147,7 +148,7 @@ func (u *Updater) PlanAll(ctx context.Context, hostID string) (AllPlan, error) {
 			})
 			continue
 		}
-		containers = append(containers, AllItem{Kind: JobContainer, Target: name, Container: d.Summary.ID, Digest: check.RemoteDigest})
+		containers = append(containers, AllItem{Kind: JobContainer, Target: name, Container: d.Summary.ID, Project: project, Digest: check.RemoteDigest})
 	}
 	for project, digests := range stackDigests {
 		sort.Strings(digests)
@@ -323,9 +324,9 @@ func (u *Updater) runItem(ctx context.Context, j *JobHandle, r AllRequest, it Al
 		defer cancel()
 		j.Log(LevelInfo, "— Container %s", it.Target)
 		if r.LockContainer != nil {
-			unlock, ok := r.LockContainer(r.HostID, it.Container)
-			if !ok {
-				return JobFailed, notTried{ErrContainerBusy}
+			unlock, err := r.LockContainer(r.HostID, it)
+			if err != nil {
+				return JobFailed, notTried{err}
 			}
 			defer unlock()
 		}

@@ -179,7 +179,7 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
   const look = job ? (final ? verdictLook[jobVerdict(job)] : jobLook(job.status)) : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-sm" onMouseDown={onClose}>
       <div
         ref={ref}
         role="dialog"
@@ -189,7 +189,7 @@ export function UpdateJobDialog({ jobId, onClose }: { jobId: string; onClose: ()
         aria-busy={!final}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col animate-pop rounded-xl float p-5 outline-none"
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id={titleId} className="text-base font-semibold">

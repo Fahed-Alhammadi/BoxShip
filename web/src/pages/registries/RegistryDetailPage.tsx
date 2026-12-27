@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
-import { ApiError } from "../../api/client";
+import { ApiError, changedMeanwhile } from "../../api/client";
 import { useHosts } from "../../api/hosts";
 import {
   createRegistry,
@@ -240,7 +240,7 @@ function RegistryForm({ registry }: { registry?: Registry }) {
       if (form.username !== registry.username) patch.username = form.username;
       if (form.password) patch.password = form.password;
       if (Object.keys(patch).length > 0) {
-        const now = await updateRegistry(registry.id, patch);
+        const now = await updateRegistry(registry, patch);
         draft.saved(draft.value, fromRegistry(now));
         // A password typed while saving stays for the next save.
         setPasswordText((p) => (p === password ? "" : p));
@@ -256,6 +256,7 @@ function RegistryForm({ registry }: { registry?: Registry }) {
         message: errorMessage(err),
         field: err instanceof ApiError ? err.field : undefined,
       });
+      if (changedMeanwhile(err)) await queryClient.invalidateQueries({ queryKey: registriesKey });
     } finally {
       setBusy(false);
     }

@@ -86,7 +86,7 @@ describe("AuthProvider", () => {
   it("starts at the hosts after signing out on purpose", async () => {
     other = (url) => (url === "/api/auth/login" ? jsonResponse(200, session()) : url === "/api/auth/logout" ? jsonResponse(204) : jsonResponse(404, { error: "x" }));
     show();
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click((await screen.findAllByRole("button", { name: "Sign out" }))[0]);
     await signIn();
     expect((await screen.findByTestId("where")).textContent).toBe("/");
   });

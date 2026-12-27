@@ -74,9 +74,13 @@ export function useServerSettings(enabled = true) {
   });
 }
 
-/** Saves the given settings; the server keeps the ones left out as they are. */
-export function saveServerSettings(v: Partial<ServerSettings>) {
-  return api.put<ServerSettingsResponse>("/settings/server", v);
+/**
+ * Saves the given settings; the server keeps the ones left out as they are.
+ * `base` are the values the form started from: when one that would be replaced
+ * is not stored any more, the server refuses (changedMeanwhile).
+ */
+export function saveServerSettings(v: Partial<ServerSettings>, base: ServerSettings) {
+  return api.put<ServerSettingsResponse>("/settings/server", { ...v, base });
 }
 
 /** Deletes all stored metrics history (admin). */

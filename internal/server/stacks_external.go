@@ -186,6 +186,17 @@ func (s *server) handleExternalDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok || refuseProtected(w, t) {
 		return
 	}
+	release, ok := s.lockStack(t.h.ID, t.project)
+	if !ok {
+		writeStackBusy(w, s.stackBusyReason(t.h.ID, t.project))
+		return
+	}
+	defer release()
+	// Again under the lock: it may have been adopted and deployed, or one of
+	// its containers replaced.
+	if t, ok = s.externalSetup(w, r); !ok || refuseProtected(w, t) {
+		return
+	}
 	ctx := r.Context()
 	res := externalResult{Failed: []externalFailure{}}
 	for _, c := range t.containers {

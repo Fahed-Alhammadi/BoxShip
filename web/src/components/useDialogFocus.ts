@@ -45,7 +45,8 @@ export function useDialogFocus<T extends HTMLElement>(
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      previous?.focus?.();
+      // The page is where it was: it must not jump to what had the focus before.
+      previous?.focus?.({ preventScroll: true });
     };
     // Only on open and close.
     // eslint-disable-next-line react-hooks/exhaustive-deps

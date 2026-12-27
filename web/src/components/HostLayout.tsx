@@ -2,12 +2,16 @@ import { Suspense, useState } from "react";
 import { Link, Outlet, useLocation, useParams } from "react-router";
 import { useHost } from "../api/hosts";
 import { useAuth } from "../auth/context";
+import { lazyPage } from "../lazyPage";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HostAwayContext, hostAwayKind } from "./hostAway";
 import { hostStatusDetail } from "./HostStatusBadge";
 import { Unplug } from "lucide-react";
 import { PageFallback } from "./PageFallback";
+import { useSheet } from "./useSheet";
 import { ButtonLink, EmptyState, ErrorBanner, panelClass, WarnNote } from "./ui";
+
+const ContainerSheet = lazyPage(() => import("./ContainerSheet"), "ContainerSheet");
 
 /**
  * Wraps every /hosts/:hostId/* page and says why the host may not answer.
@@ -21,6 +25,7 @@ export function HostLayout() {
   const { state } = useAuth();
   const isAdmin = state.status === "authenticated" && state.user.isAdmin;
   const settings = `/hosts/${encodeURIComponent(hostId)}/settings`;
+  const sheetOpen = useSheet().container !== null;
 
   // The list was read and does not have this host: removed, or the access was taken away. A list
   // that is being read again may bring it (a host that was just added), so only a finished one counts.
@@ -76,6 +81,12 @@ export function HostLayout() {
             <Outlet />
           </Suspense>
         </ErrorBoundary>
+        {/* Over the page, and apart from it: a page that fails to load does not take the sheet along. */}
+        {sheetOpen && (
+          <Suspense fallback={null}>
+            <ContainerSheet />
+          </Suspense>
+        )}
       </HostAwayContext>
     </div>
   );

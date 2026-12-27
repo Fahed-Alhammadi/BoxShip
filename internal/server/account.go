@@ -173,7 +173,8 @@ func (s *server) handleAccountProfile(w http.ResponseWriter, r *http.Request) {
 	sess, _ := currentSession(r.Context())
 	var body struct {
 		profileInput
-		Password string `json:"password"`
+		Password string   `json:"password"`
+		Base     formBase `json:"base"` // optional: form_base.go
 	}
 	if !decodeJSON(w, r, maxAccountBody, &body) || !body.profileInput.check(w) {
 		return
@@ -187,6 +188,18 @@ func (s *server) handleAccountProfile(w http.ResponseWriter, r *http.Request) {
 		if !s.verifyAccount(w, r, u, "password", body.Password, false, "") {
 			return
 		}
+	}
+	s.formMu.Lock()
+	defer s.formMu.Unlock()
+	now, err := s.Store.UserByID(r.Context(), u.ID) // an administrator may have changed it
+	if err != nil {
+		s.Logger.Error("account profile: read", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	stored := userForm{now.Username, now.IsAdmin, now.FirstName, now.LastName, now.Email}
+	if !s.checkBase(w, body.Base, stored, stored.with(nil, nil, body.profileInput)) {
+		return
 	}
 	if err := s.Store.SetUserProfile(r.Context(), u.ID, body.profileInput.store()); err != nil {
 		s.Logger.Error("account profile: store", "err", err)

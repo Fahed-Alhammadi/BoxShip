@@ -92,6 +92,8 @@ function LiveFigures({ hostId, live, online, known, disk, offlineText }: { hostI
   const stats: Stat[] = [
     {
       label: "CPU",
+      percent: s?.cpu ?? null,
+      color: "cpu",
       value: value(s?.cpu != null ? formatPercent(s.cpu) : null),
       detail: s?.load1 != null ? `Load ${formatNumber(s.load1)} (1 min)` : "",
       tone: toneOf(s?.cpu ?? null),
@@ -99,6 +101,8 @@ function LiveFigures({ hostId, live, online, known, disk, offlineText }: { hostI
     },
     {
       label: "Memory",
+      ...(memPct !== null || waiting ? { percent: memPct } : {}),
+      color: "mem",
       value: value(s?.memUsed != null ? memPct !== null ? formatPercent(memPct) : <Figure text={formatBytes(s.memUsed)} /> : null),
       detail: s?.memUsed != null && s.memTotal ? `${formatBytes(s.memUsed)} of ${formatBytes(s.memTotal)}` : "",
       tone: toneOf(memPct),
@@ -106,6 +110,8 @@ function LiveFigures({ hostId, live, online, known, disk, offlineText }: { hostI
     },
     {
       label: "Disk",
+      percent: diskPct,
+      color: "disk",
       value: disk ? formatPercent(diskPct) : value(null),
       detail: disk ? `${formatBytes(disk.used)} of ${formatBytes(disk.total)}` : "",
       tone: toneOf(diskPct),
@@ -113,6 +119,7 @@ function LiveFigures({ hostId, live, online, known, disk, offlineText }: { hostI
     },
     {
       label: "Network",
+      color: "net",
       value: value(
         s && (s.netRx !== null || s.netTx !== null) ? (
           <>

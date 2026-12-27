@@ -47,7 +47,10 @@ function renderAt(route: string, user: Partial<User>, handler: Handler) {
 }
 
 function body(init: RequestInit): Record<string, unknown> {
-  return JSON.parse(String(init.body)) as Record<string, unknown>;
+  // What the form started from comes along with a profile (updateProfile).
+  const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+  delete sent.base;
+  return sent;
 }
 
 const notFound = () => jsonResponse(404, { error: "not found" });
@@ -68,7 +71,7 @@ describe("ChangePasswordPage", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     // No other page opens yet, so there is no menu and no search either.
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Your account" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Your account/ })).not.toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Current password"), "the admin's password");
@@ -219,7 +222,7 @@ describe("AccountPage", () => {
     expect(body(call[1]!)).toEqual({ lastName: "Stone" });
     // The new name shows everywhere: the page title and the top bar.
     expect(screen.getByRole("heading", { name: "Bob Stone" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Your account" })).toHaveTextContent("Bob Stone");
+    expect(screen.getByRole("link", { name: /^Your account/ })).toHaveTextContent("Bob Stone");
   });
 
   it("asks for the current password when the email address changes", async () => {

@@ -1,14 +1,10 @@
-import { createContext, useLayoutEffect, useRef, type ReactNode } from "react";
-
-/** True inside a Toolbar's bulk slot: BulkBar then stands in the row, not floating. */
-export const InToolbar = createContext(false);
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 /**
  * The row above a list: search first, then filters, inside the list's panel.
- * It stays under the top bar while the list scrolls. `bulk` (a BulkBar) holds
- * the actions for ticked rows at the right: always there, off while no row is
- * ticked, so the list below never moves; on a phone the row then sticks too.
- * `end` stands before it.
+ * It stays under the top bar while the list scrolls. `bulk` is the BulkBar of
+ * the list: it floats at the bottom of the window while rows are ticked.
+ * `end` stands at the right.
  */
 export function Toolbar({ bulk, end, children }: { bulk?: ReactNode; end?: ReactNode; children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -25,16 +21,16 @@ export function Toolbar({ bulk, end, children }: { bulk?: ReactNode; end?: React
     };
   }, []);
   return (
-    <div
-      ref={bar}
-      data-testid="toolbar"
-      className="top-12 z-[12] flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 first:rounded-t-lg max-lg:has-data-bulk-on:sticky sm:px-4 lg:sticky"
-    >
-      {children}
-      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden max-sm:w-full">
-        {end}
-        {bulk && <InToolbar.Provider value={true}>{bulk}</InToolbar.Provider>}
+    <>
+      <div
+        ref={bar}
+        data-testid="toolbar"
+        className="top-(--bar) z-[12] flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5 first:rounded-t-lg sm:px-4 lg:sticky lg:stick"
+      >
+        {children}
+        {end && <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden max-sm:w-full">{end}</div>}
       </div>
-    </div>
+      {bulk}
+    </>
   );
 }

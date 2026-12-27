@@ -47,7 +47,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (error === null) return this.props.children;
     const notLoaded = error instanceof PageLoadError;
     return (
-      <section role="alert" className="mx-auto max-w-xl space-y-3 rounded-lg border border-line bg-surface p-6 text-sm">
+      <section role="alert" className="mx-auto max-w-xl space-y-3 rounded-lg glass p-6 text-sm">
         <h2 className="text-base font-semibold">{notLoaded ? "This page could not be loaded" : "This page stopped working"}</h2>
         <p className="text-muted">
           {notLoaded

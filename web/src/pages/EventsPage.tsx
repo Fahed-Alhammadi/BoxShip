@@ -13,6 +13,7 @@ import {
 import { retryDelay } from "../api/backoff";
 import { Activity, Box, ChevronDown, Eraser, HardDrive, Network, Package, Pause, Play, Server } from "lucide-react";
 import { formatExact, sentenceCase, shortName } from "../format";
+import { ContainerLink } from "../components/ContainerLink";
 import { useHostAway } from "../components/hostAway";
 import { useChangedRows } from "../components/liveRows";
 import { ListHead } from "../components/ListHead";
@@ -102,7 +103,11 @@ function EventRow({ hostId, e, fresh }: { hostId: string; e: Row; fresh: boolean
           <span className="max-sm:sr-only">{sentenceCase(e.type)}</span>
         </span>
         <span className="min-w-0 truncate max-sm:order-2" title={e.actorName || e.actorId || undefined}>
-          {link ? (
+          {link && e.type === "container" && e.actorName ? (
+            <ContainerLink hostId={hostId} id={e.actorId} name={e.actorName} className={table.name}>
+              {name}
+            </ContainerLink>
+          ) : link ? (
             <Link to={link} className={table.name}>
               {name}
             </Link>

@@ -52,7 +52,8 @@ import { STACK_RUNNING, useActionsBlocked, useLive, useRunningStacks } from "../
 import { StackUpdateBanner } from "../../components/updates/StackUpdateBanner";
 import { useUnsavedGuard } from "../../components/useUnsavedGuard";
 import { RunnerBanner } from "./StacksPage";
-import { ContainerLine, opButtons, SOURCES, StackFiles, StackStatusBadge, useComposeValidation } from "./shared";
+import { StackExplorer } from "./StackExplorer";
+import { ContainerLine, Diagnostics, opButtons, SOURCES, StackFiles, StackStatusBadge, useComposeValidation } from "./shared";
 
 const NEW_STACK_TEMPLATE = `services:
   app:
@@ -577,7 +578,8 @@ function StackEditor() {
         </Card>
       )}
 
-      <div className={`grid grid-cols-1 items-start gap-4 ${isNew ? "" : "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"}`}>
+      <div className={`grid grid-cols-1 items-start gap-4 ${isNew ? "" : "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] min-[90rem]:grid-cols-[13.5rem_minmax(0,1fr)_19rem]"}`}>
+        {!isNew && name && <StackExplorer hostId={hostId} current={name} />}
         <div className="min-w-0 space-y-4">
           {isNew && (
             <div className={`p-4 ${panelClass}`}>
@@ -610,6 +612,7 @@ function StackEditor() {
                 onEnv={setEnv}
                 validation={validation}
                 saveIssues={saveIssues}
+                issuesBeside={!isNew}
               />
             ) : (
               <SkeletonLines rows={12} />
@@ -637,6 +640,7 @@ function StackEditor() {
 
         {!isNew && (
           <div className="min-w-0 space-y-4">
+            <Diagnostics validation={validation} saveIssues={saveIssues} />
             <Card title="Services" flush>
               {!s ? (
                 <SkeletonLines rows={3} />

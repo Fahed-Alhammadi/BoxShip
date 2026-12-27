@@ -17,25 +17,33 @@ import {
   LayoutGrid,
   LayoutTemplate,
   Library,
+  LogOut,
+  Moon,
   Network,
   Package,
   RefreshCw,
   Server,
   Settings2,
   SlidersHorizontal,
+  Sun,
   Users,
   Wrench,
   type LucideProps,
 } from "lucide-react";
+import { useContainerList } from "../api/containers";
 import { useHosts } from "../api/hosts";
 import { useLive } from "../api/live";
 import { useMetricsSummary } from "../api/metrics";
-import type { Host, HostStatus } from "../api/types";
+import { displayName, type Host, type HostStatus, type User } from "../api/types";
 import { useUpdatesSummary } from "../api/updates";
 import { useAuth } from "../auth/context";
+import { useTheme } from "../theme";
+import { Avatar } from "./Avatar";
 import { Logo, Wordmark } from "./Logo";
+import { Squircle } from "./Squircle";
 import { APP_NAME } from "../config";
 import { hostStatusLabel, lastSeenText } from "./HostStatusBadge";
+import { AccentPill } from "./updates/shared";
 import { useDismiss } from "./useDismiss";
 import { useWide } from "./useWide";
 
@@ -128,15 +136,11 @@ export function useSidebarCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
-/** Rows are 44 px in the phone drawer, 32 px beside the page and 28 px in a low window. The current page is filled. */
+/** Rows are 44 px in the phone drawer, 32 px beside the page and 30 px in a low window. The current page is filled. */
 function itemClass(rail: boolean, active: boolean): string {
-  return `relative flex h-11 items-center gap-3 rounded-md text-sm transition-colors lg:h-8 lg:gap-2.5 low:h-7 ${
-    rail ? "justify-center" : "px-3"
-  } ${
-    active
-      ? "bg-primary font-semibold text-primary-fg"
-      : "text-shell-muted hover:bg-shell-2 hover:text-shell-fg"
-  }`;
+  return `relative flex h-11 items-center gap-2.5 rounded-[14px] text-sm font-medium transition lg:h-8 low:h-7.5 low:rounded-[11px] ${
+    rail ? "justify-center" : "px-2.5"
+  } ${active ? "bg-primary primary-fill text-primary-fg" : "text-fg hover:bg-surface-2"}`;
 }
 
 /** One page in the sidebar. In the icon rail the label is the tooltip. */
@@ -148,6 +152,7 @@ function NavItem({
   label,
   rail,
   count = 0,
+  total,
 }: {
   to: string;
   end?: boolean;
@@ -156,8 +161,10 @@ function NavItem({
   icon: Icon;
   label: string;
   rail: boolean;
-  /** Things waiting there; 0 shows nothing. In the rail it is a dot. */
+  /** Things waiting there; 0 shows nothing. */
   count?: number;
+  /** How many there are, said quietly. */
+  total?: number;
 }) {
   return (
     <li>
@@ -168,41 +175,46 @@ function NavItem({
         title={rail ? (count > 0 ? `${label}: ${count}` : label) : undefined}
         className={({ isActive }) => itemClass(rail, active ?? isActive)}
       >
-        <I aria-hidden="true" className="size-[18px] shrink-0 lg:size-4" strokeWidth={1.75} />
-        <span className={rail ? "sr-only" : "min-w-0 flex-1 truncate"}>{label}</span>
-        {count > 0 && (
-          <>
-            {rail && <span aria-hidden="true" className="absolute top-1 right-1.5 size-2 rounded-full bg-shell-accent" />}
-            <span className={rail ? "sr-only" : "figures rounded-full bg-shell-accent px-2 text-xs leading-5 font-semibold text-shell"}>
-              <span className="sr-only">: </span>
-              {count}
-            </span>
-          </>
-        )}
+        {({ isActive }) => {
+          const on = active ?? isActive;
+          return (
+            <>
+              <Squircle icon={I} size="xs" className={on ? "!bg-white/20 !bg-none !shadow-none" : ""} />
+              <span className={rail ? "sr-only" : "min-w-0 flex-1 truncate"}>{label}</span>
+              {total !== undefined && !rail && (
+                <span aria-hidden="true" className={`figures text-xs ${on ? "" : "text-muted"}`}>
+                  {total}
+                </span>
+              )}
+              {count > 0 && (
+                <span
+                  className={`figures rounded-full text-xs font-semibold ${rail ? "absolute -top-0.5 right-0 px-1.5 leading-4" : "px-2 leading-5"} ${
+                    on ? "bg-solid text-accent" : "bg-cyan text-solid"
+                  }`}
+                >
+                  <span className="sr-only">: </span>
+                  {count}
+                </span>
+              )}
+            </>
+          );
+        }}
       </NavLink>
     </li>
   );
 }
 
 function GroupLabel({ rail, children }: { rail: boolean; children: ReactNode }) {
-  if (rail) return <div aria-hidden="true" className="mx-2 my-2 border-t border-shell-line low:my-1" />;
-  return <p className="mt-3 px-3 pb-1 text-xs text-shell-muted low:mt-1.5 low:pb-0">{children}</p>;
+  if (rail) return <div aria-hidden="true" className="mx-2 my-2 border-t border-line low:my-1" />;
+  return <p className="mt-3 px-2.5 pb-1 text-xs font-medium text-muted low:mt-1.5 low:pb-0.5">{children}</p>;
 }
 
 const dotColor: Record<HostStatus, string> = {
-  online: "bg-ok",
-  offline: "bg-box-idle",
-  pending: "bg-warn",
-  unreachable: "bg-bad",
-  refused: "bg-bad",
-};
-
-const shellDotColor: Record<HostStatus, string> = {
-  online: "bg-shell-ok",
-  offline: "bg-shell-idle",
-  pending: "bg-shell-warn",
-  unreachable: "bg-shell-bad",
-  refused: "bg-shell-bad",
+  online: "bg-dot-ok",
+  offline: "bg-dot-idle",
+  pending: "bg-dot-warn",
+  unreachable: "bg-dot-bad",
+  refused: "bg-dot-bad",
 };
 
 /** A host's status as a small coloured dot, named for screen readers. */
@@ -214,16 +226,16 @@ export function StatusDot({ status, className = "" }: { status: HostStatus; clas
       role="img"
       aria-label={state === "offline" ? "Status not known" : name}
       title={state === "offline" ? `Status not known, was: ${name}` : name}
-      className={`inline-block size-2 shrink-0 rounded-full ${state === "offline" ? "bg-box-idle" : (dotColor[status] ?? "bg-box-idle")} ${className}`}
+      className={`inline-block size-2 shrink-0 rounded-full ${state === "offline" ? "bg-dot-idle" : (dotColor[status] ?? "bg-dot-idle")} ${className}`}
     />
   );
 }
 
 /** What the switcher says under the host's name. While BoxShip cannot be reached nobody knows: grey, not green. */
 function hostLine(host: Host | undefined, unknown: boolean): { dot: string; text: string; seen: string } {
-  if (!host) return { dot: "bg-shell-idle", text: "", seen: "" };
-  if (unknown) return { dot: "bg-shell-idle", text: "Status not known", seen: "" };
-  return { dot: shellDotColor[host.status] ?? "bg-shell-idle", text: hostStatusLabel(host.status), seen: lastSeenText(host) };
+  if (!host) return { dot: "bg-dot-idle", text: "", seen: "" };
+  if (unknown) return { dot: "bg-dot-idle", text: "Status not known", seen: "" };
+  return { dot: dotColor[host.status] ?? "bg-dot-idle", text: hostStatusLabel(host.status), seen: lastSeenText(host) };
 }
 
 /**
@@ -264,8 +276,10 @@ export function HostSwitcher({ hostId, rail = false }: { hostId: string | null; 
 
   // Switching hosts keeps you in the same area (containers stay containers).
   const area = pathname.match(/^\/hosts\/[^/]+\/([^/]+)/)?.[1] ?? "";
-  const menuItem = "flex focus-visible:-outline-offset-2 min-h-11 items-center gap-2.5 px-3 text-sm hover:bg-surface-2 lg:min-h-9";
+  const menuItem = "flex focus-visible:-outline-offset-2 min-h-11 items-center gap-2.5 rounded-md px-2.5 text-sm hover:bg-surface-2 lg:min-h-9";
   const name = current?.name ?? "Choose a host";
+  const updates = useUpdatesSummary().data;
+  const waiting = (id: string) => updates?.hosts.find((h) => h.hostId === id)?.available ?? 0;
 
   return (
     <div ref={box} className="relative">
@@ -276,31 +290,30 @@ export function HostSwitcher({ hostId, rail = false }: { hostId: string | null; 
         aria-expanded={open}
         title={rail ? [name, status.text, status.seen].filter(Boolean).join(", ") : undefined}
         onClick={toggleOpen}
-        className={`relative flex w-full cursor-pointer items-center rounded-md text-left text-shell-fg transition-colors hover:bg-shell-2 ${
-          rail ? "h-9 justify-center" : "min-h-11 gap-2.5 px-3 py-1 low:min-h-10"
+        className={`relative flex w-full cursor-pointer items-center rounded-inner border border-line bg-surface text-left shadow-[inset_0_1px_0_var(--rim)] transition-colors hover:bg-solid ${
+          rail ? "h-11 justify-center" : "min-h-12 gap-2.5 px-2.5 py-1.5 low:min-h-10 low:py-1"
         }`}
       >
-        {rail && <Server aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />}
-        <span
-          aria-hidden="true"
-          className={`size-2 shrink-0 rounded-full ${status.dot} ${rail ? "absolute top-1 right-1" : "mt-0.5 self-start translate-y-1.5"}`}
-        />
+        <span aria-hidden="true" className="relative flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-accent-soft text-accent">
+          <Server className="size-4" strokeWidth={1.75} />
+          <span className={`absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-solid ${status.dot}`} />
+        </span>
         <span className={rail ? "sr-only" : "min-w-0 flex-1"}>
           <span className="block truncate text-sm font-semibold">{name}</span>
           {status.text && (
-            <span className="block truncate text-xs text-shell-muted">
+            <span className="block truncate text-xs text-muted">
               <span>{status.text}</span>
               {status.seen && <span>. {status.seen}</span>}
             </span>
           )}
         </span>
         <span className="sr-only">, switch host</span>
-        {!rail && <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-shell-muted" />}
+        {!rail && <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted" />}
       </button>
       {open && (
         <div
           style={at}
-          className="fixed z-30 w-64 max-w-[80vw] overflow-hidden rounded-lg border border-line-strong bg-surface py-1 text-fg shadow-pop [--focus:var(--accent)]"
+          className="animate-pop fixed z-30 w-64 max-w-[80vw] overflow-hidden rounded-lg float p-1.5"
         >
           <ul className="max-h-72 overflow-y-auto">
             {(hosts.data ?? []).map((h) => (
@@ -311,7 +324,8 @@ export function HostSwitcher({ hostId, rail = false }: { hostId: string | null; 
                   className={menuItem}
                 >
                   <StatusDot status={h.status} />
-                  <span className="min-w-0 flex-1 truncate">{h.name}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{h.name}</span>
+                  {waiting(h.id) > 0 && <AccentPill>{waiting(h.id)}</AccentPill>}
                   {h.id === hostId && <Check aria-hidden="true" className="size-4 text-accent" />}
                 </Link>
               </li>
@@ -355,15 +369,17 @@ export function HostNav({
   rail?: boolean;
 }) {
   const { state } = useAuth();
+  const online = useHosts().data?.find((h) => h.id === hostId)?.status === "online";
   const isAdmin = state.status === "authenticated" && state.user.isAdmin;
   const updates = useUpdatesSummary();
   const updateCount = updates.data?.hosts.find((h) => h.hostId === hostId)?.available ?? 0;
   const base = `/hosts/${encodeURIComponent(hostId)}`;
+  const containers = useContainerList(hostId, { enabled: online }).data?.length;
   const hasGpu = (useMetricsSummary().data?.hosts?.find((h) => h.hostId === hostId)?.gpus ?? 0) > 0;
 
   return (
     <nav aria-label="Host sections">
-      <ul className="space-y-px">
+      <ul className="space-y-0.5 low:space-y-px">
         {hostSections
           .filter((i) => visible(i, isAdmin, hasGpu))
           .map((i) => (
@@ -375,6 +391,7 @@ export function HostNav({
               label={i.label}
               rail={rail}
               count={i.to === "updates" ? updateCount : 0}
+              total={i.to === "containers" ? containers : undefined}
             />
           ))}
       </ul>
@@ -420,7 +437,7 @@ function ScrollArea({ children }: { children: ReactNode }) {
       <div
         ref={box}
         onScroll={measure}
-        className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 [scrollbar-color:var(--shell-line)_transparent] [scrollbar-width:thin] low:pb-1 lg:px-3"
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 [scrollbar-width:thin] low:pb-1 lg:px-3"
       >
         {children}
       </div>
@@ -428,7 +445,7 @@ function ScrollArea({ children }: { children: ReactNode }) {
         <div
           aria-hidden="true"
           data-testid="menu-more"
-          className="pointer-events-none absolute inset-x-0 bottom-0 flex h-12 items-end justify-center bg-linear-to-t from-shell via-shell/80 to-transparent text-shell-fg"
+          className="pointer-events-none absolute inset-x-0 bottom-0 flex h-12 items-end justify-center rounded-b-md bg-linear-to-t from-solid via-solid/70 to-transparent"
         >
           <ChevronDown className="size-4" strokeWidth={2} />
         </div>
@@ -439,7 +456,7 @@ function ScrollArea({ children }: { children: ReactNode }) {
 
 /**
  * The menu: brand, the way to all hosts, a box with the host in view and its
- * pages, then what is not about one host. The version is at the bottom.
+ * pages, then what is not about one host. The theme, the account and the version are at the bottom.
  * `collapsed` draws it as an icon rail; `onToggle` adds the button that
  * switches between the two.
  */
@@ -455,10 +472,10 @@ export function Sidebar({
   const { state } = useAuth();
   const { pathname } = useLocation();
   const version = useUpdatesSummary().data?.boxShip.current ?? "";
+  const hostCount = useHosts().data?.length;
   const wide = useWide();
   if (state.status !== "authenticated") return null;
   const rail = collapsed;
-  const Toggle = rail ? ChevronsRight : ChevronsLeft;
 
   const admin = adminGroup.items.filter((i) => visible(i, state.user.isAdmin, false));
   // Beside the settings menu (from 1280 px on) that one marks the page, and this one only says "Settings".
@@ -472,51 +489,114 @@ export function Sidebar({
   const mark = (i: Section) => (i.to === "/settings" ? inSettings : settingsMenu ? false : undefined);
 
   return (
-    <div className={`flex h-full flex-col bg-shell text-shell-fg [--focus:var(--shell-accent)] ${rail ? "px-2" : "px-2 lg:px-3"}`}>
-      <Link
-        to="/"
-        aria-label={`${APP_NAME}, all hosts`}
-        title={rail ? APP_NAME : undefined}
-        className={`flex h-14 shrink-0 items-center rounded-md focus-visible:-outline-offset-2 low:h-12 ${rail ? "justify-center" : "px-1"}`}
-      >
-        {rail ? <Logo size={30} /> : <Wordmark height={34} on="shell" />}
-      </Link>
+    <div className={`flex h-full flex-col ${rail ? "px-2" : "px-3"}`}>
+      <div className={`flex shrink-0 items-center ${rail ? "h-14 justify-center" : "h-15 justify-between gap-2 pl-1 low:h-12"}`}>
+        <Link
+          to="/"
+          aria-label={`${APP_NAME}, all hosts`}
+          title={rail ? APP_NAME : undefined}
+          className="flex min-w-0 items-center rounded-md"
+        >
+          {rail ? <Logo size={34} /> : <Wordmark height={32} />}
+        </Link>
+        {!rail && onToggle && <Collapse rail={false} onClick={onToggle} />}
+      </div>
       <ScrollArea>
         <nav aria-label="All hosts">
           <ul>
-            <NavItem to={hostsSection.to} end icon={hostsSection.icon} label={hostsSection.label} rail={rail} />
+            <NavItem to={hostsSection.to} end icon={hostsSection.icon} label={hostsSection.label} rail={rail} total={hostCount} />
           </ul>
         </nav>
         {hostId && (
-          <div className={`my-2 rounded-lg border border-shell-line low:my-1 ${rail ? "" : "bg-shell-2/40 p-1.5 low:p-1"}`}>
-            <div className={`border-b border-shell-line ${rail ? "" : "-mx-1.5 mb-1.5 px-1.5 pb-1 low:-mx-1 low:mb-1 low:px-1"}`}>
+          <>
+            <GroupLabel rail={rail}>Current host</GroupLabel>
+            <div className="mb-1.5 low:mb-1">
               <HostSwitcher hostId={hostId} rail={rail} />
             </div>
             <HostNav hostId={hostId} rail={rail} />
-          </div>
+          </>
         )}
         <nav aria-label="Main">
           <GroupLabel rail={rail}>{adminGroup.label}</GroupLabel>
-          <ul className="space-y-px">
+          <ul className="space-y-0.5 low:space-y-px">
             {admin.map((i) => (
               <NavItem key={i.label} to={i.to} end={i.end} active={mark(i)} icon={i.icon} label={i.label} rail={rail} />
             ))}
           </ul>
         </nav>
       </ScrollArea>
-      <div className={`flex shrink-0 items-center border-t border-shell-line py-1.5 low:py-0.5 ${rail ? "justify-center" : "min-h-10 justify-between pl-3 low:min-h-9"}`}>
-        {!rail && <p className="figures truncate text-xs text-shell-muted">{version && `${APP_NAME} ${version}`}</p>}
-        {onToggle && (
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
-            title={rail ? "Expand sidebar" : "Collapse sidebar"}
-            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-shell-muted hover:bg-shell-2 hover:text-shell-fg"
-          >
-            <Toggle aria-hidden="true" className="size-4" strokeWidth={1.75} />
-          </button>
-        )}
+      <Dock user={state.user} rail={rail} version={version} onToggle={onToggle} />
+    </div>
+  );
+}
+
+function Collapse({ rail, onClick }: { rail: boolean; onClick: () => void }) {
+  const label = rail ? "Expand sidebar" : "Collapse sidebar";
+  const Icon = rail ? ChevronsRight : ChevronsLeft;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg"
+    >
+      <Icon aria-hidden="true" className="size-4" strokeWidth={1.75} />
+    </button>
+  );
+}
+
+/** The foot of the menu: the theme, then who is signed in, with the way to the account and out. */
+function Dock({ user, rail, version, onToggle }: { user: User; rail: boolean; version: string; onToggle?: () => void }) {
+  const { logout } = useAuth();
+  const [theme, toggleTheme] = useTheme();
+  const name = displayName(user);
+  const role = user.isAdmin ? "administrator" : "user";
+  const round = "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg";
+  if (rail)
+    return (
+      <div className="flex shrink-0 flex-col items-center gap-1 border-t border-line py-2">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}
+          title={theme === "dark" ? "Use light theme" : "Use dark theme"}
+          className={round}
+        >
+          {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        </button>
+        <Link to="/settings/account" aria-label="Your account" title={`${name}, ${role}`} className={round}>
+          <Avatar name={name} size={28} />
+        </Link>
+        {onToggle && <Collapse rail onClick={onToggle} />}
+      </div>
+    );
+  const side = (on: boolean) =>
+    `inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors lg:h-7 ${on ? "bg-solid text-fg shadow-sm ring-1 ring-line-strong" : "text-muted hover:text-fg"}`;
+  return (
+    <div className="shrink-0 space-y-2 border-t border-line pt-2.5 pb-3 low:space-y-1.5 low:pt-1.5 low:pb-2">
+      <div role="group" aria-label="Theme" className="grid grid-cols-2 rounded-full border border-line bg-surface-2 p-0.5">
+        <button type="button" aria-pressed={theme === "light"} title="Light theme" onClick={() => theme === "dark" && toggleTheme()} className={side(theme === "light")}>
+          <Sun aria-hidden="true" className="size-3.5" />
+          Daylight
+        </button>
+        <button type="button" aria-pressed={theme === "dark"} title="Dark theme" onClick={() => theme === "light" && toggleTheme()} className={side(theme === "dark")}>
+          <Moon aria-hidden="true" className="size-3.5" />
+          Midnight
+        </button>
+      </div>
+      <div className="flex items-center gap-1 rounded-inner border border-line bg-surface p-1 pl-1.5">
+        <Link to="/settings/account" title={`Your account: ${name}, ${role}`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md py-0.5 hover:text-accent">
+          <Avatar name={name} size={28} />
+          <span className="min-w-0 leading-tight">
+            <span className="sr-only">Your account: </span>
+            <span className="block truncate text-sm font-semibold">{name}</span>
+            <span className="figures block truncate text-xs text-muted">{version && `${APP_NAME} ${version}`}</span>
+          </span>
+        </Link>
+        <button type="button" onClick={() => void logout()} aria-label="Sign out" title="Sign out" className={`${round} lg:size-8 hover:!bg-bad-bg hover:!text-bad`}>
+          <LogOut aria-hidden="true" className="size-4" strokeWidth={1.75} />
+        </button>
       </div>
     </div>
   );

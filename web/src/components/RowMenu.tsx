@@ -122,13 +122,13 @@ export function RowMenu({
           e.preventDefault();
           setOpen((o) => !o);
         }}
-        className="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-idle-bg hover:text-fg lg:size-8 [&::-webkit-details-marker]:hidden"
+        className="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-idle-bg hover:text-fg lg:size-8 [&::-webkit-details-marker]:hidden"
       >
         <Ellipsis aria-hidden="true" className="size-4" />
       </summary>
       <div
         ref={panel}
-        className="fixed z-30 flex max-h-[calc(100vh-1rem)] min-w-44 flex-col overflow-y-auto rounded-lg border border-line-strong bg-surface py-1 shadow-pop"
+        className="fixed z-30 flex max-h-[calc(100vh-1rem)] min-w-44 flex-col overflow-y-auto animate-pop rounded-inner float p-1.5"
       >
         {name && <p className="mb-1 max-w-64 truncate border-b border-line px-3 pt-1 pb-1.5 text-xs text-muted">{name}</p>}
         <CloseMenu.Provider value={choose}>{children}</CloseMenu.Provider>
@@ -137,7 +137,7 @@ export function RowMenu({
   );
 }
 
-const menuItem = "flex focus-visible:-outline-offset-2 min-h-11 items-center px-3 text-left text-sm hover:bg-surface-2 lg:min-h-8";
+const menuItem = "flex focus-visible:-outline-offset-2 min-h-11 items-center rounded-md px-3 text-left text-sm hover:bg-surface-2 lg:min-h-8";
 
 export function MenuLink({ to, children }: { to: string; children: ReactNode }) {
   const close = useContext(CloseMenu);

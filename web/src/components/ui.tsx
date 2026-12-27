@@ -7,7 +7,7 @@ import { headingAbove, useFocusOnLeave } from "./useFocusOnLeave";
 import { useLive } from "../api/live";
 import { formatClock, formatDate, formatDay, formatExact, sentenceCase } from "../format";
 import { useHostAway } from "./hostAway";
-import { RoundIcon } from "./ListHead";
+import { Squircle } from "./Squircle";
 
 /** Every state is a label on a soft fill of its colour: green runs, amber waits, red is stopped or in trouble. */
 const tones = {
@@ -22,9 +22,9 @@ export type Tone = keyof typeof tones;
 
 /** Dot shapes differ per tone so the state never rests on color alone. */
 const dot: Record<Tone, string> = {
-  ok: "rounded-full bg-current",
-  warn: "rounded-[1px] bg-current",
-  bad: "rotate-45 rounded-[1px] bg-current",
+  ok: "rounded-full bg-dot-ok",
+  warn: "rounded-[1px] bg-dot-warn",
+  bad: "rotate-45 rounded-[1px] bg-dot-bad",
   stopped: "rounded-full border-[1.5px] border-current",
   idle: "rounded-full border-[1.5px] border-idle",
 };
@@ -56,6 +56,7 @@ export function Badge({
 
 const pills = {
   accent: "bg-accent-soft text-accent",
+  cyan: "bg-cyan-bg text-cyan",
   ok: "bg-ok-bg text-ok",
   warn: "bg-warn-bg text-warn",
   bad: "bg-bad-bg text-bad",
@@ -74,9 +75,9 @@ export function Pill({ tone = "idle", className = "", children }: { tone?: keyof
 type Variant = "default" | "primary" | "danger" | "destructive" | "ghost";
 
 const variants: Record<Variant, string> = {
-  default: "border-control bg-surface text-fg hover:border-muted hover:bg-surface-2",
-  primary: "border-transparent bg-primary text-primary-fg hover:bg-primary-hover",
-  danger: "border-control bg-surface text-bad hover:border-bad hover:bg-bad-bg",
+  default: "border-edge bg-surface text-fg shadow-[inset_0_1px_0_var(--rim)] hover:border-control hover:bg-solid",
+  primary: "border-transparent bg-primary primary-fill text-primary-fg hover:brightness-110 disabled:shadow-none",
+  danger: "border-bad/25 bg-bad-bg text-bad hover:border-bad",
   /** Solid red: the confirm button of a destructive dialog. */
   destructive: "border-transparent bg-danger text-primary-fg hover:bg-danger-hover",
   ghost: "border-transparent bg-transparent text-muted hover:bg-idle-bg hover:text-fg",
@@ -84,7 +85,7 @@ const variants: Record<Variant, string> = {
 
 /** Shared look of buttons and button-styled links. */
 export function buttonClass(variant: Variant = "default", className = ""): string {
-  return `btn inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${className}`;
+  return `btn inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border text-sm font-semibold whitespace-nowrap transition active:scale-[0.98] motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${className}`;
 }
 
 export function Button({
@@ -120,7 +121,7 @@ export function ButtonLink({
 /** The look of icon-only buttons and links (row actions). */
 export function iconButtonClass(tone: "default" | "danger" = "default"): string {
   const color = tone === "danger" ? "hover:bg-bad-bg hover:text-bad" : "hover:bg-idle-bg hover:text-fg";
-  return `inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted transition-colors lg:size-8 [&_svg]:size-4 ${color}`;
+  return `inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted transition-colors lg:size-8 [&_svg]:size-4 ${color}`;
 }
 
 /** An icon-only link that looks like IconButton; `label` is its accessible name and tooltip. */
@@ -255,7 +256,7 @@ export function NotRefreshed({ error, at }: { error: Error | null; at: number })
 }
 
 export const inputClass =
-  "control rounded-md border border-control bg-surface text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-muted";
+  "control rounded-md border border-control bg-solid text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-muted";
 
 /** The title of every page: 24 px, also on a phone. */
 export const pageTitleClass = "font-wide text-2xl font-semibold";
@@ -297,7 +298,7 @@ export function PageHeader({
 
 /** The Save/Cancel bar at the bottom of a long form: stays in view while scrolling. */
 export const stickyBar =
-  "sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-line-strong bg-surface px-4 py-2.5 shadow-pop";
+  "sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-full float px-4 py-2.5";
 
 /**
  * The bar of a form that is saved as a whole. It shows only after a change
@@ -315,22 +316,22 @@ export function SaveBar({ show, note = "Unsaved changes", children }: { show: bo
   );
 }
 
-/** The look of every panel on a page: a surface with a hairline, 10 px corners, no shadow. */
-export const panelClass = "rounded-lg border border-line bg-surface";
+/** The look of every panel on a page: glass with 20 px corners. */
+export const panelClass = "rounded-lg glass";
 
 /** Classes for the data tables, so every list reads the same. Put the table in a TableFrame (TableFrame.tsx). */
 export const table = {
   wrap: `relative overflow-x-auto ${panelClass}`,
   table: "w-full text-left text-sm",
-  head: "border-b border-line bg-bg text-xs text-muted",
+  head: "border-b border-line text-xs text-muted",
   th: "h-9 px-3 font-medium whitespace-nowrap first:pl-4 last:pr-4",
-  row: "border-b border-line last:border-0 hover:bg-surface-2/60",
+  row: "border-b border-line last:border-0 hover:bg-surface-2",
   /** 40 px with one line of text; a second line makes the row taller. */
   td: "h-10 px-3 py-1.5 first:pl-4 last:pr-4",
   /** A slim line that names the rows below it (a stack, a type): put it on the row's one th. */
   section: "h-8 bg-surface-2 px-4 text-left text-xs font-normal text-muted",
   /** The link on a row's own name: the heavier of the links in a row. */
-  name: "font-semibold text-accent hover:underline",
+  name: "font-semibold text-fg hover:text-accent hover:underline",
 } as const;
 
 /** A grey bar where text will be. Purely visual: say "Loading" beside it (SkeletonLines does). */
@@ -499,12 +500,12 @@ export function FilterToggle({
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className"> & { children: ReactNode; className?: string }) {
   return (
     <label
-      className={`control inline-flex cursor-pointer items-center gap-2 rounded-md border border-transparent text-sm whitespace-nowrap text-fg transition-colors hover:bg-surface-2 max-sm:border-control max-sm:has-checked:border-accent has-checked:bg-accent-soft has-checked:text-accent has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${className}`}
+      className={`control inline-flex cursor-pointer items-center gap-2 rounded-full border border-transparent text-sm whitespace-nowrap text-fg transition-colors hover:bg-surface-2 max-sm:border-control max-sm:has-checked:border-accent has-checked:bg-accent-soft has-checked:text-accent has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${className}`}
     >
       <input type="checkbox" className="peer sr-only" {...props} />
       <span
         aria-hidden="true"
-        className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-control bg-surface text-transparent peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-fg"
+        className="flex size-4 shrink-0 items-center justify-center rounded-[5px] border border-control bg-solid text-transparent peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-fg"
       >
         <Check className="size-3" strokeWidth={3} />
       </span>
@@ -530,7 +531,7 @@ export function FilterMenu({ active = 0, children }: { active?: number; children
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={`control inline-flex cursor-pointer items-center gap-2 rounded-md border bg-surface text-sm transition-colors hover:bg-surface-2 ${
+        className={`control inline-flex cursor-pointer items-center gap-2 rounded-full border bg-surface text-sm transition-colors hover:bg-solid ${
           active > 0 ? "border-accent text-accent" : "border-control text-fg"
         }`}
       >
@@ -546,7 +547,7 @@ export function FilterMenu({ active = 0, children }: { active?: number; children
         <ChevronDown aria-hidden="true" className="size-4 text-muted" />
       </button>
       {open && (
-        <div className="absolute top-full right-0 z-30 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-pop [&_select]:w-full">
+        <div className="absolute top-full right-0 z-30 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 animate-pop rounded-lg float p-4 [&_select]:w-full">
           {children}
         </div>
       )}
@@ -574,10 +575,10 @@ export function FilterChip({ clearLabel, onClear, children }: { clearLabel: stri
 
 /** The one look of a segmented control: a grey well, the chosen part raised. */
 export const segmented = {
-  box: "inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md bg-idle-bg p-0.5",
+  box: "inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-line bg-surface-2 p-0.5",
   item: (on: boolean) =>
-    `h-9 shrink-0 cursor-pointer rounded-sm px-3 text-sm whitespace-nowrap tabular-nums transition-colors lg:h-7 ${
-      on ? "bg-surface font-medium text-fg shadow-xs ring-1 ring-control" : "text-muted hover:text-fg"
+    `h-9 shrink-0 cursor-pointer rounded-full px-3 text-sm whitespace-nowrap tabular-nums transition-colors lg:h-7 ${
+      on ? "bg-solid font-semibold text-fg shadow-sm ring-1 ring-control" : "text-muted hover:text-fg"
     }`,
 } as const;
 
@@ -589,8 +590,10 @@ export function Segmented<T extends string>({
   onChange,
 }: {
   label: string;
-  options: readonly { id: T; label: string }[];
-  value: T;
+  /** `count` stands quietly after the label. */
+  options: readonly { id: T; label: string; count?: number }[];
+  /** "" = none of them. */
+  value: T | "";
   onChange: (v: T) => void;
 }) {
   return (
@@ -598,6 +601,7 @@ export function Segmented<T extends string>({
       {options.map((o) => (
         <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)} className={segmented.item(value === o.id)}>
           {o.label}
+          {o.count !== undefined && <span className="ml-1.5 text-xs font-medium text-muted">{o.count}</span>}
         </button>
       ))}
     </div>
@@ -649,7 +653,7 @@ export function DetailHeader({
             to={back.to}
             aria-label={back.label}
             title={`Back to ${back.label}`}
-            className={`-my-1 -ml-2 inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted hover:bg-idle-bg hover:text-fg lg:my-0 lg:size-8 ${back.hide ?? ""}`}
+            className={`-my-1 -ml-2 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-idle-bg hover:text-fg lg:my-0 lg:size-8 ${back.hide ?? ""}`}
           >
             <ChevronLeft aria-hidden="true" className="size-5" />
           </Link>
@@ -683,9 +687,9 @@ export function DetailHeader({
   return (
     <>
       {header}
-      <section aria-label="Actions" className={`sticky top-12 z-[13] flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 ${panelClass}`}>
+      <section aria-label="Actions" className={`sticky top-(--bar) z-[13] flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-2.5 shadow-card stick`}>
         <span className="flex items-center gap-3 max-sm:hidden">
-          <RoundIcon icon={Wrench} />
+          <Squircle icon={Wrench} size="sm" color="blue" />
           <span className="text-base font-semibold">Actions</span>
         </span>
         <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>
@@ -697,7 +701,7 @@ export function DetailHeader({
 /**
  * A titled panel. `flush` drops the body padding (for a table that runs edge
  * to edge); `actions` sit at the right of the title row; `icon` stands on a
- * round ground in front of the title.
+ * coloured tile in front of the title.
  */
 export function Card({
   title,
@@ -719,10 +723,10 @@ export function Card({
   return (
     <section className={`${panelClass} ${className}`}>
       {(title || actions) && (
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-1.5">
+        <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-2">
           {title && (
             <div className="flex min-w-0 items-center gap-3">
-              {icon && <RoundIcon icon={icon} />}
+              {icon && <Squircle icon={icon} size="sm" />}
               <H className="text-base font-semibold">{title}</H>
             </div>
           )}

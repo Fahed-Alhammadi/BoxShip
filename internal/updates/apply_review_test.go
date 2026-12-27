@@ -408,13 +408,13 @@ func TestB2UpdateAllContainerLock(t *testing.T) {
 	var locked []string
 	err := e.u.UpdateAll(e.ctx, j, AllRequest{HostID: hosts.LocalID,
 		Stack: func(context.Context, string) (RedeployFunc, func(), error) { return e.redeploy, func() {}, nil },
-		LockContainer: func(hostID, id string) (func(), bool) {
-			c, _ := e.fake.Container(id)
+		LockContainer: func(hostID string, it AllItem) (func(), error) {
+			c, _ := e.fake.Container(it.Container)
 			if c.Name == "c3" {
-				return nil, false
+				return nil, ErrContainerBusy
 			}
 			locked = append(locked, hostID+"/"+c.Name)
-			return func() {}, true
+			return func() {}, nil
 		}})
 	job := j.Snapshot()
 	if !errors.Is(err, ErrContainerBusy) || job.Items[2].Status != JobFailed || job.Items[3].Status != JobSkipped {

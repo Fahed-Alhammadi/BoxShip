@@ -68,7 +68,11 @@ func volumeParam(w http.ResponseWriter, r *http.Request) (string, bool) {
 // unknown fields and trailing data. On failure it writes 413 "request body
 // too large" or 400 "invalid request body: …" and returns false.
 func decodeJSON(w http.ResponseWriter, r *http.Request, max int64, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, max))
+	return decodeJSONFrom(w, http.MaxBytesReader(w, r.Body, max), max, v)
+}
+
+func decodeJSONFrom(w http.ResponseWriter, body io.Reader, max int64, v any) bool {
+	dec := json.NewDecoder(body)
 	dec.DisallowUnknownFields()
 	err := dec.Decode(v)
 	var tooBig *http.MaxBytesError

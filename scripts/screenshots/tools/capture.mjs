@@ -29,8 +29,8 @@ const regId = (re) => (regs.registries ?? regs).find((r) => re.test(r.name))?.id
 
 // PW_CHANNEL=chrome uses the installed Chrome (fresh profile) when Playwright's own browser is not installed.
 const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
-async function page({ dark = false, anon = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
+async function page({ dark = false, anon = false, phone = false } = {}) {
+  const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: phone, hasTouch: phone, deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
   // The app opens dark unless a theme was chosen on this device.
   await ctx.addInitScript((t) => localStorage.setItem("boxship-theme", t), dark ? "dark" : "light");
   if (!anon) {
@@ -53,10 +53,9 @@ const scrollTo = async (p, locator, offset = 90) => {
   await p.waitForTimeout(500);
 };
 
-// The page scrolls, not the editor: far enough for the three warnings of the runner service.
+// The three warnings of the runner service stand in the panel beside the file.
 const stackEditor = async (p) => {
   await go(p, "/hosts/local/stacks/gitea", 3000);
-  await p.evaluate(() => window.scrollTo(0, 270));
   await p.waitForTimeout(800);
 };
 
@@ -82,7 +81,9 @@ const shots = {
     ["62-update-without-backup", {}, async (p) => {
       await go(p, "/settings/updates");
       await p.getByRole("button", { name: "Update server" }).click();
-      await p.getByRole("checkbox", { name: "Back up the database first" }).uncheck({ force: true });
+      await p.getByRole("checkbox", { name: "Back up the database first" }).isVisible();
+      await p.waitForTimeout(400);
+      await p.getByText("Back up the database first", { exact: true }).click();
       await p.waitForTimeout(400);
     }],
     ["04-containers", {}, async (p) => go(p, "/hosts/local/containers")],
@@ -124,9 +125,17 @@ const shots = {
     ["55-containers-selected", {}, async (p) => {
       await go(p, "/hosts/local/containers");
       for (const n of ["grafana", "prometheus", "node-exporter"]) await p.getByRole("checkbox", { name: `Select ${n}`, exact: true }).check();
-      await p.evaluate(() => window.scrollTo(0, 0));
       await p.waitForTimeout(500);
     }],
+    ["66-container-sheet", {}, async (p) => go(p, "/hosts/local/containers?inspect=nginx-proxy&view=logs", 4000)],
+    ["67-search", { dark: true }, async (p) => {
+      await go(p, "/hosts/local");
+      await p.getByRole("button", { name: /^Search containers/ }).click();
+      await p.keyboard.type("nas");
+      await p.getByRole("option", { name: /jellyfin/ }).waitFor({ timeout: 10000 }).catch(() => console.log("67-search", "FAILED: no containers found"));
+      await p.waitForTimeout(500);
+    }],
+    ["68-phone", { phone: true }, async (p) => go(p, "/hosts/local", 3000)],
     ["10-images", {}, async (p) => go(p, "/hosts/local/images")],
     ["11-image-detail", {}, async (p) => go(p, `/hosts/local/images/${encodeURIComponent(imageId("grafana/grafana:11.3.0"))}`)],
     ["12-image-build", {}, async (p) => {
@@ -208,9 +217,9 @@ const shots = {
     ["44-host-metrics-dark", { dark: true }, async (p) => { await go(p, "/hosts/local/metrics", 3000); await p.getByRole("radio", { name: "24 h" }).first().click().catch(() => {}); await p.waitForTimeout(2500); }],
     ["50-host-updates", {}, async (p) => go(p, "/hosts/local/updates")],
     ["64-update-review", {}, async (p) => {
-      // The review of Update all: exactly the workloads the server plans to restart.
+      // The review of one row: exactly what the server plans to restart.
       await go(p, "/hosts/local/updates");
-      await p.getByRole("button", { name: /^Review \d+ workloads?$/ }).click();
+      await p.getByRole("button", { name: "Review homepage" }).click();
       await p.getByRole("dialog").getByText(/homepage/).first().waitFor({ timeout: 15000 }).catch(() => console.log("64-update-review", "FAILED: no plan"));
       await p.waitForTimeout(800);
     }],

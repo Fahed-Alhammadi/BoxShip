@@ -124,7 +124,7 @@ export function RestartOverlay({ jobId, timeoutSeconds }: { jobId: string; timeo
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        className="w-full max-w-md space-y-4 rounded-xl border border-line bg-surface p-6 text-center shadow-xl outline-none"
+        className="w-full max-w-md space-y-4 animate-pop rounded-xl float p-6 text-center outline-none"
       >
         <div className="flex justify-center">
           <Logo size={48} />

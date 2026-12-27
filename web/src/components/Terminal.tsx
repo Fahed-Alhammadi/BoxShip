@@ -26,11 +26,11 @@ function themeFromCss(): ITheme {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   return {
-    background: v("--bg", "#0f1216"),
+    background: v("--term", "#0c1322"),
     foreground: v("--fg", "#e6e9ee"),
     cursor: v("--accent", "#3ba1fd"),
-    cursorAccent: v("--bg", "#0f1216"),
-    selectionBackground: v("--line", "#2b313b"),
+    cursorAccent: v("--term", "#0c1322"),
+    selectionBackground: v("--term-mark", "#2b3a58"),
   };
 }
 
@@ -150,7 +150,7 @@ export default function Terminal({ path, onState }: Props) {
       ref={box}
       role="application"
       aria-label="Container console"
-      className="min-h-0 w-full flex-1 overflow-hidden bg-bg py-2 pl-4 [&_.xterm-viewport]:!bg-bg"
+      className="min-h-0 w-full flex-1 overflow-hidden bg-term py-2 pl-4 [&_.xterm-viewport]:!bg-bg"
     />
   );
 }

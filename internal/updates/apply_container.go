@@ -23,6 +23,7 @@ type ContainerTarget struct {
 	Name    string
 	Ref     string // normalized tagged reference ("docker.io/library/nginx:1.27")
 	ImageID string // the image the container runs
+	Project string // its compose project ("" = none)
 }
 
 // CheckContainer resolves container on hostID and refuses what this path
@@ -45,11 +46,12 @@ func (u *Updater) checkContainer(ctx context.Context, h hosts.Host, api docker.A
 	if err != nil {
 		return ContainerTarget{}, d, err
 	}
-	t := ContainerTarget{ID: d.Summary.ID, Name: strings.TrimPrefix(d.Summary.Name, "/"), ImageID: d.Summary.ImageID}
+	t := ContainerTarget{ID: d.Summary.ID, Name: strings.TrimPrefix(d.Summary.Name, "/"), ImageID: d.Summary.ImageID,
+		Project: d.Summary.Labels[stacks.LabelProject]}
 	if isProtected(h, d) {
 		return t, d, ErrProtected
 	}
-	if project := d.Summary.Labels[stacks.LabelProject]; project != "" {
+	if project := t.Project; project != "" {
 		// Other containers of BoxShip's own compose project are updated
 		// like any other: only this container is recreated. Only stack
 		// operations on that project are refused (apply_stack.go).

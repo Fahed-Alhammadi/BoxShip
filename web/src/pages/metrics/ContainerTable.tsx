@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { ContainerLink } from "../../components/ContainerLink";
 import { useContainerRows } from "../../api/metrics";
 import type { ContainerRow } from "../../api/types";
 import { formatBytes } from "../../format";
@@ -85,9 +85,9 @@ export function ContainerTable({ hostId }: { hostId: string }) {
                     <th scope="row" className={`${table.td} w-full max-w-28 text-left font-normal in-data-stacked:max-w-none`} data-line="1" data-grow="">
                       <div className="truncate" title={r.name}>
                         {r.containerId ? (
-                          <Link className={table.name} to={`/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(r.containerId)}?tab=stats`}>
+                          <ContainerLink hostId={hostId} id={r.containerId} name={r.name} tab="stats" className={table.name}>
                             {r.name}
-                          </Link>
+                          </ContainerLink>
                         ) : (
                           <>
                             <span className="font-medium">{r.name}</span> <span className="text-xs text-muted">(not running)</span>
@@ -100,7 +100,7 @@ export function ContainerTable({ hostId }: { hostId: string }) {
                       {formatPercent(l?.cpu)}
                     </td>
                     <td className={`${table.td} py-1 in-data-stacked:mr-2 in-data-stacked:w-24`} data-line="1">
-                      {cpu.length > 1 && <Sparkline values={cpu} label={`${r.name} CPU over the last hour`} tone="block h-7! text-chart-1" />}
+                      {cpu.length > 1 && <Sparkline values={cpu} label={`${r.name} CPU over the last hour`} tone="block h-7! text-cpu" />}
                     </td>
                     <td className={`${table.td} figures text-right whitespace-nowrap in-data-stacked:min-w-16 in-data-stacked:text-left`} data-line="2">
                       {l?.memUsed != null ? formatBytes(l.memUsed) : "—"}

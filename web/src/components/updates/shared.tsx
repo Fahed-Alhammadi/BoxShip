@@ -8,17 +8,17 @@ import { displayRef, shortDigest } from "../../api/updates";
 import type { StackRollback, UpdateJob, UpdateJobItem, UpdateJobKind, UpdateStatus } from "../../api/types";
 import { Pill, type Tone } from "../ui";
 
-/** Accent pill for "update available" (Badge has no accent tone). */
+/** The pill of an update that waits: cyan on every page. */
 export function AccentPill({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <Pill tone="accent" className={className}>
+    <Pill tone="cyan" className={className}>
       <span aria-hidden="true">↑</span>
       {children}
     </Pill>
   );
 }
 
-/** How a check status looks: label, Badge tone (undefined = accent) and a glyph. */
+/** How a check status looks: label, Badge tone (undefined = the update's cyan) and a glyph. */
 export const statusLook: Record<UpdateStatus, { label: string; tone?: Tone; glyph: string }> = {
   available: { label: "Update", glyph: "↑" },
   pulled: { label: "Update", glyph: "↑" },
@@ -32,7 +32,7 @@ export const statusLook: Record<UpdateStatus, { label: string; tone?: Tone; glyp
 export function StatusChip({ status, label }: { status: UpdateStatus; label?: string }) {
   const look = statusLook[status];
   return (
-    <Pill tone={look.tone === "stopped" ? "bad" : (look.tone ?? "accent")}>
+    <Pill tone={look.tone === "stopped" ? "bad" : (look.tone ?? "cyan")}>
       <span aria-hidden="true">{look.glyph}</span>
       {label ?? look.label}
     </Pill>
@@ -43,8 +43,10 @@ export function StatusChip({ status, label }: { status: UpdateStatus; label?: st
 /** The first log line of a job that automatic updates started (the server writes it). */
 export const AUTO_JOB_INTRO = "Automatic update";
 
-export function jobTitle(j: Pick<UpdateJob, "kind" | "target"> & Partial<Pick<UpdateJob, "steps">>): string {
+export function jobTitle(j: Pick<UpdateJob, "kind" | "target"> & Partial<Pick<UpdateJob, "steps" | "items">>): string {
   if (j.kind === "host-all" && j.steps?.[0]?.text.startsWith(AUTO_JOB_INTRO)) return "Automatic update";
+  // "Update all" with one workload ticked is an update of that one.
+  if (j.kind === "host-all" && j.items?.length === 1) return `Update ${j.items[0].kind === "stack" ? "stack " : ""}${j.items[0].target}`;
   const titles: Record<UpdateJobKind, string> = {
     container: `Update ${j.target}`,
     stack: `Update stack ${j.target}`,

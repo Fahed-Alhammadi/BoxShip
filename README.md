@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://fahed-alhammadi.github.io/BoxShip/"><img src="docs/assets/header.png" alt="BoxShip: every Docker host, one browser tab. Containers stacked like cargo above the list of hosts, each with its state, updates, CPU, memory and disk" width="100%"></a>
+  <a href="https://fahed-alhammadi.github.io/BoxShip/"><img src="docs/assets/header.png" alt="BoxShip: every Docker host, one browser tab. Below, the list of hosts, each with its state, updates, stacks, CPU, memory and disk" width="100%"></a>
 </h1>
 
 <p align="center">
@@ -82,27 +82,27 @@ choose **Hosts → Add host** and copy the two files it shows you.
 
 ### See everything that runs
 
-<img src="docs/assets/containers.png" alt="The list of containers. Each row has its state, symbols for logs, details, stats and console, its stack, image, published ports, CPU and memory; four have a blue Update mark. Start, Stop, Restart and Remove stand above the list" width="100%">
+<img src="docs/assets/containers.png" alt="The list of containers. Above it stand the stacks as cards with their containers. Each row has its state, symbols for logs, stats and console, its stack, image, published ports, CPU and memory" width="100%">
 
 - Containers, images, networks, volumes, published ports and activity of each host
 - Pages change by themselves, also when somebody else or the `docker` command did it
-- Live logs, a console and stats in the browser
+- A click on a container shows its state, logs, stats and a console in a sheet over the page
 - Start, stop or remove several containers at once
 - Search over all hosts with `Ctrl K`
 
 ### Update without fear
 
-<img src="docs/assets/updates.png" alt="A window titled Review updates on atlas. It lists five containers in the order they restart, says that a failed update is put back, and has the button Update 5 workloads" width="100%">
+<img src="docs/assets/updates.png" alt="The updates of a host. On the left five containers with a tick, the image they run and the one that waits; on the right the order in which they restart, a note that a failed update rolls back by itself, and the button Update 5 workloads" width="100%">
 
 - A mark on every container and stack that has a newer image
-- A review of what restarts, in which order. Update runs exactly that list
+- Tick what you want, and see what restarts and in which order. Update runs exactly that list
 - The old version back by itself after a failure, or by hand for 7 days
 - Nothing updates without a click, unless you choose **Automatic** for it
 - Your data is never rolled back: if a new version changed it, that stays
 
 ### Edit Compose stacks in the browser
 
-<p align="center"><img src="docs/assets/stacks.png" alt="The editor with a compose.yaml. Yellow marks stand beside the lines for a fixed container name, a privileged container and the Docker socket" width="75%"></p>
+<p align="center"><img src="docs/assets/stacks.png" alt="The editor with a compose.yaml. Beside it the checks warn about a fixed container name, a privileged container and the Docker socket" width="100%"></p>
 
 - `compose.yaml` and `.env` with errors and warnings beside the line as you type
 - Deploy and watch the output live
@@ -111,7 +111,7 @@ choose **Hosts → Add host** and copy the two files it shows you.
 
 ### Know how your hosts are doing
 
-<img src="docs/assets/resources.png" alt="CPU, memory, network, swap and disk of a host, and below them charts of the last 24 hours" width="100%">
+<img src="docs/assets/resources.png" alt="CPU, memory and disk of a host as rings and its network traffic, and below them charts of the last 24 hours" width="100%">
 
 - CPU, memory, disk and network of each host and container, live and up to 7 days back
 - Load, temperature, memory, power and fan of NVIDIA GPUs
@@ -173,17 +173,17 @@ made before an update are listed under **Maintenance**, to download or delete. G
 | | |
 | --- | --- |
 | **One host at a glance** | **GPUs** |
-| ![The dashboard of a host: what it is, CPU, memory, disk and network with their last hour, tiles that count its stacks, containers, updates, images, volumes, networks, ports and GPUs, and recent activity](screenshots/web/03-host-overview.png) | ![An NVIDIA card with its load, temperature, fan, memory and power, and charts below](screenshots/web/60-gpus.png) |
-| **Live logs** | **An update while it runs** |
-| ![The log of a container with a search field and Follow switched on](screenshots/web/06-live-logs.png) | ![A window with a progress bar at the first of three steps, downloading the new image](screenshots/web/59-update-progress.png) |
+| ![The dashboard of a host: its state in one line, CPU, memory, disk and network with their last hour, tiles that count what is on it, its stacks as cards, and recent activity](screenshots/web/03-host-overview.png) | ![An NVIDIA card with its load, temperature, fan, memory and power, and charts below](screenshots/web/60-gpus.png) |
+| **A container in the sheet** | **An update while it runs** |
+| ![A sheet over the list of containers with the state of one of them, its buttons and its live log](screenshots/web/66-container-sheet.png) | ![A window with a progress bar at the first of three steps, downloading the new image](screenshots/web/59-update-progress.png) |
 | **App templates** | **Add another host** |
 | ![Tiles of ready-made apps such as Nginx, Uptime Kuma and Nextcloud](screenshots/web/38-templates.png) | ![A window with the two files to copy to the new host](screenshots/web/23-add-host.png) |
-| **Users and teams** | **Dark** |
-| ![A list of users with their names, roles and the hosts they may use](screenshots/web/25-users.png) | ![The list of containers in the dark theme](screenshots/web/21-containers-dark.png) |
+| **Search** | **Dark** |
+| ![The search window with hosts, containers and pages for the letters nas](screenshots/web/67-search.png) | ![The list of containers in the dark theme](screenshots/web/21-containers-dark.png) |
 
 </details>
 
-The pictures come from BoxShip 1.23.0 with sample data.
+The pictures come from BoxShip 1.24.0 with sample data.
 
 ## Development
 

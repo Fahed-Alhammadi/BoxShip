@@ -8,6 +8,7 @@ import { AccentPill, KeptUntil, StatusChip } from "../../components/updates/shar
 import { verdictLook, jobVerdict } from "../../components/updates/jobOutcome";
 import { formatDate } from "../../format";
 import { changeText, isOwnWorkload, isReviewable, type Unit, unitLabel, unitTarget, type Workload } from "./updateUnits";
+import { ContainerLink } from "../../components/ContainerLink";
 import { ImageName } from "../../components/ImageName";
 
 /** A change the page asks about first (rollback, automatic on) or runs at once. */
@@ -38,6 +39,9 @@ export interface RowProps {
   lastAuto?: UpdateJob;
   /** What Roll back does to this stack, when it is one and an update is kept. */
   stackRollback?: StackRollback;
+  /** On the list of what waits: whether the update is ticked, and the way to change it. */
+  ticked?: boolean;
+  onTick?: () => void;
   expanded: boolean;
   onToggle: () => void;
   onReview: (w: Workload) => void;
@@ -64,6 +68,18 @@ function ChangeChip({ w }: { w: Workload }) {
     default:
       return <Badge tone="idle">{text}</Badge>;
   }
+}
+
+/** "55ea349da8d0 → 0ea7046bad8d": what runs now and what is waiting. */
+function Digests({ target }: { target: UpdateTarget | undefined }) {
+  const from = shortDigest(target?.localDigest);
+  const to = shortDigest(target?.remoteDigest);
+  if (!from || !to || from === to) return null;
+  return (
+    <span className="figures block font-mono text-xs leading-5 whitespace-nowrap in-data-stacked:hidden">
+      {from} <span aria-label="to">→</span> <span className="font-medium text-fg">{to}</span>
+    </span>
+  );
 }
 
 /** The Automatic switch for administrators; On or Off for everyone else. */
@@ -138,14 +154,13 @@ function ImageDetails({
   const ref = displayRef(target.imageRef);
   const changed = !!target.remoteDigest && target.remoteDigest !== target.localDigest;
   const checking = props.checkingRef === target.imageRef;
-  const base = `/hosts/${encodeURIComponent(props.hostId)}`;
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1 py-2.5 sm:grid-cols-[minmax(8rem,14rem)_minmax(0,1fr)_auto] sm:items-start">
       <div className="min-w-0 max-sm:col-span-2">
         {w.unit.kind === "stack" && <p className="font-medium text-fg">{svcName}</p>}
-        <Link to={`${base}/containers/${encodeURIComponent(containerId)}`} className="text-xs text-accent hover:underline">
+        <ContainerLink hostId={props.hostId} id={containerId} name={container} className="text-xs text-accent hover:underline">
           {container}
-        </Link>
+        </ContainerLink>
       </div>
       <div className="min-w-0 space-y-0.5">
         <p className="font-mono text-code text-fg [overflow-wrap:anywhere]" title={target.imageRef}>
@@ -220,7 +235,6 @@ export function WorkloadRow(props: RowProps) {
   const detailsId = useId();
   const base = `/hosts/${encodeURIComponent(hostId)}`;
   const isStack = w.unit.kind === "stack";
-  const to = w.unit.kind === "stack" ? `${base}/stacks/${encodeURIComponent(w.unit.name)}` : `${base}/containers/${encodeURIComponent(w.unit.id)}`;
   const own = isOwnWorkload(w);
   const rollback = isStack ? props.stackRollback : w.targets.find((t) => t.rollback)?.rollback;
   const n = w.services.length;
@@ -231,7 +245,7 @@ export function WorkloadRow(props: RowProps) {
 
   return (
     <tbody className="border-b border-line last:border-0">
-      <tr data-workload={w.key} className="hover:bg-surface-2/60">
+      <tr data-workload={w.key} className="hover:bg-surface-2">
         <th scope="row" className={`${table.td} max-w-[24rem] py-1 pl-2 text-left font-normal first:pl-2 in-data-stacked:max-w-none`} data-line="1" data-grow="">
           <div className="flex min-w-0 items-center gap-1">
             <button
@@ -241,13 +255,24 @@ export function WorkloadRow(props: RowProps) {
               aria-label={`${toggleText} of ${unitLabel(w.unit)}`}
               title={toggleText}
               onClick={onToggle}
-              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-idle-bg hover:text-fg in-data-stacked:-ml-3 lg:size-8"
+              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-idle-bg hover:text-fg in-data-stacked:-ml-3 lg:size-8"
             >
               <ChevronRight aria-hidden="true" className={`size-4 transition-transform motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`} />
             </button>
-            <Link to={to} title={unitTarget(w.unit)} className={`min-w-0 truncate ${table.name}`}>
-              {unitTarget(w.unit)}
-            </Link>
+            {props.onTick && isReviewable(w) && (
+              <label className="-my-2 inline-flex size-10 shrink-0 cursor-pointer items-center justify-center lg:size-8">
+                <input type="checkbox" checked={props.ticked ?? false} onChange={props.onTick} aria-label={`Update ${unitLabel(w.unit)}`} />
+              </label>
+            )}
+            {w.unit.kind === "stack" ? (
+              <Link to={`${base}/stacks/${encodeURIComponent(w.unit.name)}`} title={w.unit.name} className={`min-w-0 truncate ${table.name}`}>
+                {w.unit.name}
+              </Link>
+            ) : (
+              <ContainerLink hostId={hostId} id={w.unit.id} name={unitTarget(w.unit)} title={unitTarget(w.unit)} className={`min-w-0 truncate ${table.name}`}>
+                {unitTarget(w.unit)}
+              </ContainerLink>
+            )}
             {own && (
               <span className="ml-1.5">
                 <Pill>BoxShip</Pill>
@@ -269,6 +294,7 @@ export function WorkloadRow(props: RowProps) {
                 <ImageName image={image} />
               </span>
             )}
+            {!isStack && w.state === "update" && <Digests target={w.targets.find(isOutdated)} />}
           </div>
         </td>
         <td className={`${table.td} in-data-stacked:mr-2`} data-line="2">

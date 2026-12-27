@@ -2,7 +2,7 @@
 // address used for links in emails, which emails are sent, and a test email.
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "../../api/client";
+import { ApiError, changedMeanwhile } from "../../api/client";
 import {
   emailSettingsKey,
   HOST_OFFLINE_MINUTES,
@@ -37,7 +37,7 @@ const SECURITY_HINT: Record<EmailSecurity, string> = {
 
 const PORT: [number, number] = [1, 65535];
 
-type Form = Omit<EmailSettings, "hasPassword" | "port" | "hostOfflineMinutes"> & {
+type Form = Omit<EmailSettings, "hasPassword" | "passwordVersion" | "port" | "hostOfflineMinutes"> & {
   port: string;
   hostOfflineMinutes: string;
 };
@@ -291,7 +291,7 @@ function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: stri
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
 
   const mutation = useMutation({
-    mutationFn: (sent: { form: Form; password: string; update: EmailSettingsUpdate }) => saveEmailSettings(sent.update),
+    mutationFn: (sent: { form: Form; password: string; update: EmailSettingsUpdate }) => saveEmailSettings(sent.update, data),
     onSuccess: (res, sent) => {
       queryClient.setQueryData(emailSettingsKey, res);
       draft.saved(sent.form, toForm(res));
@@ -304,6 +304,7 @@ function EmailForm({ data, adminEmail }: { data: EmailSettings; adminEmail: stri
     },
     onError: (err) => {
       if (err instanceof ApiError && err.field) setFieldError({ field: err.field, message: err.message });
+      if (changedMeanwhile(err)) void queryClient.invalidateQueries({ queryKey: emailSettingsKey });
     },
   });
 

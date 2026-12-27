@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/fahed-alhammadi/boxship/internal/validate"
 )
 
@@ -58,8 +60,8 @@ type renameRequest struct {
 }
 
 // handleRename renames a container: 204, 400 for an invalid name, 409 when
-// the name is in use or it is BoxShip's own container (other containers and
-// a reverse proxy may reach it by name).
+// the name is in use, while it or its stack is being changed, or for BoxShip's
+// own container (other containers and a reverse proxy may reach it by name).
 func (s *server) handleRename(w http.ResponseWriter, r *http.Request) {
 	id, ok := containerParam(w, r)
 	if !ok {
@@ -80,6 +82,11 @@ func (s *server) handleRename(w http.ResponseWriter, r *http.Request) {
 	if s.refuseSelf(w, r, api, id) {
 		return
 	}
+	release, ok := s.claimRef(w, r, chi.URLParam(r, "hostID"), api, id, req.Name)
+	if !ok {
+		return
+	}
+	defer release()
 	if err := api.RenameContainer(r.Context(), id, strings.TrimPrefix(req.Name, "/")); err != nil {
 		writeDockerError(w, err, "container")
 		return

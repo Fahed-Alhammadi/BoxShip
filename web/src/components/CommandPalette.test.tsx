@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
 import { AuthContext, type AuthContextValue } from "../auth/context";
 import { jsonResponse, mockFetch, renderWithProviders } from "../test-utils";
 import { CommandPalette } from "./CommandPalette";
@@ -30,6 +30,11 @@ const hosts = [
   { id: "old", name: "attic", kind: "agent", status: "offline" },
 ];
 
+function Where() {
+  const { pathname, search } = useLocation();
+  return <p>{pathname + search}</p>;
+}
+
 function renderPalette() {
   mockFetch((url) => {
     if (url.includes("/hosts/local/containers")) return jsonResponse(200, containers);
@@ -41,8 +46,7 @@ function renderPalette() {
     <AuthContext.Provider value={auth}>
       <Routes>
         <Route path="/" element={<CommandPalette hostId="local" />} />
-        <Route path="/hosts/local/containers/a1" element={<p>grafana page</p>} />
-        <Route path="/hosts/nas/containers/b1" element={<p>plex page</p>} />
+        <Route path="/hosts/:hostId/containers" element={<Where />} />
       </Routes>
     </AuthContext.Provider>,
     "/",
@@ -56,12 +60,12 @@ describe("CommandPalette", () => {
     await user.click(screen.getByRole("button", { name: /Search containers and pages/ }));
     const input = screen.getByRole("combobox", { name: "Search containers and pages" });
     // Without text it offers the host's pages; admin-only ones stay hidden for users.
-    expect(screen.getByRole("option", { name: /Containers/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /^Containers/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Host settings/ })).not.toBeInTheDocument();
     await user.type(input, "monitoring");
     expect(await screen.findByRole("option", { name: /grafana/ })).toBeInTheDocument();
     await user.keyboard("{Enter}");
-    expect(await screen.findByText("grafana page")).toBeInTheDocument();
+    expect(await screen.findByText("/hosts/local/containers?inspect=grafana")).toBeInTheDocument();
   });
 
   it("finds containers on the other online hosts, and the hosts themselves", async () => {
@@ -70,12 +74,23 @@ describe("CommandPalette", () => {
     await user.click(screen.getByRole("button", { name: /Search containers and pages/ }));
     const input = screen.getByRole("combobox", { name: "Search containers and pages" });
     await user.type(input, "attic");
-    expect(await screen.findByRole("option", { name: /attic.*Host/ })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /attic.*Offline/ })).toBeInTheDocument();
     await user.clear(input);
     await user.type(input, "plex");
     expect(await screen.findByRole("option", { name: /plex.*on nas/ })).toBeInTheDocument();
     await user.keyboard("{Enter}");
-    expect(await screen.findByText("plex page")).toBeInTheDocument();
+    expect(await screen.findByText("/hosts/nas/containers?inspect=plex")).toBeInTheDocument();
+  });
+
+  it("puts a host whose name fits before the containers that only run on it, and shows one kind when asked", async () => {
+    renderPalette();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Search containers and pages/ }));
+    await user.type(screen.getByRole("combobox"), "nas");
+    await screen.findByRole("option", { name: /plex.*on nas/ });
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent(/^nas/);
+    await user.click(screen.getByRole("button", { name: "Containers" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringMatching(/^plex/)]);
   });
 
   it("opens with Ctrl+K and closes with Escape", async () => {

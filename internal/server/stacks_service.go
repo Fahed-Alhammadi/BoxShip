@@ -121,6 +121,8 @@ func stackErr(status int, format string, a ...any) *StackError {
 const (
 	stackOwnProjectMessage = "this is BoxShip's own compose project"
 	stackBusyMessage       = "another operation is running on this stack"
+	stackChangingMessage   = "a container of this stack is being changed: try again when that ends"
+	stackBusyCode          = "stack-busy"
 	stackInvalidMessage    = "the compose file has errors"
 	stackStaleMessage      = "someone else saved this stack since you opened it: reload it"
 	maxSourceRef           = 2048
@@ -369,25 +371,29 @@ func (s *server) userName(ctx context.Context, id *int64) string {
 // the per-stack operation locks and the stacks folder of each host (for
 // lint).
 type stackState struct {
-	mu   sync.Mutex
-	busy map[string]bool
-	dirs map[string]string // host id → runner's stacks dir
+	mu       sync.Mutex
+	busy     map[stackKey]bool // an operation holds the stack's lock
+	changing map[stackKey]int  // changes of single containers in progress (holdStack)
+	dirs     map[string]string // host id → runner's stacks dir
 }
 
-// lockStack takes the operation lock of a stack; false when it is held.
+type stackKey struct{ hostID, name string }
+
+// lockStack takes the operation lock of a stack; false when it is held, or
+// while one of the stack's containers is being changed (holdStack).
 // The returned func releases it. Taking and releasing it tells open pages
 // that an operation runs on the stack, or ended (its results are saved
 // before the release).
 func (s *server) lockStack(hostID, name string) (func(), bool) {
 	st := &s.stackState
-	key := hostID + "/" + name
+	key := stackKey{hostID, name}
 	st.mu.Lock()
-	if st.busy[key] {
+	if st.busy[key] || st.changing[key] > 0 {
 		st.mu.Unlock()
 		return nil, false
 	}
 	if st.busy == nil {
-		st.busy = map[string]bool{}
+		st.busy = map[stackKey]bool{}
 	}
 	st.busy[key] = true
 	st.mu.Unlock()
@@ -400,12 +406,48 @@ func (s *server) lockStack(hostID, name string) (func(), bool) {
 	}, true
 }
 
-// stackBusy reports whether an operation runs on the stack.
-func (s *server) stackBusy(hostID, name string) bool {
+// stackBusyReason says why lockStack refused.
+func (s *server) stackBusyReason(hostID, name string) string {
 	st := &s.stackState
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.busy[hostID+"/"+name]
+	if st.changing[stackKey{hostID, name}] > 0 {
+		return stackChangingMessage
+	}
+	return stackBusyMessage
+}
+
+// holdStack keeps operations on a compose project from starting while one
+// of its containers is recreated, removed or renamed; false when one runs.
+// Several containers of a project may be changed at once. Call release when
+// done. project "" (no stack) is never refused.
+func (s *server) holdStack(hostID, project string) (release func(), ok bool) {
+	if project == "" {
+		return func() {}, true
+	}
+	st := &s.stackState
+	key := stackKey{hostID, project}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.busy[key] {
+		return nil, false
+	}
+	if st.changing == nil {
+		st.changing = map[stackKey]int{}
+	}
+	st.changing[key]++
+	return func() {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		if st.changing[key]--; st.changing[key] <= 0 {
+			delete(st.changing, key)
+		}
+	}, true
+}
+
+// writeStackBusy is the 409 of everything that waits for a stack.
+func writeStackBusy(w http.ResponseWriter, msg string) {
+	writeJSON(w, http.StatusConflict, map[string]string{"error": msg, "code": stackBusyCode})
 }
 
 // stackDir is the stacks folder the host's runner last reported (the

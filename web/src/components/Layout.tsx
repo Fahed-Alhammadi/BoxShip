@@ -1,14 +1,12 @@
 import { Suspense, useCallback, useRef, useState, type MouseEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useMatch } from "react-router";
-import { Menu, Moon, Sun, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { useHost } from "../api/hosts";
 import { useLiveUpdates } from "../api/liveUpdates";
-import { displayName, type Host, type User } from "../api/types";
+import type { Host } from "../api/types";
 import { FORCED_PASSWORD_PATH } from "../config";
 import { useAuth } from "../auth/context";
 import { crumbsFor, tabTitleFor, useTabTitle, type Crumb } from "../tabTitle";
-import { useTheme } from "../theme";
-import { Avatar } from "./Avatar";
 import { CommandPalette } from "./CommandPalette";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { LiveIndicator, LiveNotices } from "./LiveStatus";
@@ -38,7 +36,7 @@ export function Layout() {
   if (state.user.mustChangePassword) {
     return pathname === FORCED_PASSWORD_PATH ? <ForcedPassword /> : <Navigate to={FORCED_PASSWORD_PATH} replace />;
   }
-  return <SignedIn user={state.user} />;
+  return <SignedIn />;
 }
 
 function Page() {
@@ -62,14 +60,13 @@ function ForcedPassword() {
   return <Page />;
 }
 
-function SignedIn({ user }: { user: User }) {
+function SignedIn() {
   const { refresh } = useAuth();
   const { pathname } = useLocation();
   const hostMatch = useMatch("/hosts/:hostId/*");
   const hostId = hostMatch?.params.hostId ?? null;
   const [drawer, setDrawer] = useState(false);
   const main = useRef<HTMLElement>(null);
-  const [theme, toggleTheme] = useTheme();
   const navHost = useNavHost(hostId);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const { host, data: hosts } = useHost(hostId ?? "");
@@ -79,11 +76,13 @@ function SignedIn({ user }: { user: User }) {
   const readMe = useCallback(() => void refresh().catch(() => {}), [refresh]);
   useLiveUpdates(true, readMe);
 
-  const barButton =
-    "inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-fg lg:size-8";
   // A host that is not in the list has no name, and its ID says nothing.
   const crumbs = crumbsFor(pathname, host?.name ?? (hosts ? "Unknown host" : undefined));
   const inSettings = /^\/settings(\/|$)/.test(pathname);
+
+  // Beside the menu, or beside its icon rail.
+  const side = collapsed ? "lg:pl-20" : "lg:pl-68";
+  const edge = collapsed ? "lg:left-20" : "lg:left-68";
 
   return (
     <div className="min-h-screen">
@@ -91,53 +90,43 @@ function SignedIn({ user }: { user: User }) {
       <button
         type="button"
         onClick={() => main.current?.focus()}
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-fg focus:shadow-pop"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-solid focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-fg focus:shadow-pop"
       >
         Skip to the page
       </button>
-      <aside className={`fixed inset-y-0 left-0 z-30 hidden lg:block ${collapsed ? "w-14" : "w-60"}`}>
-        <Sidebar hostId={navHost} collapsed={collapsed} onToggle={toggleCollapsed} />
+      <aside className={`fixed inset-y-0 left-0 z-30 hidden p-3 pr-0 lg:block ${collapsed ? "w-20" : "w-68"}`}>
+        <div className="h-full overflow-hidden rounded-xl glass">
+          <Sidebar hostId={navHost} collapsed={collapsed} onToggle={toggleCollapsed} />
+        </div>
       </aside>
 
-      {/* The top bar: where you are, then search, live state, theme and account. */}
-      <header
-        className={`fixed top-0 right-0 left-0 z-20 flex h-12 items-center border-b border-line bg-page pr-2 pl-1 sm:gap-1 sm:pr-4 lg:pl-6 ${
-          collapsed ? "lg:left-14" : "lg:left-60"
-        }`}
-      >
-        <button type="button" aria-label="Open navigation" onClick={() => setDrawer(true)} className={`${barButton} lg:hidden`}>
-          <Menu className="size-5" />
-        </button>
-        <div className="min-w-0 flex-1 pr-2">
-          <Breadcrumbs crumbs={crumbs} pathname={pathname} host={host} />
+      {/* The top bar, a glass pill over the page: where you are, then search and the live state. What passes under it fades. */}
+      <header className={`fixed top-0 right-0 left-0 z-20 ${edge} pointer-events-none`}>
+        <div aria-hidden="true" className="absolute inset-0 -z-10 field-strip" />
+        <div className="mx-auto max-w-[1760px] px-3 pt-3 pb-2 sm:px-6">
+          <div className="pointer-events-auto relative flex h-12 items-center gap-1 rounded-full border border-line pr-1.5 pl-1 shadow-card stick sm:gap-2 sm:pr-2 lg:pl-5">
+            <button
+              type="button"
+              aria-label="Open navigation"
+              onClick={() => setDrawer(true)}
+              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg lg:hidden"
+            >
+              <Menu className="size-5" />
+            </button>
+            <div className="min-w-0 flex-1 pr-2">
+              <Breadcrumbs crumbs={crumbs} pathname={pathname} host={host} />
+            </div>
+            <CommandPalette hostId={navHost} />
+            <LiveIndicator />
+          </div>
         </div>
-        <CommandPalette hostId={navHost} />
-        <LiveIndicator />
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}
-          title={theme === "dark" ? "Use light theme" : "Use dark theme"}
-          className={barButton}
-        >
-          {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-        </button>
-        <Link
-          to="/settings/account"
-          aria-label="Your account"
-          title={`${displayName(user)}, ${user.isAdmin ? "administrator" : "user"}`}
-          className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md hover:bg-surface-2 lg:h-8 lg:min-w-8 xl:px-1.5"
-        >
-          <Avatar name={displayName(user)} size={24} />
-          <span className="hidden max-w-40 truncate text-sm xl:block">{displayName(user)}</span>
-        </Link>
       </header>
 
       {drawer && <Drawer hostId={navHost} onClose={() => setDrawer(false)} />}
 
-      <div className={`pt-12 ${collapsed ? "lg:pl-14" : "lg:pl-60"}`}>
+      <div className={`pt-(--bar) ${side}`}>
         <LiveNotices />
-        <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-[1760px] p-4 outline-none sm:p-6">
+        <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-[1760px] px-3 pt-3 pb-6 outline-none sm:px-6">
           {inSettings ? (
             <SettingsFrame>
               <Page />
@@ -147,7 +136,7 @@ function SignedIn({ user }: { user: User }) {
           )}
         </main>
       </div>
-      <ToastArea className={collapsed ? "lg:pl-14" : "lg:pl-60"} />
+      <ToastArea className={side} />
     </div>
   );
 }
@@ -168,15 +157,17 @@ function Drawer({ hostId, onClose }: { hostId: string | null; onClose: () => voi
       aria-modal="true"
       aria-label="Navigation"
     >
-      <div className="absolute inset-0 bg-backdrop" onClick={onClose} />
-      <aside className="absolute inset-y-0 left-0 w-72 shadow-pop" onClick={closeOnLink}>
-        <Sidebar hostId={hostId} />
+      <div className="absolute inset-0 bg-backdrop backdrop-blur-sm" onClick={onClose} />
+      <aside className="animate-pop absolute inset-y-0 left-0 w-74 p-2.5" onClick={closeOnLink}>
+        <div className="h-full overflow-hidden rounded-xl float">
+          <Sidebar hostId={hostId} />
+        </div>
       </aside>
       <button
         type="button"
         aria-label="Close navigation"
         onClick={onClose}
-        className="absolute top-2 left-[18.5rem] inline-flex size-11 cursor-pointer items-center justify-center rounded-md border border-control bg-surface text-fg"
+        className="absolute top-3 left-[18.75rem] inline-flex size-11 cursor-pointer items-center justify-center rounded-full border border-control bg-solid text-fg"
       >
         <X className="size-5" />
       </button>

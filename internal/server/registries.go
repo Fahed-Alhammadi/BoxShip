@@ -30,21 +30,24 @@ const maxRegistryMessage = 512
 // registryJSON is a Registry in web/src/api/types.ts. It has no password
 // field on purpose.
 type registryJSON struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
-	Kind        string    `json:"kind"`
-	Address     string    `json:"address"`
-	Username    string    `json:"username"`
-	Shared      bool      `json:"shared"`
-	HasPassword bool      `json:"hasPassword"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Address     string `json:"address"`
+	Username    string `json:"username"`
+	Shared      bool   `json:"shared"`
+	HasPassword bool   `json:"hasPassword"`
+	// PasswordVersion changes whenever a password is saved and says nothing
+	// about it; the form sends it back in base.
+	PasswordVersion string    `json:"passwordVersion"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 func toRegistryJSON(r store.RegistryRow) registryJSON {
 	return registryJSON{
 		ID: r.ID, Name: r.Name, Kind: r.Kind, Address: r.Address, Username: r.Username,
-		Shared: r.Shared, HasPassword: len(r.Secret) > 0, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		Shared: r.Shared, HasPassword: len(r.Secret) > 0, PasswordVersion: sealedVersion(r.Secret), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -220,11 +223,20 @@ func (s *server) handleCreateRegistry(w http.ResponseWriter, r *http.Request) {
 }
 
 type registryPatchJSON struct {
-	Name     *string `json:"name"`
-	Shared   *bool   `json:"shared"`
-	Password *string `json:"password"`
-	Address  *string `json:"address"`
-	Username *string `json:"username"`
+	Name     *string  `json:"name"`
+	Shared   *bool    `json:"shared"`
+	Password *string  `json:"password"`
+	Address  *string  `json:"address"`
+	Username *string  `json:"username"`
+	Base     formBase `json:"base"` // optional: form_base.go
+}
+
+// registryForm is what the registry form changes, without the password.
+type registryForm struct {
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Username string `json:"username"`
+	Shared   bool   `json:"shared"`
 }
 
 func (s *server) handleUpdateRegistry(w http.ResponseWriter, r *http.Request) {
@@ -236,6 +248,8 @@ func (s *server) handleUpdateRegistry(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, maxSmallBody, &in) {
 		return
 	}
+	s.formMu.Lock()
+	defer s.formMu.Unlock()
 	// The kind never changes, so this read only serves validation (address
 	// normalisation) and early answers; the change itself is applied to the
 	// current row inside the store's transaction, with only the sent fields.
@@ -263,6 +277,31 @@ func (s *server) handleUpdateRegistry(w http.ResponseWriter, r *http.Request) {
 		ch.Address = &address
 	}
 	ch.Username = in.Username
+	stored := registryForm{row.Name, row.Address, row.Username, row.Shared}
+	next := stored
+	if ch.Name != nil {
+		next.Name = name
+	}
+	if ch.Address != nil {
+		next.Address = address
+	}
+	if ch.Username != nil {
+		next.Username = *ch.Username
+	}
+	if ch.Shared != nil {
+		next.Shared = *ch.Shared
+	}
+	changed, err := in.Base.changed(stored, next)
+	if err != nil {
+		s.writeRegistryStoreError(w, err)
+		return
+	}
+	if in.Password != nil {
+		changed = in.Base.withPassword(changed, *in.Password, row.Secret, map[string]string{"address": row.Address, "username": row.Username})
+	}
+	if refuseChanged(w, changed) {
+		return
+	}
 	var reseal func(store.RegistryRow) ([]byte, error)
 	switch {
 	case in.Password != nil:

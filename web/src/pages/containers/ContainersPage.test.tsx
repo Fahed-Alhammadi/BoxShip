@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Link, Route, Routes } from "react-router";
+import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router";
 import { noteReachable, resetLive, setStreamPhase } from "../../api/live";
 import { ContainersPage } from "./ContainersPage";
 import { jsonResponse, mockFetch, renderWithProviders, setVisibility } from "../../test-utils";
@@ -18,6 +18,9 @@ const containers = [
   { ...base, id: "b2", name: "db", image: "postgres:17", state: "running", status: "Up 2 hours", ports: null, labels: null },
   { ...base, id: "c3", name: "old-job", image: "busybox", state: "exited", status: "Exited (0) 3 days ago", ports: null, labels: null },
 ];
+
+/** The All, Running, Stopped, Updates switch above the list. */
+const view = (name: string) => within(screen.getByRole("group", { name: "Show" })).getByRole("button", { name: new RegExp(`^${name}`) });
 
 function renderPage() {
   return renderWithProviders(
@@ -37,8 +40,8 @@ describe("ContainersPage", () => {
     expect(await screen.findByRole("link", { name: "web" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "db" })).toBeInTheDocument();
     expect(screen.getByText("8080:80")).toBeInTheDocument();
-    // The stack chart starts folded: the project names only the group of rows.
-    expect(screen.getAllByText("shop")).toHaveLength(1);
+    // Once on its card above the list, once in its row.
+    expect(screen.getAllByText("shop")).toHaveLength(2);
 
     await user.type(screen.getByRole("searchbox", { name: "Search containers" }), "post");
 
@@ -46,13 +49,13 @@ describe("ContainersPage", () => {
     expect(screen.getByRole("link", { name: "db" })).toBeInTheDocument();
   });
 
-  it("shows stopped containers too, and hides them with Only running", async () => {
+  it("shows stopped containers too, and hides them in the Running view", async () => {
     mockFetch(() => jsonResponse(200, containers));
     renderPage();
     const user = userEvent.setup();
 
     expect(await screen.findByRole("link", { name: "old-job" })).toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: "Only running" }));
+    await user.click(view("Running"));
     expect(screen.queryByRole("link", { name: "old-job" })).not.toBeInTheDocument();
     expect(screen.getByText("2 of 3 shown")).toBeInTheDocument();
   });
@@ -66,11 +69,11 @@ describe("ContainersPage", () => {
       "/hosts/local/containers?state=running",
     );
     expect(await screen.findByText(/2 of 4 shown.*, 1 with a problem hidden/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Only running" }));
+    await userEvent.click(view("All"));
     expect(within(screen.getByRole("link", { name: "crashed" }).closest("tr")!).getByText("Exited (1)")).toBeInTheDocument();
   });
 
-  it("keeps a container that is stopped while Only running is on, with its focus, until the filter changes", async () => {
+  it("keeps a container that is stopped while only running ones show, with its focus, until the filter changes", async () => {
     let now = containers;
     mockFetch((url, init) => {
       if (init.method === "POST") {
@@ -82,13 +85,13 @@ describe("ContainersPage", () => {
     renderPage();
     const user = userEvent.setup();
     await screen.findByRole("link", { name: "web" });
-    await user.click(screen.getByRole("checkbox", { name: "Only running" }));
+    await user.click(view("Running"));
     const row = () => screen.getByRole("link", { name: "web" }).closest("tr")!;
     await user.click(within(row()).getByRole("button", { name: "Stop" }));
     expect(await within(row()).findByRole("button", { name: "Start" })).toBeEnabled();
     expect(screen.getByRole("link", { name: "web" })).toHaveFocus();
-    await user.click(screen.getByRole("checkbox", { name: "Only running" }));
-    await user.click(screen.getByRole("checkbox", { name: "Only running" }));
+    await user.click(view("All"));
+    await user.click(view("Running"));
     expect(screen.queryByRole("link", { name: "web" })).not.toBeInTheDocument();
   });
 
@@ -103,10 +106,11 @@ describe("ContainersPage", () => {
     const user = userEvent.setup();
 
     const row = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
+    const before = listCalls;
     await user.click(within(row).getByRole("button", { name: "Restart" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("container not found");
-    await vi.waitFor(() => expect(listCalls).toBe(2));
+    await vi.waitFor(() => expect(listCalls).toBeGreaterThan(before));
     expect(fetchFn).toHaveBeenCalledWith(
       "/api/hosts/local/containers/a1/restart",
       expect.objectContaining({ method: "POST" }),
@@ -172,7 +176,7 @@ describe("ContainersPage", () => {
     expect(within(screen.getByRole("link", { name: "api" }).closest("tr")!).getByText("Healthy")).toBeInTheDocument();
     expect(within(screen.getByRole("link", { name: "blog-db" }).closest("tr")!).getByText("Exited (1)")).toBeInTheDocument();
     // The line counts the whole stack, also what the filter hides.
-    await userEvent.click(screen.getByRole("checkbox", { name: "Only running" }));
+    await userEvent.click(view("Running"));
     expect(sections[0]).toHaveTextContent("blog1 of 2 running");
   });
 
@@ -190,7 +194,7 @@ describe("ContainersPage", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select all containers" }));
     expect(screen.getByRole("group", { name: "Selected items" })).toHaveTextContent("10 containers selected");
     await user.click(screen.getByRole("button", { name: "Next page" }));
-    expect(screen.getByRole("group", { name: "Selected items" })).not.toHaveTextContent("selected");
+    expect(screen.queryByRole("group", { name: "Selected items" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("21 to 23 of 23")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
@@ -203,12 +207,11 @@ describe("ContainersPage", () => {
     localStorage.removeItem("boxship-rows-per-page");
   });
 
-  it("has logs, details, stats and the console of a container one press away", async () => {
+  it("has logs, stats and the console of a container one press away", async () => {
     mockFetch(() => jsonResponse(200, containers));
     renderPage();
     const web = within((await screen.findByRole("link", { name: "web" })).closest("tr")!);
-    expect(web.getByRole("button", { name: "Logs" })).toBeEnabled();
-    expect(web.getByRole("link", { name: "Details" })).toHaveAttribute("href", "/hosts/local/containers/a1");
+    expect(web.getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/hosts/local/containers/a1?tab=logs");
     expect(web.getByRole("link", { name: "Stats" })).toHaveAttribute("href", "/hosts/local/containers/a1?tab=stats");
     expect(web.getByRole("link", { name: "Console" })).toHaveAttribute("href", "/hosts/local/containers/a1?tab=console");
   });
@@ -261,7 +264,8 @@ describe("ContainersPage", () => {
     );
     expect(await screen.findByRole("link", { name: "old-job" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "web" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Clear state filter" }));
+    expect(view("Stopped")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(view("All"));
     expect(screen.getByRole("link", { name: "web" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "old-job" })).toBeInTheDocument();
   });
@@ -281,38 +285,61 @@ describe("ContainersPage", () => {
     const input = screen.getByRole("textbox", { name: "New name" });
     await user.clear(input);
     await user.type(input, "frontend");
+    const before = listCalls;
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Rename" }));
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(fetchFn).toHaveBeenCalledWith(
       "/api/hosts/local/containers/a1/rename",
       expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "frontend" }) }),
     );
-    await vi.waitFor(() => expect(listCalls).toBe(2));
+    await vi.waitFor(() => expect(listCalls).toBeGreaterThan(before));
   });
 
-  it("starts with the stack chart folded, opens it and remembers it", async () => {
-    localStorage.clear();
+  it("folds the stack cards away and remembers it", async () => {
     mockFetch(() => jsonResponse(200, containers));
     renderPage();
     await screen.findByRole("link", { name: "web" });
-    expect(screen.getAllByText("shop")).toHaveLength(1);
-    await userEvent.click(screen.getByRole("button", { name: "Show stack chart" }));
-    expect(screen.getAllByText("shop")).toHaveLength(2);
-    expect(localStorage.getItem("boxship-containers-yard")).toBe("1");
-    await userEvent.click(screen.getByRole("button", { name: "Hide stack chart" }));
-    expect(screen.getAllByText("shop")).toHaveLength(1);
-    expect(localStorage.getItem("boxship-containers-yard")).toBe("0");
-    localStorage.clear();
+    const cards = () => screen.queryByRole("heading", { name: "Stacks and services" });
+    expect(cards()).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Hide stack cards" }));
+    expect(cards()).not.toBeInTheDocument();
+    expect(localStorage.getItem("boxship-containers-cards")).toBe("0");
+    await userEvent.click(screen.getByRole("button", { name: "Show stack cards" }));
+    expect(cards()).toBeInTheDocument();
+    expect(localStorage.getItem("boxship-containers-cards")).toBe("1");
   });
 
-  it("keeps the stack chart open for someone who opened it before", async () => {
-    localStorage.setItem("boxship-containers-yard", "1");
-    mockFetch(() => jsonResponse(200, containers));
+  it("filters the list by a stack's card, and back", async () => {
+    mockFetch((url) => jsonResponse(200, url.includes("/stacks") ? { stacks: [], external: [], runner: { enabled: true } } : containers));
     renderPage();
-    await screen.findByRole("link", { name: "web" });
-    expect(screen.getAllByText("shop")).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "Hide stack chart" })).toHaveAttribute("aria-expanded", "true");
-    localStorage.clear();
+    const card = (await screen.findByRole("heading", { name: "Stacks and services" })).closest("section")!;
+    await userEvent.click(await within(card).findByRole("button", { name: "shop" }));
+    expect(screen.getByRole("link", { name: "web" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "db" })).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "shop" }));
+    expect(screen.getByRole("link", { name: "db" })).toBeInTheDocument();
+  });
+
+  it("opens a container in the sheet from its name, a symbol or anywhere in its row, but not from its buttons", async () => {
+    mockFetch(() => jsonResponse(200, containers));
+    const Where = () => <p data-testid="where">{useLocation().search}</p>;
+    renderWithProviders(
+      <Routes>
+        <Route path="/hosts/:hostId/containers" element={<><ContainersPage /><Where /></>} />
+      </Routes>,
+      "/hosts/local/containers?state=running",
+    );
+    const user = userEvent.setup();
+    const where = () => screen.getByTestId("where").textContent;
+    const row = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
+    await user.click(screen.getByRole("link", { name: "web" }));
+    expect(where()).toBe("?state=running&inspect=web");
+    await user.click(within(row).getByRole("link", { name: "Logs" }));
+    expect(where()).toBe("?state=running&inspect=web&view=logs");
+    await user.click(within(screen.getByRole("link", { name: "db" }).closest("tr")!).getByTitle("Up 2 hours"));
+    expect(where()).toBe("?state=running&inspect=db");
+    await user.click(screen.getByRole("checkbox", { name: "Select web" }));
+    expect(where()).toBe("?state=running&inspect=db");
   });
 
   it("keeps secondary filters in one menu and shows active ones as chips", async () => {
@@ -342,7 +369,7 @@ describe("ContainersPage", () => {
     renderPage();
     const row = (await screen.findByRole("link", { name: "web" })).closest("tr")!;
     await vi.waitFor(() => expect(within(row).getByRole("button", { name: "Stop" })).toBeDisabled());
-    expect(within(row).getByRole("button", { name: "Logs" })).toBeDisabled();
+    expect(within(row).queryByRole("link", { name: "Console" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create container" })).toBeDisabled();
   });
 

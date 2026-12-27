@@ -140,6 +140,10 @@ type server struct {
 	diskCache map[string]diskUsageEntry // per host, see host_handlers.go
 	diskGen   map[string]uint64         // per host: raised when the disk use changed
 
+	// formMu makes "compare with the stored values, then save" one step for
+	// the forms that send a base (form_base.go).
+	formMu sync.Mutex
+
 	proxyWarn proxyWarner // middleware.go: X-Forwarded-For from untrusted peers
 
 	// pending holds this server's sign-ins waiting for their second step

@@ -1,7 +1,7 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { Box, Cable, ChevronDown, CircleCheck, Cpu, HardDrive, HeartPulse, Layers, Network, Package, Pause, Play, RefreshCw, Server, Square, type LucideProps } from "lucide-react";
+import { ArrowRight, Box, Cable, ChartNoAxesColumn, ChevronDown, CircleCheck, Cpu, HardDrive, Layers, Network, Package, Pause, RefreshCw, Square, type LucideProps } from "lucide-react";
 import { useContainerList } from "../api/containers";
 import { useImages } from "../api/images";
 import { useDiskUsage, useHost, useMeasureDiskUsage, useOverview, type DiskUsage, type DiskUsageRow, type HostInfo } from "../api/hosts";
@@ -9,21 +9,23 @@ import { refreshAll } from "../api/refresh";
 import { useStacks } from "../api/stacks";
 import { useLive } from "../api/live";
 import { useMetricsSummary } from "../api/metrics";
-import type { Host } from "../api/types";
+import type { Container, Host } from "../api/types";
 import { useHostUpdateJobs, useUpdatesSummary } from "../api/updates";
 import { formatBytes, formatClock, sentenceCase } from "../format";
 import { jobWorkloads, latestWorkloadJob } from "../components/dashboard/latestJob";
 import { LiveStrip } from "../components/dashboard/LiveStrip";
 import { RecentActivity } from "../components/dashboard/RecentActivity";
-import { StackPiles } from "../components/dashboard/StackPiles";
-import { lastSeenText } from "../components/HostStatusBadge";
+import { HostStatusBadge, lastSeenText } from "../components/HostStatusBadge";
 import { useHostAway } from "../components/hostAway";
 import { LoadFailed, useLoadFailed } from "../components/LoadFailed";
 import { concerns } from "../components/concerns";
-import { RoundIcon } from "../components/ListHead";
+import { Squircle } from "../components/Squircle";
+import { ContainerLink } from "../components/ContainerLink";
+import { StackCards } from "../components/StackCards";
+import { STOPPED_STATES } from "./containers/containerState";
 import { jobLook, jobTitle } from "../components/updates/shared";
 import { UpdateJobDialog } from "../components/updates/UpdateJobDialog";
-import { Button, Card, ErrorBanner, Facts, LineSkeleton, NotRefreshed, PageHeader, panelClass, Pill, Skeleton, table } from "../components/ui";
+import { Button, ButtonLink, Card, ErrorBanner, Facts, LineSkeleton, NotRefreshed, PageHeader, panelClass, Pill, Skeleton, table } from "../components/ui";
 import { publishedBindings } from "./ports/bindings";
 
 /** How BoxShip reaches the host: "Local socket", "Agent 1.22.0". */
@@ -31,37 +33,16 @@ export function connectionText(host: Pick<Host, "kind" | "agent"> | undefined): 
   return host?.kind === "local" ? "Local socket" : host?.kind === "agent" ? `Agent${host.agent?.version ? ` ${host.agent.version}` : ""}` : "";
 }
 
-/** What the host is, how BoxShip reaches it, and how busy it is now. */
-function HostInfoPanel({ hostId, host, info, online }: { hostId: string; host: Host | undefined; info: HostInfo | undefined; online: boolean }) {
+/** What the host is and how BoxShip reaches it, on one line under its name. */
+function HostFacts({ host, info, online }: { host: Host | undefined; info: HostInfo | undefined; online: boolean }) {
+  if ((!info || !host) && online) return <LineSkeleton className="w-96 max-w-full" />;
   const version = info?.serverVersion || host?.engine?.version;
-  const size = info ? [`${info.cpus} CPUs`, `${formatBytes(info.memTotal)} of memory`].join(", ") : "";
-  return (
-    <Card as="h3" flush icon={Server} title="Host info">
-      <div className="px-4 py-3">
-        {(!info || !host) && online ? (
-          <div aria-hidden="true" className="space-y-1.5">
-            {[0, 1, 2, 3].map((i) => (
-              <LineSkeleton key={i} className="w-72 max-w-full" />
-            ))}
-          </div>
-        ) : (
-          <Facts
-            known
-            rows={[
-              ["Host", host && (size ? `${host.name}, ${size}` : host.name)],
-              ["System", info && [info.os, info.arch].filter(Boolean).join(", ")],
-              ["Engine", version && `Docker ${version}`],
-              ["Connection", connectionText(host)],
-            ]}
-          />
-        )}
-      </div>
-      <LiveStrip hostId={hostId} online={host?.status === "online"} cpus={info?.cpus} />
-    </Card>
-  );
+  return [info?.os, info?.arch, version && `Docker ${version}`, info && `${info.cpus} ${info.cpus === 1 ? "CPU" : "CPUs"}`, info && `${formatBytes(info.memTotal)} memory`, connectionText(host)]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-/** One kind of thing on the host: how many, and beside it what is worth knowing. The whole tile leads to the list, its small lines to parts of it. */
+/** One kind of thing on the host: how many, and one word on what is worth knowing. The tile leads to the list. */
 interface TileData {
   to: string;
   icon: ComponentType<LucideProps>;
@@ -69,41 +50,21 @@ interface TileData {
   n: number | null;
   one: string;
   many: string;
-  notes?: { text: string; to?: string; tone?: "ok" | "bad" | "warn" | "accent"; icon?: ComponentType<LucideProps> }[];
+  note?: string;
+  /** Something waits there. */
+  mark?: boolean;
 }
 
-const noteTone = { ok: "text-ok", bad: "text-bad", warn: "text-warn", accent: "text-accent" } as const;
-
-function Tile({ to, icon, n, one, many, notes = [] }: TileData) {
+function Tile({ to, icon, n, one, many, note, mark = false }: TileData) {
   return (
-    <li className={`relative flex min-h-22 items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:border-accent max-sm:flex-col max-sm:items-start ${panelClass}`}>
-      <RoundIcon icon={icon} size="lg" />
-      <Link to={to} className="min-w-0 flex-1 text-sm text-muted after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent">
-        <span className="figures block text-2xl leading-7 font-bold text-fg">{n ?? "—"}</span> {n === 1 ? one : many}
+    <li className={`relative min-w-0 p-3 transition hover:border-control ${panelClass} ${mark ? "!border-dot-cyan/50" : ""}`}>
+      <div className="flex items-center justify-between gap-2">
+        <Squircle icon={icon} size="xs" />
+        {note && <span className="figures truncate text-xs text-muted">{note}</span>}
+      </div>
+      <Link to={to} className="mt-2 block text-xs text-muted after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent">
+        <span className={`figures block text-2xl leading-7 font-bold ${mark ? "text-cyan" : "text-fg"}`}>{n ?? "—"}</span> {n === 1 ? one : many}
       </Link>
-      {notes.length > 0 && (
-        <ul className="figures shrink-0 text-xs text-muted">
-          {notes.map((t) => {
-            const inner = (
-              <>
-                {t.icon && <t.icon aria-hidden="true" className={`size-3 shrink-0 ${t.tone ? noteTone[t.tone] : ""}`} strokeWidth={2.25} />}
-                {t.text}
-              </>
-            );
-            return (
-              <li key={t.text}>
-                {t.to ? (
-                  <Link to={t.to} className="relative z-[1] flex min-h-6 items-center gap-1.5 hover:text-fg hover:underline lg:min-h-5">
-                    {inner}
-                  </Link>
-                ) : (
-                  <span className="flex items-center gap-1.5">{inner}</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
     </li>
   );
 }
@@ -120,55 +81,32 @@ function Tiles({ hostId, base }: { hostId: string; base: string }) {
   const updates = useUpdatesSummary();
   const ready = updates.data?.hosts.find((h) => h.hostId === hostId)?.available;
   const gpus = useMetricsSummary().data?.hosts?.find((h) => h?.hostId === hostId)?.gpus ?? 0;
-  const grid = "grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4";
+  const grid = "grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8";
 
   // All at once: tiles that change their width one by one would jump.
   if (overview.isPending || list.isPending || images.isPending || stacks.isPending || updates.isPending)
     return (
       <div aria-hidden="true" className={grid}>
         {Array.from({ length: TILES_TO_COME }, (_, i) => (
-          <div key={i} className={`flex min-h-22 items-center gap-4 px-4 max-sm:min-h-32 ${panelClass}`}>
-            <Skeleton className="size-12 !rounded-full" />
-            <Skeleton className="h-4 w-16" />
+          <div key={i} className={`h-[6.375rem] p-3.5 ${panelClass}`}>
+            <Skeleton className="size-6 !rounded-[7px]" />
+            <Skeleton className="mt-4 h-4 w-16" />
           </div>
         ))}
       </div>
     );
 
   const containers = Array.isArray(list.data) ? list.data : null;
-  const healthy = containers?.filter((c) => c.state === "running" && c.status.includes("(healthy)")).length ?? 0;
   const imageList = Array.isArray(images.data) ? images.data : null;
   const unused = imageList?.filter((i) => !i.inUse).length ?? 0;
   const own = Array.isArray(stacks.data?.stacks) ? stacks.data.stacks : [];
   const external = Array.isArray(stacks.data?.external) ? stacks.data.external : [];
   const stacksUp = [...own, ...external].filter((s) => s.status === "running").length;
-  const at = (state: string) => `${base}/containers?state=${state}`;
   const tiles: TileData[] = [
-    { to: `${base}/stacks`, icon: Layers, n: stacks.data ? own.length + external.length : null, one: "stack", many: "stacks", notes: stacksUp > 0 ? [{ text: `${stacksUp} running` }] : [] },
-    {
-      to: `${base}/containers`,
-      icon: Box,
-      n: info ? info.running + info.paused + info.stopped : (containers?.length ?? null),
-      one: "container",
-      many: "containers",
-      notes: info
-        ? [
-            { text: `${info.running} running`, to: at("running"), tone: "ok" as const, icon: Play },
-            ...(info.paused > 0 ? [{ text: `${info.paused} paused`, to: at("paused"), tone: "warn" as const, icon: Pause }] : []),
-            { text: `${info.stopped} stopped`, to: at("stopped"), tone: "bad" as const, icon: Square },
-            ...(healthy > 0 ? [{ text: `${healthy} healthy`, to: `${base}/containers?health=healthy`, tone: "ok" as const, icon: HeartPulse }] : []),
-          ]
-        : [],
-    },
-    { to: `${base}/updates${ready ? "?show=updates" : ""}`, icon: RefreshCw, n: ready ?? null, one: "update", many: "updates", notes: ready === undefined ? [] : [{ text: ready > 0 ? "Ready to install" : "Up to date" }] },
-    {
-      to: `${base}/images`,
-      icon: Package,
-      n: info?.images ?? imageList?.length ?? null,
-      one: "image",
-      many: "images",
-      notes: imageList ? [{ text: `${unused} unused` }] : [],
-    },
+    { to: `${base}/containers`, icon: Box, n: info ? info.running + info.paused + info.stopped : (containers?.length ?? null), one: "container", many: "containers", note: info && `${info.running} running` },
+    { to: `${base}/stacks`, icon: Layers, n: stacks.data ? own.length + external.length : null, one: "stack", many: "stacks", note: stacksUp > 0 ? `${stacksUp} running` : undefined },
+    { to: `${base}/updates${ready ? "?show=updates" : ""}`, icon: RefreshCw, n: ready ?? null, one: "update", many: "updates", note: ready === undefined ? undefined : ready > 0 ? "ready" : "up to date", mark: !!ready },
+    { to: `${base}/images`, icon: Package, n: info?.images ?? imageList?.length ?? null, one: "image", many: "images", note: imageList ? `${unused} unused` : undefined },
     { to: `${base}/volumes`, icon: HardDrive, n: overview.data?.volumes ?? null, one: "volume", many: "volumes" },
     { to: `${base}/networks`, icon: Network, n: overview.data?.networks ?? null, one: "network", many: "networks" },
     { to: `${base}/ports`, icon: Cable, n: containers ? publishedBindings(containers).length : null, one: "published port", many: "published ports" },
@@ -193,10 +131,58 @@ interface Trouble {
   action?: ReactNode;
 }
 
+/** The state of the host on one line, each part a way to what it counts. It says that all is well only while nothing is stopped or waiting to be updated. */
+function Triage({ base, containers, ready, calm }: { base: string; containers: Container[]; ready: number; calm: boolean }) {
+  const stopped = containers.filter((c) => STOPPED_STATES.has(c.state));
+  const paused = containers.filter((c) => c.state === "paused").length;
+  const quiet = ready === 0 && stopped.length === 0 && paused === 0;
+  if (!calm && quiet) return null;
+  const names = stopped.slice(0, 3).map((c) => c.name).join(", ");
+  const item = "inline-flex min-h-10 items-center gap-1.5 font-medium hover:underline lg:min-h-6";
+  return (
+    <ul aria-label="At a glance" className="figures flex flex-wrap items-center gap-x-6 gap-y-0.5 rounded-lg px-4 py-2 text-sm glass sm:rounded-full sm:px-5">
+      {calm && (
+        <li className="inline-flex min-h-10 items-center gap-1.5 font-medium text-ok lg:min-h-6">
+          <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
+          {quiet ? "Nothing needs attention" : "No unhealthy containers"}
+        </li>
+      )}
+      {ready > 0 && (
+        <li>
+          <Link to={`${base}/updates?show=updates`} className={`${item} text-cyan`}>
+            <RefreshCw aria-hidden="true" className="size-4 shrink-0" />
+            {ready === 1 ? "1 update ready to review" : `${ready} updates ready to review`}
+            <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />
+          </Link>
+        </li>
+      )}
+      {stopped.length > 0 && (
+        <li className="min-w-0">
+          <Link to={`${base}/containers?state=stopped`} className={`${item} max-w-full text-muted hover:text-fg`}>
+            <Square aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="truncate">
+              {stopped.length} stopped ({names}
+              {stopped.length > 3 ? ", …" : ""})
+            </span>
+          </Link>
+        </li>
+      )}
+      {paused > 0 && (
+        <li>
+          <Link to={`${base}/containers?state=paused`} className={`${item} text-warn`}>
+            <Pause aria-hidden="true" className="size-3.5 shrink-0" />
+            {paused} paused
+          </Link>
+        </li>
+      )}
+    </ul>
+  );
+}
+
 /**
  * What needs a look first: containers in trouble, a failed update, a stack
- * that failed to deploy, images that could not be checked. When all is well
- * it is one calm line. A host that is not connected is explained by the
+ * that failed to deploy, images that could not be checked. Above it, one
+ * line with the state of the host. A host that is not connected is explained by the
  * banner above the page.
  */
 function Attention({ hostId, base, online }: { hostId: string; base: string; online: boolean }) {
@@ -225,16 +211,16 @@ function Attention({ hostId, base, online }: { hostId: string; base: string; onl
     key: `c:${c.id}`,
     tone: c.tone === "warn" ? "warn" : "bad",
     name: (
-      <Link to={`${base}/containers/${encodeURIComponent(c.id)}`} className={link}>
+      <ContainerLink hostId={hostId} id={c.id} name={c.name} className={link}>
         {c.name}
-      </Link>
+      </ContainerLink>
     ),
     what: c.what,
     detail: c.status,
     action: (
-      <Link to={`${base}/containers/${encodeURIComponent(c.id)}?tab=logs`} className="text-accent hover:underline">
+      <ContainerLink hostId={hostId} id={c.id} name={c.name} tab="logs" className="text-accent hover:underline">
         Logs
-      </Link>
+      </ContainerLink>
     ),
   }));
   if (jobBad) {
@@ -278,21 +264,18 @@ function Attention({ hostId, base, online }: { hostId: string; base: string; onl
 
   // Outside the list: the job may stop being the latest one while its dialog is read.
   const dialog = jobOpen && <UpdateJobDialog jobId={jobOpen} onClose={() => setJobOpen(null)} />;
+  const triage = online && list.isSuccess && <Triage base={base} containers={list.data} ready={updates.data?.hosts.find((h) => h.hostId === hostId)?.available ?? 0} calm={items.length === 0} />;
   if (items.length === 0) {
-    // Only when it is known.
-    if (!online || !list.isSuccess) return dialog || null;
     return (
       <>
-        <p className="flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 text-sm">
-          <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-ok" />
-          Nothing needs attention.
-        </p>
+        {triage}
         {dialog}
       </>
     );
   }
   return (
     <>
+      {triage}
       <section aria-labelledby="needs-attention" className={`overflow-hidden ${panelClass}`}>
         <h3 id="needs-attention" className="flex min-h-11 items-center gap-2 border-b border-line px-4 text-base font-semibold">
           Needs attention
@@ -302,8 +285,8 @@ function Attention({ hostId, base, online }: { hostId: string; base: string; onl
           {items.map((it) => (
             <li
               key={it.key}
-              className={`grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-l-[3px] py-2 pr-4 pl-[13px] text-sm sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto] ${
-                it.tone === "bad" ? "border-l-box-bad" : "border-l-box-warn"
+              className={`grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-l-4 py-2 pr-4 pl-4 text-sm sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto] ${
+                it.tone === "bad" ? "border-l-dot-bad" : "border-l-dot-warn"
               }`}
             >
               <span className="min-w-0 [overflow-wrap:anywhere]">{it.name}</span>
@@ -339,7 +322,7 @@ const diskRows: [keyof DiskUsage, string][] = [
   ["buildCache", "Build cache"],
 ];
 
-const diskColors = ["bg-chart-1", "bg-chart-2", "bg-ok", "bg-box-idle"];
+const diskColors = ["bg-cpu", "bg-disk", "bg-mem", "bg-dot-idle"];
 
 // Tighter than a list, so that five columns fit on a phone.
 const cell = "h-8 px-1.5 sm:px-2 first:pl-4 last:pr-4";
@@ -386,7 +369,7 @@ function DiskUse({ hostId }: { hostId: string }) {
       )}
       {q.data && total > 0 && (
         <div className="space-y-1.5 px-4 pt-3 pb-1">
-          <div aria-hidden="true" className="flex h-1.5 gap-px overflow-hidden rounded-full bg-idle-bg">
+          <div aria-hidden="true" className="flex h-2 gap-px overflow-hidden rounded-full bg-idle-bg">
             {diskRows.map(([key], i) =>
               q.data[key].size > 0 ? <span key={key} className={diskColors[i]} style={{ width: `${(q.data[key].size / total) * 100}%` }} /> : null,
             )}
@@ -479,9 +462,22 @@ export function HostOverviewPage() {
     <div className="space-y-4">
       <PageHeader
         title="Dashboard"
-        description={online ? undefined : seen ? `Offline, ${seen.charAt(0).toLowerCase()}${seen.slice(1)}` : sentenceCase(host?.status ?? "offline")}
+        description={
+          online ? (
+            <HostFacts host={host} info={data?.info} online={!error} />
+          ) : seen ? (
+            `Offline, ${seen.charAt(0).toLowerCase()}${seen.slice(1)}`
+          ) : (
+            sentenceCase(host?.status ?? "offline")
+          )
+        }
         actions={
-          cut && (
+          !cut ? (
+            <ButtonLink to={`${base}/metrics`}>
+              <ChartNoAxesColumn aria-hidden="true" />
+              Resources
+            </ButtonLink>
+          ) : (
             <>
               {dataUpdatedAt > 0 && <span className="figures text-xs text-muted">Updated {formatClock(dataUpdatedAt)}</span>}
               <Button onClick={() => void refreshAll(qc)} disabled={isFetching || !online} title={online ? undefined : "The host is not connected"}>
@@ -491,7 +487,9 @@ export function HostOverviewPage() {
             </>
           )
         }
-      />
+      >
+        {host && <HostStatusBadge status={host.status} />}
+      </PageHeader>
       {/* A host that is away is explained by the banner above the page. */}
       {data ? <NotRefreshed error={error} at={dataUpdatedAt} /> : error && online && (
         <ErrorBanner>
@@ -501,13 +499,13 @@ export function HostOverviewPage() {
           </button>
         </ErrorBanner>
       )}
-      <HostInfoPanel hostId={hostId} host={host} info={data?.info} online={online && !error} />
+      <Attention hostId={hostId} base={base} online={online} />
+      <LiveStrip hostId={hostId} online={host?.status === "online"} cpus={data?.info?.cpus} />
       <Tiles hostId={hostId} base={base} />
-      {/* Two columns that end where they end. Below 1280 px they fall apart and the order is: what is wrong, stacks, activity, storage, engine. */}
+      {/* Two columns. Below 1280 px they fall apart and the order is: stacks, activity, storage, engine. */}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-4 max-xl:contents xl:col-span-2">
-          <Attention hostId={hostId} base={base} online={online} />
-          <StackPiles hostId={hostId} />
+          <StackCards hostId={hostId} />
           <div className="min-w-0 max-xl:order-2">
             <DiskUse hostId={hostId} />
           </div>

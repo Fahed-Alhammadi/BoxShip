@@ -1,4 +1,3 @@
-import { createElement } from "react";
 import {
   Activity,
   Box,
@@ -21,11 +20,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Template } from "../../api/types";
+import { Squircle, type SquircleColor } from "../../components/Squircle";
 import { Pill } from "../../components/ui";
 
 // Shared pieces of the template pages. Logos named by templates are never
-// loaded (no request to third parties): each template gets a navy tile, like
-// the menu, with a symbol for what the app is.
+// loaded (no request to third parties): each template gets a coloured
+// tile, like the menu, with a symbol for what the app is.
 
 // A word in the title that names a well-known kind of app; checked before the categories.
 const byTitle: [RegExp, LucideIcon][] = [
@@ -66,6 +66,23 @@ export function templateIcon(t: Pick<Template, "title" | "type" | "categories">)
   return t.type === "stack" ? Layers : Box;
 }
 
+const colors = new Map<LucideIcon, SquircleColor>([
+  [Captions, "violet"],
+  [Newspaper, "orange"],
+  [Cloud, "sky"],
+  [KeyRound, "indigo"],
+  [GitBranch, "red"],
+  [Database, "blue"],
+  [Activity, "green"],
+  [Globe, "cyan"],
+  [Sparkles, "violet"],
+  [Film, "pink"],
+  [Code, "slate"],
+  [Briefcase, "orange"],
+  [Waypoints, "cyan"],
+  [ShieldCheck, "green"],
+]);
+
 export function TemplateIconTile({
   template,
   size = "md",
@@ -73,15 +90,8 @@ export function TemplateIconTile({
   template: Pick<Template, "title" | "type" | "categories">;
   size?: "md" | "lg";
 }) {
-  const dims = size === "lg" ? "size-12 rounded-lg [&_svg]:size-6" : "size-9 rounded-md [&_svg]:size-5";
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center bg-shell text-shell-accent ${dims}`}
-    >
-      {createElement(templateIcon(template))}
-    </span>
-  );
+  const icon = templateIcon(template);
+  return <Squircle icon={icon} color={colors.get(icon)} size={size === "lg" ? "xl" : "lg"} />;
 }
 
 /** Container or Stack: a plain label (the dots of a Badge mean states, not kinds). */

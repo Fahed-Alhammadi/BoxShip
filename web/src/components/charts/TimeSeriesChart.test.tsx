@@ -38,9 +38,9 @@ describe("TimeSeriesChart", () => {
     const table = screen.getByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(5);
     expect(within(table).getAllByRole("cell")[4]).toHaveTextContent("—");
-    // Two series: a gap splits "In" into two runs; "Out" is dashed.
-    const paths = container.querySelectorAll("path");
-    expect(paths).toHaveLength(2);
+    // The shade under "In", then two lines: a gap splits "In" into two runs; "Out" is dashed.
+    expect(container.querySelectorAll("path")).toHaveLength(3);
+    const paths = container.querySelectorAll("path[stroke]");
     expect(paths[0].getAttribute("d")?.match(/M/g)).toHaveLength(2);
     expect(paths[1]).toHaveAttribute("stroke-dasharray");
     expect(container.querySelector("figcaption")).toHaveTextContent(/In.*Out/);

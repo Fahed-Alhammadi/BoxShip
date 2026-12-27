@@ -218,6 +218,9 @@ describe("StackEditorPage", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("tab", { name: ".env" }));
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument(); // nothing to save yet
+    // The values stay hidden until asked for: they often are passwords.
+    expect(screen.getByRole("list", { name: "Variables" })).toHaveTextContent("A••••••••");
+    await user.click(screen.getByRole("button", { name: "Show and edit values" }));
     const env = screen.getByRole("textbox", { name: ".env" });
     expect(env).toHaveValue("A=1\n");
     await user.type(env, "B=2");

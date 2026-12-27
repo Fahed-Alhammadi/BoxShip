@@ -7,16 +7,17 @@ import type { Host, HostSummary, MetricsSummary, UpdatesHostSummary } from "../a
 import { useUpdatesSummary } from "../api/updates";
 import { useAuth } from "../auth/context";
 import { HostStatusBadge, hostStatusDetail } from "../components/HostStatusBadge";
-import { HostYard } from "../components/HostYard";
 import { useChangedRows } from "../components/liveRows";
 import { HostSummaryStrip } from "../components/metrics/HostSummaryStrip";
 import { HistoryOffNote } from "../components/metrics/common";
 import { HostUpdatesBadge } from "../components/updates/HostUpdatesBadge";
 import { UpdatesHeaderCount } from "../components/updates/UpdatesHeaderCount";
-import { Network, Plus, Server } from "lucide-react";
+import { Network, Plus, Server, Terminal } from "lucide-react";
 import { LoadFailed } from "../components/LoadFailed";
-import { ResourceIcon } from "../components/ResourceIcon";
-import { Button, EmptyState, NotRefreshed, PageHeader, panelClass, SkeletonLines } from "../components/ui";
+import { Squircle } from "../components/Squircle";
+import { StackPills } from "../components/StackCards";
+import { HostFigures } from "./hosts/HostFigures";
+import { Button, ButtonLink, EmptyState, NotRefreshed, PageHeader, panelClass, SkeletonLines } from "../components/ui";
 import { AddHostDialog } from "./hosts/AddHostDialog";
 
 const hostSign = (h: Host) => `${h.name}|${h.status}`;
@@ -35,54 +36,40 @@ export function summariesByHost(m: MetricsSummary | undefined, hosts: Host[]): M
   return out;
 }
 
-/** "2 of 3 hosts online · 12 of 15 containers running". */
-function Totals({ hosts, counts }: { hosts: Host[]; counts: StateCounts[] }) {
-  const online = hosts.filter((h) => h.status === "online").length;
-  let running = 0;
-  let total = 0;
-  for (const r of counts) {
-    running += r.running;
-    total += r.running + r.stopped;
-  }
-  return (
-    <p data-testid="hosts-totals">
-      <span className="font-medium text-fg">{online}</span> of {hosts.length} {hosts.length === 1 ? "host" : "hosts"} online
-      {counts.length > 0 && (
-        <>
-          , <span className="font-medium text-fg">{running}</span> of {total} containers running
-        </>
-      )}
-    </p>
-  );
-}
-
-/** One host as a row: who it is, its yard, then its use. Stacks into one column on a phone. */
+/** One host as a row: who it is, its stacks, then its use. Stacks into one column on a phone. */
 function HostRow({
   host,
   all,
   summary,
   counts,
   updates,
+  isAdmin,
 }: {
   host: Host;
   all: Host[];
   summary?: HostSummary;
   counts?: StateCounts;
   updates?: UpdatesHostSummary;
+  isAdmin: boolean;
 }) {
   const same = sameEngineNote(host, all);
   const Icon = host.kind === "agent" ? Network : Server;
+  const online = host.status === "online";
   const agent = host.kind === "agent" ? host.agent : undefined;
   return (
-    <Link
-      to={`/hosts/${encodeURIComponent(host.id)}`}
-      className="grid items-center gap-x-8 gap-y-3 px-4 py-3 transition-colors hover:bg-surface-2/60 focus-visible:-outline-offset-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,6fr)]"
+    <div
+      className={`relative grid items-center gap-x-8 gap-y-3.5 px-4 py-4 transition hover:border-control sm:px-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,5fr)_minmax(0,7fr)] ${panelClass}`}
     >
       <div className="flex min-w-0 items-start gap-3">
-        <ResourceIcon kind="host" icon={Icon} className="mt-0.5" />
+        <Squircle icon={Icon} size="lg" color={online ? (host.kind === "agent" ? "sky" : "blue") : host.status === "pending" ? "orange" : host.status === "offline" ? "slate" : "red"} />
         <div className="min-w-0 flex-1 text-xs text-muted">
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="truncate text-base font-semibold text-fg">{host.name}</span>
+            <Link
+              to={`/hosts/${encodeURIComponent(host.id)}`}
+              className="truncate text-base font-semibold text-fg after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
+            >
+              {host.name}
+            </Link>
             <HostStatusBadge status={host.status} />
             <HostUpdatesBadge summary={updates} />
           </span>
@@ -103,11 +90,22 @@ function HostRow({
           {same && <p>{same}</p>}
         </div>
       </div>
-      <div className="min-w-0 empty:hidden lg:empty:block">{host.status === "online" && <HostYard hostId={host.id} mini />}</div>
-      <div className="min-w-0 empty:hidden lg:empty:block">
-        <HostSummaryStrip host={host} summary={summary} counts={counts} flat />
+      <div className="min-w-0 empty:hidden xl:empty:block">{online && <StackPills hostId={host.id} />}</div>
+      <div className="min-w-0 empty:hidden xl:empty:block">
+        {host.status !== "pending" ? (
+          <HostSummaryStrip host={host} summary={summary} counts={counts} flat />
+        ) : (
+          isAdmin && (
+            <div className="relative flex xl:justify-end">
+              <ButtonLink to={`/hosts/${encodeURIComponent(host.id)}/settings`}>
+                <Terminal aria-hidden="true" />
+                Set up the agent
+              </ButtonLink>
+            </div>
+          )
+        )}
       </div>
-    </Link>
+    </div>
   );
 }
 
@@ -124,13 +122,15 @@ export function HostsPage() {
   const counts = useStateCounts((data ?? []).filter((h) => h.status === "online").map((h) => h.id));
   const historyOff = metrics.data?.enabled === false;
   const updates = useUpdatesSummary();
+  // Hosts that never connected come last; the others keep their place when one goes away for a moment.
+  const ordered = [...(data ?? [])].sort((a, b) => Number(a.status === "pending") - Number(b.status === "pending"));
 
   return (
     <section className="space-y-4">
       <PageHeader
         as="h1"
         title="Hosts"
-        description={data && data.length > 0 ? <Totals hosts={data} counts={data.flatMap((h) => counts.get(h.id) ?? rows.get(h.id) ?? [])} /> : "Docker engines this server manages."}
+        description="Docker engines this server manages."
         actions={
           <>
             <UpdatesHeaderCount summary={updates.data} />
@@ -162,10 +162,13 @@ export function HostsPage() {
         </div>
       )}
       {data && data.length > 0 && (
-        <ul className={`divide-y divide-line overflow-hidden ${panelClass}`}>
-          {data.map((h) => (
-            <li key={h.id} data-live={changed.has(h.id) || undefined} className="min-w-0">
-              <HostRow host={h} all={data} summary={rows.get(h.id)} counts={counts.get(h.id)} updates={updates.data?.hosts.find((u) => u.hostId === h.id)} />
+        <HostFigures hosts={data} rows={rows} counts={data.flatMap((h) => counts.get(h.id) ?? rows.get(h.id) ?? [])} updates={updates.data} />
+      )}
+      {data && data.length > 0 && (
+        <ul className="space-y-3">
+          {ordered.map((h) => (
+            <li key={h.id} data-live={changed.has(h.id) || undefined} className="min-w-0 rounded-lg">
+              <HostRow isAdmin={isAdmin} host={h} all={data} summary={rows.get(h.id)} counts={counts.get(h.id)} updates={updates.data?.hosts.find((u) => u.hostId === h.id)} />
             </li>
           ))}
         </ul>

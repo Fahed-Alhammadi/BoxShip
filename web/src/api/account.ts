@@ -64,9 +64,9 @@ export interface ProfileChange {
   password?: string;
 }
 
-/** Saves the signed-in user's own names and email address; resolves with the updated user. */
-export async function updateProfile(change: ProfileChange): Promise<User> {
-  const r = await api.patch<User | Session>("/account/profile", change);
+/** Saves the signed-in user's own names and email address; resolves with the updated user. `base` is what the form started from (see saveServerSettings). */
+export async function updateProfile(change: ProfileChange, base: Omit<ProfileChange, "password">): Promise<User> {
+  const r = await api.patch<User | Session>("/account/profile", { ...change, base });
   return "user" in r ? r.user : r;
 }
 

@@ -70,12 +70,13 @@ export function createRegistry(r: NewRegistry) {
   return api.post<Registry>("/registries", r);
 }
 
+/** `base` is the registry the form started from (see saveServerSettings). */
 export async function updateRegistry(
-  id: number,
+  base: Registry,
   patch: RegistryPatch,
 ): Promise<Registry> {
-  const res = await send("PATCH", path(id), {
-    body: JSON.stringify(patch),
+  const res = await send("PATCH", path(base.id), {
+    body: JSON.stringify({ ...patch, base }),
     headers: { "Content-Type": "application/json" },
   });
   return (await res.json()) as Registry;

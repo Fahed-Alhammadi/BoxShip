@@ -267,7 +267,7 @@ export function ImagesPage() {
                               <Link
                                 to={detail}
                                 data-row-name=""
-                                className={`min-w-0 font-mono text-code font-medium [overflow-wrap:anywhere] hover:text-accent hover:underline ${img.repoTags.length ? "text-fg" : "text-muted"}`}
+                                className={`min-w-0 font-mono in-data-stacked:py-1 text-code font-medium [overflow-wrap:anywhere] hover:text-accent hover:underline ${img.repoTags.length ? "text-fg" : "text-muted"}`}
                               >
                                 {name}
                               </Link>

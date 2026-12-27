@@ -100,18 +100,13 @@ describe("HostOverviewPage", () => {
   it("names the engine, the OS and how BoxShip reaches the host", async () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
-    const panel = within((await screen.findByRole("heading", { name: "Host info" })).closest("section")!);
-    expect(await panel.findByText("Docker 29.0.1")).toBeInTheDocument();
-    expect(panel.getByText(/^Debian GNU\/Linux 13/)).toBeInTheDocument();
-    expect(panel.getByText("Local socket")).toBeInTheDocument();
+    expect(await screen.findByText(/^Debian GNU\/Linux 13.* · Docker 29\.0\.1 · 4 CPUs · 8\.0 GiB memory · Local socket$/)).toBeInTheDocument();
   });
 
   it("counts what the host holds in tiles, with links to filtered lists", async () => {
     renderPage();
-    expect(await screen.findByRole("link", { name: "3 running" })).toHaveAttribute("href", "/hosts/local/containers?state=running");
-    const line = within(screen.getByRole("list", { name: "On this host" }));
-    expect(line.getByRole("link", { name: "1 paused" })).toHaveAttribute("href", "/hosts/local/containers?state=paused");
-    expect(line.getByRole("link", { name: "1 stopped" })).toHaveAttribute("href", "/hosts/local/containers?state=stopped");
+    const line = within(await screen.findByRole("list", { name: "On this host" }));
+    expect(line.getByText("3 running")).toBeInTheDocument();
     expect(line.getByRole("link", { name: "12 images" })).toHaveAttribute("href", "/hosts/local/images");
     expect(line.getByText("1 unused")).toBeInTheDocument();
     expect(await line.findByRole("link", { name: "2 published ports" })).toHaveAttribute("href", "/hosts/local/ports");
@@ -120,7 +115,7 @@ describe("HostOverviewPage", () => {
     expect(line.getByRole("link", { name: "5 containers" })).toHaveAttribute("href", "/hosts/local/containers");
     // Nothing to update: it says so.
     expect(line.getByRole("link", { name: "0 updates" })).toHaveAttribute("href", "/hosts/local/updates");
-    expect(line.getByText("Up to date")).toBeInTheDocument();
+    expect(line.getByText("up to date")).toBeInTheDocument();
     expect(line.getByRole("link", { name: "1 GPU" })).toHaveAttribute("href", "/hosts/local/gpus");
   });
 
@@ -145,7 +140,7 @@ describe("HostOverviewPage", () => {
     expect(await screen.findByText("No updates by BoxShip on this host yet.")).toBeInTheDocument();
   });
 
-  it("shows each stack with its containers as boxes, and the ones without a stack last", async () => {
+  it("shows each stack with its containers, and the ones without a stack last", async () => {
     const boxes = [
       { ...containers[0], composeProject: "web" },
       { ...containers[1], composeProject: "monitoring", status: "Up 2 hours (unhealthy)" },
@@ -153,13 +148,13 @@ describe("HostOverviewPage", () => {
       containers[2],
     ];
     renderPage({ containers: boxes });
-    const card = (await screen.findByRole("heading", { name: "Stacks" })).closest("section")!;
+    const card = (await screen.findByRole("heading", { name: "Stacks and services" })).closest("section")!;
     expect(await within(card).findByRole("link", { name: "monitoring" })).toHaveAttribute("href", "/hosts/local/stacks/external/monitoring");
     const pile = within(within(card).getByRole("list", { name: "Containers of monitoring" }));
-    expect(pile.getByRole("link", { name: "Box grafana: unhealthy" })).toHaveAttribute("href", "/hosts/local/containers/g1");
-    expect(pile.getByRole("link", { name: "Box worker: stopped" })).toBeInTheDocument();
+    expect(pile.getByRole("link", { name: "grafana, unhealthy" })).toHaveAttribute("href", "/hosts/local/containers/g1");
+    expect(pile.getByRole("link", { name: "worker, stopped" })).toBeInTheDocument();
     expect(within(card).getByText("1 unhealthy, 1 of 2 running")).toBeInTheDocument();
-    expect(within(card).getAllByRole("link").at(-2)).toHaveTextContent("Without a stack");
+    expect(within(card).getAllByRole("list", { name: /^Containers of/ }).at(-1)).toHaveAccessibleName("Containers of Without a stack");
     expect(within(card).getByRole("link", { name: "Without a stack" })).toHaveAttribute("href", "/hosts/local/containers?stack=-");
   });
 
@@ -168,10 +163,18 @@ describe("HostOverviewPage", () => {
     const gate = new Promise<void>((r) => (release = r));
     renderPage({ containers: gate.then(() => [containers[0]]) });
     expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
-    expect(screen.queryByText("Nothing needs attention.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing needs attention")).not.toBeInTheDocument();
     release();
-    expect(await screen.findByText("Nothing needs attention.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing needs attention")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /^Needs attention/ })).not.toBeInTheDocument();
+  });
+
+  it("names what is stopped and what waits instead of saying that all is well", async () => {
+    renderPage({ containers: [containers[0], { ...containers[3], name: "backup", status: "Exited (0) 2 days ago" }] });
+    const line = within(await screen.findByRole("list", { name: "At a glance" }));
+    expect(line.getByText("No unhealthy containers")).toBeInTheDocument();
+    expect(line.getByRole("link", { name: "1 stopped (backup)" })).toHaveAttribute("href", "/hosts/local/containers?state=stopped");
+    expect(screen.queryByText("Nothing needs attention")).not.toBeInTheDocument();
   });
 
   it("leads with what needs attention", async () => {
@@ -187,7 +190,7 @@ describe("HostOverviewPage", () => {
   it("shows CPU, memory, disk and network with their last hour", async () => {
     renderPage();
     const strip = within(await screen.findByRole("region", { name: "Host resources" }));
-    expect(strip.getByRole("link", { name: "Resources" })).toHaveAttribute("href", "/hosts/local/metrics");
+    expect(screen.getByRole("link", { name: "Resources" })).toHaveAttribute("href", "/hosts/local/metrics");
     expect(await strip.findByText("42 %")).toBeInTheDocument();
     expect(await strip.findByRole("img", { name: "CPU over the last hour, at most 80 %" })).toBeInTheDocument();
     expect(strip.getByText("4 CPUs, peak 80 %")).toBeInTheDocument();
@@ -245,7 +248,8 @@ describe("HostOverviewPage", () => {
 
   it("says Offline without a time when none is known", async () => {
     renderPage({ host: { ...localHost, kind: "agent", status: "offline" } });
-    expect(await screen.findByText("Offline")).toBeInTheDocument();
+    // The state beside the title, and the line under it.
+    expect(await screen.findAllByText("Offline")).toHaveLength(2);
   });
 
   it("measures disk use only when asked, and keeps the figures meanwhile", async () => {

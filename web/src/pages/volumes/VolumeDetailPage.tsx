@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { ContainerLink } from "../../components/ContainerLink";
 import { shortVolumeName, useVolume, volumeApi, volumesKey } from "../../api/volumes";
 import { useHost } from "../../api/hosts";
 import { useActionsBlocked } from "../../api/live";
@@ -47,7 +48,6 @@ export function VolumeDetailPage() {
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const list = `/hosts/${encodeURIComponent(hostId)}/volumes`;
-  const containers = `/hosts/${encodeURIComponent(hostId)}/containers`;
 
   const { host } = useHost(hostId);
   const away = useActionsBlocked(host);
@@ -145,9 +145,9 @@ export function VolumeDetailPage() {
                       {v.usedBy.map((c) => (
                         <li key={c} className="flex min-h-10 items-center gap-2.5 px-4">
                           <Box aria-hidden="true" className="size-4 shrink-0 text-muted" strokeWidth={1.5} />
-                          <Link to={`${containers}/${encodeURIComponent(c)}`} className={`min-w-0 truncate ${table.name}`} title={c}>
+                          <ContainerLink hostId={hostId} id={c} name={c} className={`min-w-0 truncate ${table.name}`} title={c}>
                             {c}
-                          </Link>
+                          </ContainerLink>
                         </li>
                       ))}
                     </ul>

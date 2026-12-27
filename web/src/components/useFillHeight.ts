@@ -16,6 +16,13 @@ export function useFillHeight<T extends HTMLElement>(min = 384): RefObject<T | n
     const el = ref.current;
     if (!el) return;
     const place = () => {
+      // In a sheet over the page: down to the sheet's own edge.
+      const sheet = el.closest<HTMLElement>("[data-sheet-body]");
+      if (sheet) {
+        const top = el.getBoundingClientRect().top + sheet.scrollTop;
+        el.style.height = `${Math.round(Math.max(min, sheet.getBoundingClientRect().bottom - top - BELOW))}px`;
+        return;
+      }
       const top = el.getBoundingClientRect().top + window.scrollY;
       const least = window.innerWidth < 640 ? Math.max(min, window.innerHeight * PHONE_SHARE) : min;
       el.style.height = `${Math.round(Math.max(least, window.innerHeight - top - BELOW))}px`;

@@ -9,12 +9,12 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/moby/moby/api/types/container"
 
 	"github.com/fahed-alhammadi/boxship/internal/docker"
+	"github.com/fahed-alhammadi/boxship/internal/updates"
 )
 
 // pullPolicy says when create/recreate pulls the image first: "missing"
@@ -181,12 +181,25 @@ func (s *server) handleCreateContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req := spec.Apply(base)
-	id, warnings, err := api.CreateContainer(ctx, req)
+	// An edit or update frees the name for a moment: it must not be taken.
+	create := func() (string, []string, error) {
+		release, err := s.claimContainer(hostID, "", "", req.Name)
+		if err != nil {
+			return "", nil, err
+		}
+		defer release()
+		return api.CreateContainer(ctx, req)
+	}
+	id, warnings, err := create()
 	if err != nil && policy == pullMissing && canPull && isNoSuchImage(err) {
 		if !pull() {
 			return
 		}
-		id, warnings, err = api.CreateContainer(ctx, req)
+		id, warnings, err = create()
+	}
+	if errors.Is(err, updates.ErrContainerBusy) {
+		s.writeUpdateError(w, err, "container")
+		return
 	}
 	if err != nil {
 		writeEngineError(w, err)
@@ -239,29 +252,6 @@ func (s *server) handleContainerSpec(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, docker.SpecOf(req))
 }
 
-// recreateLocks holds the host+container IDs being recreated, so two edits
-// of one container cannot interleave.
-var recreateLocks = struct {
-	sync.Mutex
-	m map[string]bool
-}{m: map[string]bool{}}
-
-// lockRecreate claims key; the returned func releases it. ok is false when
-// another recreate of the same container is running.
-func lockRecreate(key string) (unlock func(), ok bool) {
-	recreateLocks.Lock()
-	defer recreateLocks.Unlock()
-	if recreateLocks.m[key] {
-		return nil, false
-	}
-	recreateLocks.m[key] = true
-	return func() {
-		recreateLocks.Lock()
-		delete(recreateLocks.m, key)
-		recreateLocks.Unlock()
-	}, true
-}
-
 func (s *server) handleRecreateContainer(w http.ResponseWriter, r *http.Request) {
 	id, ok := containerParam(w, r)
 	if !ok {
@@ -284,12 +274,12 @@ func (s *server) handleRecreateContainer(w http.ResponseWriter, r *http.Request)
 		writeDockerError(w, err, "container")
 		return
 	}
-	unlock, ok := lockRecreate(hostID + "/" + d.Summary.ID)
-	if !ok {
-		writeError(w, http.StatusConflict, "an edit of this container is already running")
+	release, err := s.claimContainer(hostID, d.Summary.ID, d.Summary.ComposeProject, d.Summary.Name, spec.Name)
+	if err != nil {
+		s.writeUpdateError(w, err, "container")
 		return
 	}
-	defer unlock()
+	defer release()
 
 	policy := body.Pull
 	if policy == "" {

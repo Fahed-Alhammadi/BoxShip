@@ -75,17 +75,19 @@ export function ContainerHistory({ hostId, name }: { hostId: string; name: strin
         {!enabled && <HistoryOffNote />}
         <NotRefreshed error={q.error} at={q.dataUpdatedAt} />
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <LazyTimeSeriesChart {...common} title="CPU" unit="percent" detail="100 % = one full CPU" series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]} />
+          <LazyTimeSeriesChart {...common} color="cpu" title="CPU" unit="percent" detail="100 % = one full CPU" series={[{ key: "cpu", label: "CPU", values: column(points, "cpu") }]} />
           <LazyTimeSeriesChart
             {...common}
-            title="Memory"
+            color="mem"
+        title="Memory"
             unit="bytes"
             detail={lastLimit ? `limit ${formatBytes(lastLimit)}` : undefined}
             series={[{ key: "mem", label: "Used", values: column(points, "memUsed") }]}
           />
           <LazyTimeSeriesChart
             {...common}
-            title="Network"
+            color="net"
+        title="Network"
             unit="rate"
             series={[
               { key: "rx", label: "In", values: column(points, "netRx") },
@@ -94,7 +96,8 @@ export function ContainerHistory({ hostId, name }: { hostId: string; name: strin
           />
           <LazyTimeSeriesChart
             {...common}
-            title="Block I/O"
+            color="disk"
+        title="Block I/O"
             unit="rate"
             series={[
               { key: "r", label: "Read", values: column(points, "blkRead") },

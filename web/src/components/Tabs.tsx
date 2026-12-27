@@ -103,7 +103,7 @@ export function Tabs<T extends string>({ tabs, active, onChange, label, idPrefix
       onScroll={measure}
       data-more={more || undefined}
       style={more ? { maskImage: fade(more) } : undefined}
-      className="flex gap-4 overflow-x-auto shadow-[inset_0_-1px_var(--line)] sm:gap-6"
+      className="flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full border border-line bg-surface-2 p-1"
     >
       {tabs.map((t, i) => {
         const selected = t.id === active;
@@ -121,8 +121,8 @@ export function Tabs<T extends string>({ tabs, active, onChange, label, idPrefix
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={`h-10 shrink-0 cursor-pointer border-b-2 pt-0.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2 ${
-              selected ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"
+            className={`h-9 shrink-0 cursor-pointer rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:-outline-offset-2 lg:h-8 ${
+              selected ? "bg-solid text-fg shadow-sm ring-1 ring-line-strong" : "text-muted hover:text-fg"
             }`}
           >
             {t.label}

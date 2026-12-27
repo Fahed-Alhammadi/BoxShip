@@ -129,7 +129,7 @@ func TestEmailSettingsDefaultsAndRoundTrip(t *testing.T) {
 	rec := e.admin.do(e.h, "GET", "/api/settings/email", "")
 	want := `{"enabled":false,"host":"","port":587,"security":"starttls","username":"","fromAddress":"","fromName":"",` +
 		`"publicUrl":"","notifyUpdateFailed":true,"notifyUpdateSucceeded":false,"notifyHostOffline":true,` +
-		`"hostOfflineMinutes":5,"welcomeEmail":true,"forgotPassword":true,"hasPassword":false}`
+		`"hostOfflineMinutes":5,"welcomeEmail":true,"forgotPassword":true,"hasPassword":false,"passwordVersion":""}`
 	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("defaults: %d %s", rec.Code, rec.Body)
 	}

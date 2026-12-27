@@ -6,7 +6,7 @@ import { registryFor, registryOf } from "../../api/registries";
 import type { Host, Registry } from "../../api/types";
 import { AuthProvider } from "../../auth/AuthProvider";
 import { ToastArea } from "../../components/ToastArea";
-import { jsonResponse, mockFetch, refetchAll, renderWithProviders } from "../../test-utils";
+import { jsonResponse, mockFetch, refetchAll, renderWithProviders, sentOf } from "../../test-utils";
 import { RegistriesPage } from "./RegistriesPage";
 import { RegistryDetailPage } from "./RegistryDetailPage";
 
@@ -130,7 +130,7 @@ function writes(fetchFn: ReturnType<typeof mockFetch>) {
     .map(([u, i]) => ({
       url: u,
       method: i.method,
-      body: i.body ? JSON.parse(String(i.body)) : undefined,
+      body: i.body ? (i.method === "PATCH" ? sentOf(i.body) : JSON.parse(String(i.body))) : undefined,
     }));
 }
 

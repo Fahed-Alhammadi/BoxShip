@@ -16,8 +16,8 @@ export function Tile({ color, children }: { color: string; children: ReactNode }
   return (
     <span
       aria-hidden="true"
-      className="flex size-7 shrink-0 items-center justify-center rounded-md text-white [&_svg]:size-4"
-      style={{ background: color }}
+      className="squircle size-7 rounded-[8px] [&_svg]:size-4"
+      style={{ background: `linear-gradient(color-mix(in srgb, ${color} 72%, white), ${color})` }}
     >
       {children}
     </span>

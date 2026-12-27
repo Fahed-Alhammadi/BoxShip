@@ -29,11 +29,11 @@ func (e *b2StackEnv) allOnly(chosen []string, busy map[string]bool) (Job, error)
 		Stack: func(context.Context, string) (RedeployFunc, func(), error) {
 			return e.redeploy, func() {}, nil
 		},
-		LockContainer: func(_, id string) (func(), bool) {
-			if busyIDs[id] {
-				return nil, false
+		LockContainer: func(_ string, it AllItem) (func(), error) {
+			if busyIDs[it.Container] {
+				return nil, ErrContainerBusy
 			}
-			return func() {}, true
+			return func() {}, nil
 		},
 		Only:      func(it AllItem) bool { return pick[it.Target] },
 		KeepGoing: true,

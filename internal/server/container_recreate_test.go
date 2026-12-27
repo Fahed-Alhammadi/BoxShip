@@ -217,11 +217,11 @@ func TestRecreateDependants409(t *testing.T) {
 func TestRecreateLocked409(t *testing.T) {
 	e := newEnv(t, withWeb)
 	s := getSpec(t, e, "web")
-	unlock, ok := lockRecreate("local/" + webID)
-	if !ok {
-		t.Fatal("lock taken")
+	unlock, err := (&server{}).claimContainer("local", webID, "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	wantError(t, e.send("POST", recreatePath("web"), map[string]any{"spec": s}), 409, "an edit of this container is already running")
+	wantContainerBusy(t, "edit", e.send("POST", recreatePath("web"), map[string]any{"spec": s}))
 	unlock()
 	if rec := e.send("POST", recreatePath("web"), map[string]any{"spec": s}); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)

@@ -76,6 +76,11 @@ func (s *server) handleRemoveContainer(w http.ResponseWriter, r *http.Request) {
 	if s.refuseSelf(w, r, api, id) {
 		return
 	}
+	release, ok := s.claimRef(w, r, chi.URLParam(r, "hostID"), api, id, "")
+	if !ok {
+		return
+	}
+	defer release()
 	q := r.URL.Query()
 	force := truthy(q.Get("force"))
 	// stop=1: shut a running container down the normal way first, then remove

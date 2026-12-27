@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { Cable, ExternalLink, Network } from "lucide-react";
 import { useContainerList } from "../../api/containers";
 import { useHost } from "../../api/hosts";
@@ -8,16 +8,17 @@ import { LoadFailed, useLoadFailed } from "../../components/LoadFailed";
 import { ListHead } from "../../components/ListHead";
 import { TableFrame } from "../../components/TableFrame";
 import { sentenceCase } from "../../format";
+import { ContainerLink } from "../../components/ContainerLink";
 import { stateTone } from "../containers/containerState";
 import { hostLinkAddress, portUrl } from "../containers/portLink";
 import { formatAddress, internalPorts, publishedBindings, scopeOf, type Binding } from "./bindings";
 
-function ContainerCell({ base, c }: { base: string; c: Binding["container"] }) {
+function ContainerCell({ hostId, c }: { hostId: string; c: Binding["container"] }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <Link to={`${base}/containers/${encodeURIComponent(c.id)}`} title={c.name} className={`min-w-0 truncate ${table.name}`}>
+      <ContainerLink hostId={hostId} id={c.id} name={c.name} title={c.name} className={`min-w-0 truncate ${table.name}`}>
         {c.name}
-      </Link>
+      </ContainerLink>
       {c.state !== "running" && <Badge tone={stateTone(c.state)}>{sentenceCase(c.state)}</Badge>}
     </span>
   );
@@ -31,7 +32,6 @@ function ContainerCell({ base, c }: { base: string; c: Binding["container"] }) {
 export function PortsPage() {
   const { hostId = "" } = useParams();
   const { host } = useHost(hostId);
-  const base = `/hosts/${encodeURIComponent(hostId)}`;
   const list = useContainerList(hostId, { refetchInterval: 15_000 });
   const [search, setSearch] = useState("");
   const address = hostLinkAddress(host);
@@ -120,7 +120,7 @@ export function PortsPage() {
                         {b.proto}
                       </td>
                       <td className={`${table.td} max-w-[24rem] in-data-stacked:max-w-none`} data-line="1" data-grow="">
-                        <ContainerCell base={base} c={b.container} />
+                        <ContainerCell hostId={hostId} c={b.container} />
                       </td>
                       <td className={`${table.td} in-data-stacked:mr-2`} data-line={b.loopback ? "1" : undefined}>
                         {b.loopback ? <Badge tone="warn">Loopback only</Badge> : <span className="text-sm">{scopeOf(b)}</span>}
@@ -165,7 +165,7 @@ export function PortsPage() {
                       {p.proto}
                     </td>
                     <td className={`${table.td} max-w-[24rem] in-data-stacked:max-w-none`} data-line="1" data-grow="">
-                      <ContainerCell base={base} c={p.container} />
+                      <ContainerCell hostId={hostId} c={p.container} />
                     </td>
                   </tr>
                 ))}

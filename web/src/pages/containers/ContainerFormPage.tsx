@@ -41,7 +41,7 @@ import {
 import { useUnsavedGuard } from "../../components/useUnsavedGuard";
 import { useContainerList } from "../../api/containers";
 import { useHost } from "../../api/hosts";
-import { useActionsBlocked } from "../../api/live";
+import { useActionsBlocked, useStackChanges } from "../../api/live";
 import { toast } from "../../toast";
 import { useMounted } from "../../components/useMounted";
 import { type Form, envRows, toForm, toSpec, type SectionId, defaultOpen, sectionOf } from "./containerForm";
@@ -153,7 +153,8 @@ function ContainerForm({ mode, hostId, containerId, initial, notices, extraOpen 
     !others.data.some((c) => c.id.startsWith(containerId) || c.name === containerId);
   const successor = gone ? others.data?.find((c) => c.name === initial.name)?.id : undefined;
   const away = useActionsBlocked(useHost(hostId).host);
-  const blocked = gone ? "This container was replaced or removed" : away;
+  const stackBusy = useStackChanges(hostId)(composeProject);
+  const blocked = gone ? "This container was replaced or removed" : away || stackBusy;
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
     setForm((f) => ({ ...f, [k]: v }));

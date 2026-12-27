@@ -1,6 +1,6 @@
 # What was tested
 
-So you know what to rely on, and where to look twice. As of BoxShip 1.23.
+So you know what to rely on, and where to look twice. As of BoxShip 1.24.
 
 ## On every change
 
@@ -22,35 +22,37 @@ The dependencies are checked for known security problems on every change to them
 
 After a release, the published image is pulled again and started as a last check.
 
-## By hand for 1.23
+## By hand for 1.24
 
 - The new look: 30 pages in Chrome with sample data, in light and dark, at widths from 360 to 1920 pixels, with a measurement of
-  the contrast of the text
-- Stopping, starting and restarting containers from the list and from their page, on the sample setup
-
-## By hand for 1.22
-
-- Changes made from outside, on both hosts of the sample setup, showed up on open pages
+  the contrast of the text, and an automatic accessibility check (axe) of 25 pages
+- Clicking through the lists, the container sheet with its logs, stats and console, the search, updates and stacks
+- Safari on an iPhone simulator: sign-in, the menu, the container list and the sheet
+- On a real Docker engine with 127 containers, behind a reverse proxy (Caddy) with HTTPS:
+  - the main pages in the engines of Firefox and Safari, with the live connection and the console
+  - an agent that connects through the proxy, with its join token from a file
+  - emails through a mail server with STARTTLS and a sign-in: the test email, a password reset, an automatic update, a host that
+    went offline
+  - an update of BoxShip from its own page, with the database backup switched off
+  - signing in with a passkey, with a virtual security key
+  - a click on a published port
+  - the app templates for SubGen, Cloudy and PassAuth
+- The `linux/arm64` image, started on an emulated ARM processor: sign-in, containers and Docker Compose
 
 ## On a real server
 
-- Daily use on a Linux server behind a reverse proxy with HTTPS
+- Daily use on a Linux server behind a reverse proxy with HTTPS, with 1.23 since the day of its release
 - BoxShip updating itself from one release to the next, with the database copy, and downloading and deleting such a copy
 - GPU readings on a host with an NVIDIA card. That card does not report its power, so BoxShip shows "Not reported"
 - The commands under [Quick start](../README.md#quick-start), on an x86-64 Linux server with a new, empty folder
 
-The notes above are from versions up to 1.21. Versions 1.22 and 1.23 have not run on that server yet.
-
 ## Not tested yet
 
-- The pages since 1.22 in Safari and Firefox, and on a list of a hundred containers or more
-- The live connection behind a real reverse proxy
-- The `linux/arm64` image is built for every release, but not started on ARM hardware by the tests
-- Emails through a real mail server
+- The image on real ARM hardware
+- Emails through a mail provider on the internet
 - Passkeys with a real security key, phone or computer
 - GPU readings on an agent host, and on a host with only the older NVIDIA runtime
-- The interface with a screen reader, and in a browser on a real phone
-- The app templates for SubGen, Cloudy and PassAuth on a real engine
+- A person using the interface with a screen reader
 
 If you use one of these, a short [report](https://github.com/Fahed-Alhammadi/BoxShip/issues/new/choose) helps, also when it just
 works.

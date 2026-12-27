@@ -19,7 +19,7 @@ export function DialogFrame({ title, onClose, children }: { title: string; onClo
   const titleId = useId();
 
   return (
-    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-sm">
       <div
         ref={ref}
         role="dialog"
@@ -27,7 +27,7 @@ export function DialogFrame({ title, onClose, children }: { title: string; onClo
         tabIndex={-1}
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto animate-pop rounded-xl float p-5 outline-none"
       >
         <h2 id={titleId} className="mb-3 text-base font-semibold">
           {title}

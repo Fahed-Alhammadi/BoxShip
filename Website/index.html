@@ -6,7 +6,7 @@
   <title>BoxShip: self-hosted Docker manager for all your hosts</title>
   <meta name="description" content="BoxShip is a free, self-hosted web app for managing Docker containers and Compose stacks on all your hosts from your browser, with metrics, image update checks and one-click updates with rollback. One container, two short config files.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#0c111b">
+  <meta name="theme-color" content="#eef3fb">
   <link rel="canonical" href="https://fahed-alhammadi.github.io/BoxShip/">
   <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="img/favicon-16.png">
@@ -55,7 +55,7 @@
           </div>
           <p class="terms">Free and open source under the MIT License. No editions, no node limits, no telemetry.</p>
         </div>
-        <a class="shot" href="screenshots/web/04-containers.png"><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/web/21-containers-dark.png"><img src="screenshots/web/04-containers.png" width="1440" height="900" fetchpriority="high" alt="BoxShip containers: a navy menu with the pages of the host, then the list of containers with search, filters and buttons to start, stop, restart and remove, each with its state, stack, image, published ports, CPU and memory"></picture></a>
+        <a class="shot" href="screenshots/web/04-containers.png"><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/web/21-containers-dark.png"><img src="screenshots/web/04-containers.png" width="1440" height="900" fetchpriority="high" alt="BoxShip containers: a menu with the pages of the host, its stacks as cards, then the list of containers with search, filters and buttons to start, stop, restart and remove, each with its state, stack, image, published ports, CPU and memory"></picture></a>
       </div>
     </section>
 
@@ -69,9 +69,9 @@
         <div class="area-text">
           <h3>Everything on a Docker host</h3>
           <p>Containers, images, published ports, networks, volumes and activity, with a dashboard for each host that shows its load, what needs attention and what happened last. The pages change by themselves when something happens on the host. Create and edit containers in a form, and BoxShip recreates them without losing their data.</p>
-          <ul class="points"><li>Live logs, a console and stats in the browser</li><li>Start, stop or remove several rows at once</li><li>Search across every host with Ctrl K</li></ul>
+          <ul class="points"><li>Logs, stats and a console in a sheet over the page</li><li>Start, stop or remove several rows at once</li><li>Search across every host with Ctrl K</li></ul>
         </div>
-        <a class="shot" href="screenshots/web/03-host-overview.png"><img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Dashboard of a host with CPU, memory, disk and network and their last hour, tiles that count its stacks, containers, updates and images, and recent activity"></a>
+        <a class="shot" href="screenshots/web/03-host-overview.png"><img src="screenshots/web/03-host-overview.png" width="1440" height="900" loading="lazy" alt="Dashboard of a host with its state in one line, rings for CPU, memory and disk, tiles that count what is on it, its stacks as cards and recent activity"></a>
       </article>
       <article class="area flip" id="stacks">
         <div class="area-text">
@@ -79,15 +79,15 @@
           <p>Write compose.yaml and .env with checks as you type, then deploy and watch the output. Projects you started by hand appear too, and BoxShip can adopt them under the same name.</p>
           <ul class="points"><li>Warnings for privileged containers and the Docker socket</li><li>A catalogue of app templates with safe defaults</li><li>Registry logins stored encrypted on your server</li></ul>
         </div>
-        <a class="shot" href="screenshots/web/35-stack-editor.png"><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/web/42-stack-editor-dark.png"><img src="screenshots/web/35-stack-editor.png" width="1440" height="900" loading="lazy" alt="Stack editor with compose.yaml, line numbers and warnings at their lines"></picture></a>
+        <a class="shot" href="screenshots/web/35-stack-editor.png"><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/web/42-stack-editor-dark.png"><img src="screenshots/web/35-stack-editor.png" width="1440" height="900" loading="lazy" alt="Stack editor with compose.yaml, the other stacks beside it, and a panel with the warnings"></picture></a>
       </article>
       <article class="area" id="updates">
         <div class="area-text">
           <h3>Updates that undo themselves</h3>
-          <p>BoxShip checks each image against its registry and lists the containers and stacks that are behind. Review shows exactly what will restart, and Update installs exactly that, waiting until each one is healthy. If one is not, the old container comes back. The history shows what changed.</p>
+          <p>BoxShip checks each image against its registry and lists the containers and stacks that are behind. Tick the ones you want and see exactly what will restart. Update installs exactly that, waiting until each one is healthy. If one is not, the old container comes back. The history shows what changed.</p>
           <ul class="points"><li>Nothing updates without a click, unless you choose Automatic</li><li>Check now only checks, and the page shows each update as it runs</li><li>Docker Hub checks do not count against your pull limit</li><li>BoxShip and its agents update themselves the same way</li><li>A database backup before each BoxShip update, to download or delete in Settings, or skip</li></ul>
         </div>
-        <a class="shot" href="screenshots/web/50-host-updates.png"><img src="screenshots/web/50-host-updates.png" width="1440" height="900" loading="lazy" alt="Updates page: each container or stack is one row with its change, a switch for automatic updates and Review, with tabs for needs attention, all workloads and history"></a>
+        <a class="shot" href="screenshots/web/50-host-updates.png"><img src="screenshots/web/50-host-updates.png" width="1440" height="900" loading="lazy" alt="Updates page: containers and stacks with a tick, the running and the waiting image, and beside them the plan with the order in which they restart"></a>
       </article>
       <article class="area flip" id="metrics">
         <div class="area-text">
@@ -190,8 +190,8 @@ BOXSHIP_ADMIN_USERNAME=admin
     <section class="releases" id="new">
       <div class="wrap releases-row">
         <div>
-          <h2>Latest release: 1.23</h2>
-          <p>A new look with a dashboard for each host, and lists where logs, stats and the console of a container are one click away.</p>
+          <h2>Latest release: 1.24</h2>
+          <p>A new look, containers that open in a sheet over the page, and updates you tick before they run.</p>
         </div>
         <div class="actions">
           <a class="btn" href="https://github.com/Fahed-Alhammadi/BoxShip/releases/latest">Release notes</a>

@@ -71,7 +71,7 @@ export function LogsViewer({ hostId, container, onClose, inline = false }: Props
       className={
         inline
           ? `flex min-h-96 flex-col overflow-hidden ${panelClass}`
-          : "fixed inset-y-0 right-0 z-40 flex w-full max-w-3xl flex-col border-l border-line bg-surface shadow-pop"
+          : "animate-sheet fixed inset-y-0 right-0 z-40 flex w-full max-w-3xl flex-col overflow-hidden float sm:inset-y-3 sm:right-3 sm:rounded-xl"
       }
     >
       {!inline && (
@@ -371,7 +371,7 @@ function LogStream(props: StreamProps) {
           <div
             key={l.id}
             data-line=""
-            className={`absolute left-0 px-4 whitespace-pre ${l.note ? "text-muted italic" : ""}`}
+            className={`absolute left-0 px-4 whitespace-pre ${l.note ? "text-muted italic" : lineTone(l.text)}`}
             style={{ top: (first + n) * LINE_HEIGHT, height: LINE_HEIGHT, lineHeight: `${LINE_HEIGHT}px` }}
           >
             {l.note ? `— ${l.text} —` : highlight(l.text, pattern)}
@@ -380,6 +380,13 @@ function LogStream(props: StreamProps) {
       </div>
     </div>
   );
+}
+
+/** Lines that name an error or a warning stand out. A help for the eye: the word itself says it. */
+export function lineTone(line: string): string {
+  if (/\b(error|fatal|panic|critical)\b/i.test(line)) return "text-bad";
+  if (/\bwarn(ing)?\b/i.test(line)) return "text-warn";
+  return "";
 }
 
 function highlight(line: string, pattern: RegExp | null): ReactNode {

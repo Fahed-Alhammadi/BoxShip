@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "../api/client";
+import { ApiError, changedMeanwhile } from "../api/client";
 import {
   deleteMetricsHistory,
   saveServerSettings,
@@ -34,7 +34,7 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
   const [deleted, setDeleted] = useState(false);
 
   const mutation = useMutation({
-    mutationFn: (sent: { form: Form; changed: (keyof Form)[] }) => saveServerSettings(pick(toSettings(sent.form), sent.changed)),
+    mutationFn: (sent: { form: Form; changed: (keyof Form)[] }) => saveServerSettings(pick(toSettings(sent.form), sent.changed), data.values),
     onSuccess: (res, sent) => {
       queryClient.setQueryData(serverSettingsKey, res);
       draft.saved(sent.form, toForm(res.values));
@@ -42,6 +42,8 @@ function SettingsForm({ data }: { data: ServerSettingsResponse }) {
     },
     onError: (err) => {
       if (err instanceof ApiError && err.field) setFieldError({ field: err.field, message: err.message });
+      // The new values then show with a choice (FieldsChanged).
+      if (changedMeanwhile(err)) void queryClient.invalidateQueries({ queryKey: serverSettingsKey });
     },
   });
 

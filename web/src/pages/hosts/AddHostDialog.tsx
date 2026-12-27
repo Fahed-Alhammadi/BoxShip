@@ -34,7 +34,7 @@ export function Modal({
   const { ref, onKeyDown } = useDialogFocus<HTMLDivElement>(dismiss, "input");
   const titleId = useId();
   return (
-    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]" onMouseDown={dismiss}>
+    <div className="fixed inset-0 z-50 m-0 flex items-center justify-center bg-backdrop p-4 backdrop-blur-sm" onMouseDown={dismiss}>
       <div
         ref={ref}
         role="dialog"
@@ -43,7 +43,7 @@ export function Modal({
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="max-h-[calc(100vh-2rem)] w-full max-w-2xl space-y-4 overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
+        className="max-h-[calc(100vh-2rem)] w-full max-w-2xl space-y-4 overflow-y-auto animate-pop rounded-xl float p-5 outline-none"
       >
         <h2 id={titleId} className="text-base font-semibold">
           {title}

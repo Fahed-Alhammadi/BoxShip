@@ -92,3 +92,10 @@ export function setVisibility(state: "visible" | "hidden") {
   Object.defineProperty(document, "hidden", { configurable: true, value: state === "hidden" });
   document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
 }
+
+/** What a save sent, without the values its form started from (`base`), which must come along (see saveServerSettings). */
+export function sentOf(body: BodyInit | null | undefined): Record<string, unknown> {
+  const { base, ...sent } = JSON.parse(String(body)) as Record<string, unknown>;
+  if (typeof base !== "object" || base === null) throw new Error("the save has no base");
+  return sent;
+}

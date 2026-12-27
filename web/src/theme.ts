@@ -37,11 +37,11 @@ export function currentTheme(): Theme {
 }
 
 /**
- * The browser's own bar takes the colour of the bar under it. The page has one tag per
+ * The browser's own bar takes the colour of the page under it. The page has one tag per
  * device theme; both are set, so a theme picked here wins over the device's.
  */
 function paintBrowserBar() {
-  const color = getComputedStyle(document.documentElement).getPropertyValue("--surface").trim();
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--page").trim();
   if (!color) return;
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", color));
 }

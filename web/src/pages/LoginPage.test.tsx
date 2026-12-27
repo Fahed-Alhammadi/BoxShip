@@ -80,10 +80,9 @@ describe("LoginPage", () => {
   it("shows the BoxShip logo", async () => {
     simpleLogin(401, { error: "x" });
     expect(await screen.findByRole("heading", { name: "Sign in to BoxShip" })).toBeInTheDocument();
-    // On the navy side in both themes: the white artwork.
-    const [logo, ...more] = Array.from(screen.getByTestId("boxship-wordmark").querySelectorAll("img"));
-    expect(logo).toHaveAttribute("src", "/boxship-logo-white.png");
-    expect(more).toHaveLength(0);
+    // The owner's artwork, one file for each theme.
+    const files = Array.from(screen.getByTestId("boxship-wordmark").querySelectorAll("img")).map((i) => i.getAttribute("src"));
+    expect(files).toEqual(["/boxship-logo.png", "/boxship-logo-white.png"]);
     expect(screen.queryByTestId("boxship-logo")).toBeNull();
   });
 

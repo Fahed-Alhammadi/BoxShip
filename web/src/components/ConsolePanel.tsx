@@ -163,7 +163,7 @@ export function ConsolePanel({ hostId, containerId, running, blocked = "" }: Pro
           <Terminal key={session} path={path} onState={setState} />
         </Suspense>
       ) : (
-        <div className="flex flex-1 items-center justify-center bg-bg">
+        <div className="flex flex-1 items-center justify-center bg-term">
           <EmptyState icon={<SquareTerminal />} title="No console open">
             Pick a command and connect. It runs inside the container.
           </EmptyState>

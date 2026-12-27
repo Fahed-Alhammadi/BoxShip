@@ -8,11 +8,11 @@ import { Button } from "./ui";
 
 /** How the live state reads and looks, in the top bar. */
 export function liveLook({ state, connecting }: LiveSnapshot): { label: string; detail: string; dot: string } {
-  if (state === "live") return { label: "Live", detail: "Changes show by themselves", dot: "bg-ok" };
-  if (state === "offline") return { label: "Offline", detail: "The BoxShip server cannot be reached", dot: "bg-bad" };
+  if (state === "live") return { label: "Live", detail: "Changes show by themselves", dot: "bg-dot-ok" };
+  if (state === "offline") return { label: "Offline", detail: "The BoxShip server cannot be reached", dot: "bg-dot-bad" };
   return connecting
-    ? { label: "Connecting…", detail: "Opening the live connection", dot: "bg-box-idle" }
-    : { label: "Reconnecting…", detail: "The live connection is cut; lists refresh every few seconds until it is back", dot: "bg-warn" };
+    ? { label: "Connecting…", detail: "Opening the live connection", dot: "bg-dot-idle" }
+    : { label: "Reconnecting…", detail: "The live connection is cut; lists refresh every few seconds until it is back", dot: "bg-dot-warn" };
 }
 
 /** The dot and word in the top bar: do changes reach this page? */
@@ -22,7 +22,7 @@ export function LiveIndicator() {
   // On a phone there is a host dot beside it: this one shows, with its word, only when something is wrong.
   const quiet = live.state === "live" || live.connecting;
   return (
-    <span title={look.detail} data-testid="live-indicator" className={`inline-flex shrink-0 items-center gap-2 px-2 text-xs font-medium text-muted ${quiet ? "max-sm:sr-only" : ""}`}>
+    <span title={look.detail} data-testid="live-indicator" className={`inline-flex h-7 shrink-0 items-center gap-2 rounded-full border border-line px-3 text-xs font-semibold ${live.state === "live" ? "bg-ok-bg text-ok" : live.state === "offline" ? "bg-bad-bg text-bad" : live.connecting ? "bg-idle-bg text-muted" : "bg-warn-bg text-warn"} ${quiet ? "max-sm:sr-only" : ""}`}>
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${look.dot}`} />
       <span>{look.label}</span>
     </span>
@@ -34,7 +34,7 @@ export const OFFLINE_NOTICE_MS = 5_000;
 /** The server answers but the stream stays shut (a proxy may block it): by then the polls have refreshed the page. */
 export const RECONNECT_NOTICE_MS = 10_000;
 
-const bar = "sticky top-12 z-[15] flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 text-sm sm:px-6 lg:px-8";
+const bar = "sticky top-(--bar) z-[15] mx-3 mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-solid px-4 py-2 text-sm shadow-card sm:mx-6";
 
 /** Says when the server cannot be reached, and when it is back. */
 function OfflineNotice() {
@@ -67,7 +67,7 @@ function OfflineNotice() {
   if (shown && state === "live") setSince(null);
   if (!shown) return null;
   return (
-    <div role="alert" className={`${bar} border-bad/40 bg-bad-bg text-bad`}>
+    <div role="alert" className={`${bar} border-bad/40 text-bad`}>
       <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
       <span className="min-w-0 flex-1">
         {state === "offline"
@@ -84,7 +84,7 @@ function NewVersionNotice() {
   const [later, setLater] = useState<string | null>(null);
   if (!newVersion || later === newVersion) return null;
   return (
-    <div role="status" className={`${bar} border-accent/40 bg-accent-soft text-fg`}>
+    <div role="status" className={`${bar} border-accent/40 text-fg`}>
       <RefreshCw aria-hidden="true" className="size-4 shrink-0 text-accent" />
       <span className="min-w-0 flex-1">
         BoxShip was updated to {newVersion}. Reload to use the new version; save open work first.

@@ -53,11 +53,16 @@ func (s *server) updaterReady(w http.ResponseWriter) bool {
 
 // writeUpdateError maps the update engine's errors to answers.
 func (s *server) writeUpdateError(w http.ResponseWriter, err error, what string) {
+	var held stackHeldError
 	switch {
+	case errors.Is(err, updates.ErrContainerBusy):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": containerBusyCode})
+	case errors.As(err, &held):
+		writeStackBusy(w, err.Error())
 	case errors.Is(err, updates.ErrHostBusy), errors.Is(err, updates.ErrSelfUpdateBusy), errors.Is(err, updates.ErrUpdatesRunning),
 		errors.Is(err, updates.ErrProtected), errors.Is(err, updates.ErrManagedStack), errors.Is(err, updates.ErrNotCheckable),
 		errors.Is(err, updates.ErrNothingToUpdate), errors.Is(err, updates.ErrDigestChanged),
-		errors.Is(err, updates.ErrChangedSinceUpdate), errors.Is(err, updates.ErrContainerBusy):
+		errors.Is(err, updates.ErrChangedSinceUpdate):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, updates.ErrNoRollback):
 		writeError(w, http.StatusNotFound, err.Error())
@@ -114,21 +119,27 @@ func (s *server) handleContainerUpdate(w http.ResponseWriter, r *http.Request) {
 		s.writeUpdateError(w, err, "container")
 		return
 	}
-	unlock, ok := lockRecreate(h.ID + "/" + t.ID)
-	if !ok {
-		writeError(w, http.StatusConflict, updates.ErrContainerBusy.Error())
+	release, err := s.claimContainer(h.ID, t.ID, t.Project, t.Name)
+	if err != nil {
+		s.writeUpdateError(w, err, "container")
 		return
 	}
+	started := false
+	defer func() { // also after a panic; a started job releases it itself
+		if !started {
+			release()
+		}
+	}()
 	u, _ := currentUser(ctx)
 	j, err := s.Jobs.Start(ctx, updates.JobContainer, h.ID, t.Name, u.ID)
 	if err != nil {
-		unlock()
 		s.writeUpdateError(w, err, "container")
 		return
 	}
 	req := updates.ContainerRequest{HostID: h.ID, Container: t.ID, Digest: body.Digest, Force: body.Force, User: u,
 		RegistryAuth: s.authFor(h.ID)}
-	s.runUpdateJob(r, j, unlock, func(ctx context.Context) { _ = s.Updater.UpdateContainer(ctx, j, req) })
+	started = true
+	s.runUpdateJob(r, j, release, func(ctx context.Context) { _ = s.Updater.UpdateContainer(ctx, j, req) })
 	writeJSON(w, http.StatusAccepted, jobStarted{JobID: j.ID()})
 }
 
@@ -148,20 +159,26 @@ func (s *server) handleContainerRollback(w http.ResponseWriter, r *http.Request)
 		s.writeUpdateError(w, err, "container")
 		return
 	}
-	unlock, ok := lockRecreate(h.ID + "/" + t.ID)
-	if !ok {
-		writeError(w, http.StatusConflict, updates.ErrContainerBusy.Error())
+	release, err := s.claimContainer(h.ID, t.ID, t.Project, t.Name)
+	if err != nil {
+		s.writeUpdateError(w, err, "container")
 		return
 	}
+	started := false
+	defer func() { // also after a panic; a started job releases it itself
+		if !started {
+			release()
+		}
+	}()
 	u, _ := currentUser(ctx)
 	j, err := s.Jobs.Start(ctx, updates.JobRollbackContainer, h.ID, t.Name, u.ID)
 	if err != nil {
-		unlock()
 		s.writeUpdateError(w, err, "container")
 		return
 	}
 	hostID, cid := h.ID, t.ID
-	s.runUpdateJob(r, j, unlock, func(ctx context.Context) { _ = s.Updater.RollbackContainer(ctx, j, hostID, cid) })
+	started = true
+	s.runUpdateJob(r, j, release, func(ctx context.Context) { _ = s.Updater.RollbackContainer(ctx, j, hostID, cid) })
 	writeJSON(w, http.StatusAccepted, jobStarted{JobID: j.ID()})
 }
 
@@ -524,7 +541,7 @@ func (s *server) handleHostUpdateAll(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u, _ := currentUser(ctx)
 	req := updates.AllRequest{HostID: h.ID, User: u, RegistryAuth: s.authFor(h.ID), Stack: s.prepareStackUpdate(h.ID, u),
-		LockContainer: func(hostID, containerID string) (func(), bool) { return lockRecreate(hostID + "/" + containerID) }}
+		LockContainer: s.claimItem}
 	var check func(ctx context.Context) error
 	if approved != nil {
 		// Planned again under the host's lock: the job runs exactly the
@@ -580,7 +597,7 @@ func (s *server) prepareStackUpdate(hostID string, u store.User) func(ctx contex
 		}
 		release, ok := s.tryLockStack(hostID, name)
 		if !ok {
-			return nil, nil, errors.New(stackBusyMessage)
+			return nil, nil, errors.New(s.stackBusyReason(hostID, name))
 		}
 		fail := func(err error) (updates.RedeployFunc, func(), error) {
 			release()

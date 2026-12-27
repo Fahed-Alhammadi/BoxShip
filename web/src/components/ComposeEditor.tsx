@@ -71,7 +71,7 @@ function buildTheme(cm: CM) {
   const { tags: t } = cm.highlight;
   // Colours follow the app's tokens, so light and dark mode both work.
   const theme = EditorView.theme({
-    "&": { backgroundColor: "var(--surface)", color: "var(--fg)", fontSize: "13px" },
+    "&": { backgroundColor: "transparent", color: "var(--fg)", fontSize: "13px" },
     "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-2px" },
     ".cm-content": { fontFamily: "var(--font-mono)", caretColor: "var(--fg)" },
     ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "20px" },
@@ -82,7 +82,7 @@ function buildTheme(cm: CM) {
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
       backgroundColor: "color-mix(in srgb, var(--accent) 25%, transparent) !important",
     },
-    ".cm-tooltip": { backgroundColor: "var(--surface)", color: "var(--fg)", border: "1px solid var(--line)" },
+    ".cm-tooltip": { backgroundColor: "var(--pop)", color: "var(--fg)", border: "1px solid var(--line)" },
     ".cm-diagnostic-error": { borderLeft: "4px solid var(--bad)" },
     ".cm-diagnostic-warning": { borderLeft: "4px solid var(--warn)" },
   });
@@ -212,7 +212,7 @@ export function ComposeEditor({ value, onChange, language, label, diagnostics = 
           requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2));
         }}
         style={{ minHeight }}
-        className="block w-full resize-y bg-surface px-4 py-1 font-mono text-code leading-5 text-fg focus-visible:-outline-offset-2"
+        className="block w-full resize-y bg-transparent px-4 py-1 font-mono text-code leading-5 text-fg focus-visible:-outline-offset-2"
       />
     );
   }

@@ -33,7 +33,12 @@ export interface TimeSeriesChartProps {
   height?: number;
   /** Drawn inside another card: no frame of its own. */
   bare?: boolean;
+  /** Colour of the first series: what it measures, as in the rings. */
+  color?: ChartColor;
 }
+
+export type ChartColor = "cpu" | "mem" | "disk" | "net" | "gpu" | "warm";
+const first: Record<ChartColor, string> = { cpu: "text-cpu", mem: "text-mem", disk: "text-disk", net: "text-net", gpu: "text-gpu", warm: "text-dot-warn" };
 
 /**
  * Series colours: the accent, then two hues checked for colour-blind
@@ -75,7 +80,8 @@ export function chartSummary(title: string, unit: Unit, series: Series[], spanSe
   return `${title} over the last ${span}. ${parts.join("; ")}.`;
 }
 
-export function TimeSeriesChart({ title, times, series, step, from, to, unit, top, detail, height = 140, bare = false }: TimeSeriesChartProps) {
+export function TimeSeriesChart({ title, times, series, step, from, to, unit, top, detail, height = 140, bare = false, color }: TimeSeriesChartProps) {
+  const styles = SERIES_STYLES.map((s, i) => (i === 0 && color ? { ...s, className: first[color] } : s));
   const id = useId();
   const [active, setActive] = useState<number | null>(null);
   const span = to - from;
@@ -88,7 +94,7 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
       ticks,
       frame,
       lines: series.map((s) => linePath(times, s.values, step, frame)),
-      areas: series.length === 1 ? areaPath(times, series[0].values, step, frame) : "",
+      areas: areaPath(times, series[0]?.values ?? [], step, frame),
       hasData: series.some((s) => s.values.some((v) => v !== null && Number.isFinite(v))),
     };
   }, [series, times, step, from, to, unit, top, height]);
@@ -143,7 +149,7 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
   const tableStart = Math.max(0, times.length - TABLE_ROWS);
 
   return (
-    <figure className={bare ? "min-w-0" : "min-w-0 rounded-lg border border-line bg-surface px-4 pt-3 pb-3"}>
+    <figure className={bare ? "min-w-0" : "min-w-0 rounded-lg glass px-4 pt-3 pb-3"}>
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span>
           <span className="text-sm font-semibold">{title}</span>
@@ -153,8 +159,8 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
           <span className="flex flex-wrap gap-3 text-xs text-muted" aria-hidden="true">
             {series.map((s, i) => (
               <span key={s.key} className="inline-flex items-center gap-1.5">
-                <svg width="18" height="6" className={SERIES_STYLES[i].className}>
-                  <line x1="1" y1="3" x2="17" y2="3" stroke="currentColor" strokeWidth="2" strokeDasharray={SERIES_STYLES[i].dash} strokeLinecap="round" />
+                <svg width="18" height="6" className={styles[i].className}>
+                  <line x1="1" y1="3" x2="17" y2="3" stroke="currentColor" strokeWidth="2" strokeDasharray={styles[i].dash} strokeLinecap="round" />
                 </svg>
                 {s.label}
               </span>
@@ -205,17 +211,23 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
                 vectorEffect="non-scaling-stroke"
               />
             ))}
-            {areas && <path d={areas} className={SERIES_STYLES[0].className} fill="currentColor" opacity="0.1" />}
+            <defs>
+              <linearGradient id={`${id}-shade`} className={styles[0].className} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="currentColor" stopOpacity="0.3" />
+                <stop offset="1" stopColor="currentColor" stopOpacity="0.02" />
+              </linearGradient>
+            </defs>
+            {areas && <path d={areas} className={styles[0].className} fill={`url(#${id}-shade)`} />}
             {lines.map((d, i) =>
               d ? (
                 <path
                   key={series[i].key}
                   d={d}
-                  className={SERIES_STYLES[i].className}
+                  className={styles[i].className}
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="2"
-                  strokeDasharray={SERIES_STYLES[i].dash}
+                  strokeDasharray={styles[i].dash}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
@@ -248,7 +260,7 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
                 <span
                   key={s.key}
                   aria-hidden="true"
-                  className={`pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-surface ${SERIES_STYLES[i].className}`}
+                  className={`pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-solid ${styles[i].className}`}
                   style={{ left: `${pct(times[idx])}%`, top: `${(yOf(v, frame) / height) * 100}%` }}
                 />
               );
@@ -258,14 +270,14 @@ export function TimeSeriesChart({ title, times, series, step, from, to, unit, to
             <div
               aria-hidden="true"
               data-testid="chart-tooltip"
-              className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-lg border border-line-strong bg-surface px-2 py-1.5 text-xs shadow-pop"
+              className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-md float px-2.5 py-2 text-xs"
               style={right ? { right: `calc(${100 - pct(times[idx])}% + 8px)` } : { left: `calc(${pct(times[idx])}% + 8px)` }}
             >
               <p className="mb-1 text-muted">{formatDateTime(times[idx])}</p>
               {series.map((s, i) => (
                 <p key={s.key} className="flex items-center justify-between gap-3">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className={`inline-block size-2 rounded-full bg-current ${SERIES_STYLES[i].className}`} />
+                    <span className={`inline-block size-2 rounded-full bg-current ${styles[i].className}`} />
                     {s.label}
                   </span>
                   <span className="font-medium tabular-nums">{formatValue(unit, s.values[idx])}</span>

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { hostPath, useHost } from "../../api/hosts";
 import { useActionsBlocked } from "../../api/live";
@@ -10,6 +10,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NotFound } from "../../components/LoadFailed";
 import { DetailState, isGone } from "../../components/DetailState";
 import { JsonView } from "../../components/JsonView";
+import { ContainerLink } from "../../components/ContainerLink";
 import { TableFrame } from "../../components/TableFrame";
 import { TabPanel, Tabs, useTabParam } from "../../components/Tabs";
 import { useMounted } from "../../components/useMounted";
@@ -145,7 +146,6 @@ function Endpoints({ hostId, network, blocked }: { hostId: string; network: Netw
     onSettled: () => qc.invalidateQueries({ queryKey: networksKey(hostId) }),
   });
   const { host } = useHost(hostId);
-  const containersPage = `/hosts/${encodeURIComponent(hostId)}/containers`;
   return (
     <>
       {error && (
@@ -174,9 +174,9 @@ function Endpoints({ hostId, network, blocked }: { hostId: string; network: Netw
                 return (
                   <tr key={ep.id} className={table.row}>
                     <td className={`${table.td} w-full max-w-28`}>
-                      <Link to={`${containersPage}/${encodeURIComponent(ep.id)}`} title={name} className={`block truncate ${table.name}`}>
+                      <ContainerLink hostId={hostId} id={ep.id} name={name} title={name} className={`block truncate ${table.name}`}>
                         {name}
-                      </Link>
+                      </ContainerLink>
                     </td>
                     <td className={`${table.td} font-mono text-xs whitespace-nowrap text-muted`}>
                       {[ep.ipv4, ep.ipv6].filter(Boolean).map((a) => (

@@ -4,12 +4,20 @@ export class ApiError extends Error {
   readonly status: number;
   /** JSON path of the invalid input for 400 field errors ("ports[1].hostPort"). */
   readonly field?: string;
-  constructor(status: number, message: string, field?: string) {
+  /** What kind of refusal it is, for the ones the page acts on ("changed-meanwhile"). */
+  readonly code?: string;
+  constructor(status: number, message: string, field?: string, code?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.field = field;
+    this.code = code;
   }
+}
+
+/** Someone else saved the same values since the form read them: nothing was saved, and the form has to read them again. */
+export function changedMeanwhile(e: unknown): boolean {
+  return e instanceof ApiError && e.code === "changed-meanwhile";
 }
 
 let csrfToken = "";
@@ -123,7 +131,7 @@ export async function request(method: string, path: string, opts: SendOptions = 
 /**
  * Low-level request with the app's headers (X-Requested-With, CSRF on
  * non-GET). Resolves with the Response when it is 2xx; otherwise throws
- * ApiError with the server's {"error","field"}. Use it for streams and
+ * ApiError with the server's {"error","field","code"}. Use it for streams and
  * uploads; plain JSON calls go through `api`.
  */
 export async function send(method: string, path: string, opts: SendOptions = {}): Promise<Response> {
@@ -132,14 +140,16 @@ export async function send(method: string, path: string, opts: SendOptions = {})
 
   let message = `request failed (${res.status})`;
   let field: string | undefined;
+  let code: string | undefined;
   try {
-    const data = (await res.json()) as { error?: unknown; field?: unknown };
+    const data = (await res.json()) as { error?: unknown; field?: unknown; code?: unknown };
     if (typeof data.error === "string" && data.error) message = data.error;
     if (typeof data.field === "string" && data.field) field = data.field;
+    if (typeof data.code === "string" && data.code) code = data.code;
   } catch {
     // non-JSON error body: keep the generic message
   }
-  throw new ApiError(res.status, message, field);
+  throw new ApiError(res.status, message, field, code);
 }
 
 async function json<T>(method: string, path: string, body?: unknown, flags?: Pick<SendOptions, "readOnly">): Promise<T> {

@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { useId, type ReactNode } from "react";
 import { useHostHistory, useHostLive, useMetricsSummary } from "../../api/metrics";
 import type { HostPoint } from "../../api/types";
 import { formatBytes } from "../../format";
@@ -33,20 +32,27 @@ export function HourTrace({
 }) {
   const times = points.map((p) => p.t);
   const to = times[times.length - 1];
+  const shade = useId();
   // Room for the line's own width at the top and at the foot.
   const frame = { from: to - HOUR, to, top: top > 0 ? top : 1, width: BOX.width, height: BOX.height - 3 };
   return (
     <svg role="img" aria-label={label} viewBox={`0 -2 ${BOX.width} ${BOX.height}`} preserveAspectRatio="none" className="block h-10 w-full">
+      <defs>
+        <linearGradient id={shade} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="currentColor" stopOpacity="0.32" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
       {series.map((pick, i) => {
         const values = points.map(pick);
         return (
-          <g key={i} opacity={i === 0 ? 1 : 0.6}>
-            {i === 0 && <path d={areaPath(times, values, step, frame)} fill="currentColor" opacity="0.14" />}
+          <g key={i} className={i === 0 ? undefined : "text-chart-2"}>
+            {i === 0 && <path d={areaPath(times, values, step, frame)} fill={`url(#${shade})`} />}
             <path
               d={linePath(times, values, step, frame)}
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.5"
+              strokeWidth={i === 0 ? 2 : 1.5}
               strokeDasharray={i === 0 ? undefined : "3 3"}
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -59,7 +65,7 @@ export function HourTrace({
 }
 
 /**
- * The figures in the dashboard's Host info panel: CPU, memory, disk and
+ * The figures at the top of the dashboard: CPU, memory, disk and
  * network now, each with its last hour. Figures come from the live socket and,
  * until it answers, from the last stored sample. What is not measured says so.
  */
@@ -114,6 +120,8 @@ export function LiveStrip({ hostId, online, cpus }: { hostId: string; online: bo
   const stats: Stat[] = [
     {
       label: "CPU",
+      percent: cpu,
+      color: "cpu",
       value: value(cpu === null ? null : formatPercent(cpu)),
       tone: tone(cpu),
       detail: [cpus ? `${cpus} CPUs` : "", points.length > 1 && peakCpu > 0 ? `peak ${formatPercent(peakCpu)}` : ""].filter(Boolean).join(", "),
@@ -122,6 +130,8 @@ export function LiveStrip({ hostId, online, cpus }: { hostId: string; online: bo
     },
     {
       label: "Memory",
+      percent: mem,
+      color: "mem",
       value: value(mem === null ? null : formatPercent(mem)),
       tone: tone(mem),
       detail: memUsed !== null && memTotal ? `${formatBytes(memUsed)} of ${formatBytes(memTotal)}` : "",
@@ -129,6 +139,8 @@ export function LiveStrip({ hostId, online, cpus }: { hostId: string; online: bo
     },
     {
       label: "Disk",
+      percent: diskPct,
+      color: "disk",
       value: value(diskPct === null ? null : formatPercent(diskPct)),
       tone: tone(diskPct),
       detail: disk ? `${formatBytes(disk.used)} of ${formatBytes(disk.total)}` : "",
@@ -136,6 +148,7 @@ export function LiveStrip({ hostId, online, cpus }: { hostId: string; online: bo
     },
     {
       label: "Network",
+      color: "net",
       value: value(
         rx === null && tx === null ? null : (
           <>
@@ -163,33 +176,20 @@ export function LiveStrip({ hostId, online, cpus }: { hostId: string; online: bo
   let note = "";
   if (!online && stored) note = `Last values, from ${timeAgo(new Date(stored.t * 1000).toISOString())}`;
   else if (summary.error && !summary.data && !now) note = `Resource use is not available: ${summary.error.message}`;
-  else if (anyTrace) note = "The lines show the last hour";
+  else if (anyTrace) note = "The lines show the last hour. Network: solid is in, dashed is out";
   else if (!off && !waiting && !history.isPending) note = "The lines appear once there is some history";
   else if (waiting) note = "Waiting for the first sample";
 
   return (
     <div className="space-y-2">
       <StatStrip
-        inside
         label="Host resources"
         stats={stats}
         stale={!online}
-        footer={
-          <>
-            <span>{off ? "" : note}</span>
-            <Link
-              to={`/hosts/${encodeURIComponent(hostId)}/metrics`}
-              className="-my-1.5 inline-flex min-h-10 items-center font-medium text-accent hover:underline lg:my-0 lg:min-h-0"
-            >
-              Resources
-            </Link>
-          </>
-        }
+        footer={!off && note}
       />
       {off && (
-        <div className="px-4 pb-3">
-          <HistoryOffNote compact />
-        </div>
+        <HistoryOffNote compact />
       )}
       <ProcHintInline notes={row?.notes} />
     </div>

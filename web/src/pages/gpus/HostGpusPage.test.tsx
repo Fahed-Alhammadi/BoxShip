@@ -55,7 +55,8 @@ describe("HostGpusPage", () => {
     const list = await screen.findByLabelText("Readings of GPU 0");
     await vi.waitFor(() => expect(cell(list, "Load")).toHaveTextContent("37 %"));
     expect(cell(list, "Temperature")).toHaveTextContent("61 °C");
-    expect(cell(list, "Memory")).toHaveTextContent(/1(\.0)? GiB\s*of 16(\.0)? GiB, 6 %/);
+    expect(cell(list, "Memory")).toHaveTextContent(/6 %/);
+    expect(list).toHaveTextContent(/1(\.0)? GiB of 16(\.0)? GiB/);
     expect(cell(list, "Power")).toHaveTextContent("42 W");
     expect(cell(list, "Temperature")).toHaveTextContent("Fan 44 %");
     expect(list).toHaveTextContent("Read every 10 seconds");

@@ -197,8 +197,8 @@ var (
 	// runs what the update installed, so a rollback would undo someone
 	// else's change (409).
 	ErrChangedSinceUpdate = errors.New("the container was changed since the update: forget the rollback")
-	// ErrContainerBusy: another edit of the container runs (409).
-	ErrContainerBusy = errors.New("an edit of this container is already running")
+	// ErrContainerBusy: another change of the container runs (409).
+	ErrContainerBusy = errors.New("this container is being changed: try again when that ends")
 )
 
 // settings returns the current server settings.

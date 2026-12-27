@@ -4,177 +4,169 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* A laptop's low window beside a mouse: the menu draws closer together. */
-@custom-variant low (@media (min-width: 64rem) and (max-height: 53rem));
+@custom-variant low (@media (min-width: 64rem) and (max-height: 57rem));
 
 /*
- * Classic. A navy shell (--shell) in both themes holds the menu; beside it a
- * pale work area: the page (--page), white panels (--surface) drawn with a
- * 1px line, --surface-2 for hover and section lines, --bg for the well inside
- * a panel (logs, console, code). --tint is the round ground of a panel's symbol.
- * Colour is kept for state: green runs, amber waits, red needs a look. One
- * blue: --primary fills the button that acts, --accent marks links, focus
- * and where you are. In the shell, --shell-accent (cyan) does that.
+ * Tahoe. Light glass panels on a soft field of colour, in two themes. The
+ * field (.backdrop on the page, drawn once and fixed) shows through every
+ * panel: --surface is see-through, so nothing needs a blur of its own. What
+ * floats over moving content is almost opaque: the bars that stay in view
+ * (--stick), menus and dialogs (--pop). Blur is only behind an open dialog.
+ * --surface-2 is for hover and section lines, --bg for the well inside a
+ * panel (logs, console, code).
+ * Colour says what a thing is (the --sq-* tiles behind the symbols) or how
+ * it does: green runs, amber waits, red needs a look, cyan has an update.
+ * --primary fills the button that acts, --accent marks links and focus.
  * --control draws the edge of everything you can operate (3:1 at least);
  * --line only separates. The theme follows the device until the user picks
  * one; :root holds the light theme.
  */
 :root {
-  --page: #f3f5f8;
-  --bg: #f7f9fb;
-  --surface: #ffffff;
-  --surface-2: #eff3f8;
-  --fg: #14243d;
-  --muted: #55647c;
-  --line: #dfe5ee;
-  --line-strong: #c5cfdd;
-  /* The edge of a field, a button, a tick box or a switch: 3:1 on every surface. */
-  --control: #7b889f;
+  /* How far down the top bar reaches: sticky things stop there. */
+  --bar: 4.25rem;
+  --page: #eef3fb;
+  --bg: rgb(244 248 254 / 0.8);
+  --surface: rgb(255 255 255 / 0.72);
+  /* The same white where nothing may shine through. */
+  --solid: #ffffff;
+  --pop: rgb(255 255 255 / 0.985);
+  --stick: rgb(249 251 255 / 0.98);
+  --surface-2: rgb(232 239 250 / 0.7);
+  /* The console draws on a canvas and takes only opaque colours. */
+  --term: #f6f9fe;
+  --term-mark: #c3dbfa;
+  --fg: #0f172a;
+  --muted: #4d5b72;
+  --line: rgb(15 23 42 / 0.09);
+  --line-strong: rgb(15 23 42 / 0.17);
+  /* The edge of a field, a tick box or a switch: 3:1 on their own white (or dark) fill. */
+  --control: #8391a7;
+  /* The softer edge of a glass button: its text and its fill say that it is one. */
+  --edge: rgb(15 23 42 / 0.16);
+  --rim: rgb(255 255 255 / 0.92);
   /* Links, the selected page and focus. Buttons that act use --primary. */
-  --accent: #0259c4;
+  --accent: #0058bf;
   /* The arrow of a drop-down list, in the muted colour. */
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2355647c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --primary: #0366df;
-  --primary-hover: #0254b8;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234d5b72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --primary: #006ae6;
+  --primary-hover: #005bc7;
   --primary-fg: #ffffff;
+  --primary-top: #0070eb;
+  --primary-glow: 0 6px 16px -6px rgb(0 112 235 / 0.6);
   /* The solid red of a destructive dialog's confirm button, both themes. */
-  --danger: #dc2626;
-  --danger-hover: #b91c1c;
-  --ok: #04724f;
-  --ok-bg: #d1fae5;
-  --warn: #a34a06;
-  --warn-bg: #fef3c7;
-  --bad: #b91c1c;
-  --bad-bg: #fee2e2;
-  --idle: #58616e;
-  --idle-bg: #eceef1;
-  /* Chart series: the blue first, violet for the second line. */
-  --chart-1: #2563eb;
-  --chart-2: #7c3aed;
-  --gpu: #4d7c0f;
+  --danger: #d81e3f;
+  --danger-hover: #b80f35;
+  --ok: #0c6b31;
+  --ok-bg: #dff5e6;
+  --warn: #934306;
+  --warn-bg: #fdefd8;
+  --bad: #b80f35;
+  --bad-bg: #fde4ea;
+  /* An update that waits. */
+  --cyan: #006a75;
+  --cyan-bg: #d9f3f4;
+  --idle: #64748b;
+  --idle-bg: rgb(100 116 139 / 0.14);
+  /* The dot of a state. */
+  --dot-ok: #16a34a;
+  --dot-warn: #d97706;
+  --dot-bad: #e11d48;
+  --dot-cyan: #0097a3;
+  --dot-idle: #7d8794;
+  /* Chart lines and rings: processor, memory, disk, network. */
+  --chart-1: #007aff;
+  --chart-2: #8b5cf6;
+  --cpu: #007aff;
+  --mem: #0097a3;
+  --disk: #8b5cf6;
+  --net: #16a34a;
+  --meter-end: #14b8c4;
+  --gpu: #16a34a;
 
-  /* The shell: navy in both themes, one step darker in the dark one. */
-  --shell: #09224a;
-  --shell-2: #0e2d59;
-  --shell-fg: #eaf0fa;
-  --shell-muted: #a8b8d3;
-  --shell-line: #1d3c6a;
-  --shell-control: #6f86ab;
-  --shell-accent: #1ed9ff;
-  --shell-ok: #3ddc97;
-  --shell-warn: #ffc04d;
-  --shell-bad: #ff9d9d;
-  --shell-idle: #8497b8;
-  --backdrop: rgb(11 18 32 / 0.5);
-  --accent-soft: #e4effd;
-  /* The round ground of a symbol. */
-  --tint: #e2effe;
+  --backdrop: rgb(15 23 42 / 0.28);
+  --accent-soft: rgb(0 122 255 / 0.11);
   /* A row that just changed is tinted for a moment. */
-  --live: #d3e5ff;
-  --box: #2563eb;
-  --box-warn: #c97a00;
-  --box-bad: #dc2626;
-  --box-idle: #7d8794;
-  --pop-shadow: 0 8px 24px rgb(23 40 61 / 0.12);
-  /* Resource families: the symbol of a container, stack, image, network or port, volume, update. Tables stay neutral. */
-  --res-container: #2563eb;
-  --res-container-bg: #e8effd;
-  --res-stack: #7c3aed;
-  --res-stack-bg: #f1eafe;
-  --res-image: #a21caf;
-  --res-image-bg: #fbe9fd;
-  --res-network: #0f766e;
-  --res-network-bg: #dff4f1;
-  --res-volume: #a16207;
-  --res-volume-bg: #fbf1d9;
-  --res-update: #c2410c;
-  --res-update-bg: #fdeedf;
-  --res-activity: #e11d48;
-  --res-activity-bg: #fde8ec;
-  --res-metrics: #059669;
-  --res-metrics-bg: #ddf5ec;
-  --res-gpu: #4d7c0f;
-  --res-gpu-bg: #eaf3dc;
-  --res-template: #db2777;
-  --res-template-bg: #fce8f2;
-  --res-host: #0891b2;
-  --res-host-bg: #dff4f9;
-  --res-user: #0284c7;
-  --res-user-bg: #e0f0fb;
-  --res-settings: #4f46e5;
-  --res-settings-bg: #ebeafd;
-  --res-neutral: #58616e;
-  --res-neutral-bg: #eceef1;
+  --live: rgb(0 122 255 / 0.16);
+  --card-shadow: 0 8px 24px -8px rgb(15 23 42 / 0.1);
+  /* The light on the upper edge of a panel. */
+  --edge-top: rgb(15 23 42 / 0.06);
+  --pop-shadow: 0 28px 70px -16px rgb(15 23 42 / 0.24), 0 8px 24px -8px rgb(15 23 42 / 0.1), inset 0 1px 0 0 var(--rim);
+  --field:
+    radial-gradient(62% 52% at 12% 8%, rgb(56 189 248 / 0.22), transparent 65%),
+    radial-gradient(55% 48% at 88% 12%, rgb(129 140 248 / 0.2), transparent 62%),
+    radial-gradient(50% 45% at 72% 92%, rgb(45 212 191 / 0.16), transparent 65%),
+    radial-gradient(45% 40% at 18% 88%, rgb(59 130 246 / 0.14), transparent 65%);
+  /* The tiles behind the symbols, the same in both themes: one colour for each kind of thing. */
+  --sq-blue: linear-gradient(#38a0ff, #007aff);
+  --sq-sky: linear-gradient(#38bdf8, #0284c7);
+  --sq-indigo: linear-gradient(#7c7ff5, #4f46e5);
+  --sq-violet: linear-gradient(#c084fc, #9333ea);
+  --sq-cyan: linear-gradient(#2dd4bf, #0891b2);
+  --sq-green: linear-gradient(#4ade80, #16a34a);
+  --sq-orange: linear-gradient(#fbbf24, #ea580c);
+  --sq-pink: linear-gradient(#f9a8d4, #db2777);
+  --sq-red: linear-gradient(#fda4af, #e11d48);
+  --sq-slate: linear-gradient(#94a3b8, #64748b);
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --page: #0c1524;
-  --bg: #0c1524;
-  --surface: #152238;
-  --surface-2: #1c2c47;
-  --fg: #eaf0fa;
-  --muted: #a5b5ce;
-  --line: #283956;
-  --line-strong: #3a4f72;
-  --control: #7085a8;
-  --accent: #7dbcff;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a5b5ce' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --primary: #0f6ee8;
-  --primary-hover: #0a5cc6;
-  --primary-fg: #ffffff;
-  --ok: #34d399;
-  --ok-bg: #123b30;
-  --warn: #fbbf24;
-  --warn-bg: #2e2612;
-  --bad: #fca5a5;
-  --bad-bg: #48222b;
-  --idle: #a0a7b2;
-  --idle-bg: #273753;
-  --chart-1: #3b82f6;
-  --chart-2: #a78bfa;
-  --gpu: #76b900;
+  --page: #090e1c;
+  --bg: rgb(6 11 24 / 0.55);
+  --surface: rgb(20 28 48 / 0.64);
+  --solid: #18223a;
+  --pop: rgb(24 34 58 / 0.985);
+  --stick: rgb(17 25 44 / 0.98);
+  --surface-2: rgb(46 60 94 / 0.5);
+  --term: #0c1322;
+  --term-mark: #2b3a58;
+  --fg: #f8fafc;
+  --muted: #a7b4c8;
+  --line: rgb(255 255 255 / 0.1);
+  --line-strong: rgb(255 255 255 / 0.18);
+  --control: #7486a6;
+  --edge: rgb(255 255 255 / 0.18);
+  --rim: rgb(255 255 255 / 0.14);
+  --accent: #6cb8ff;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a7b4c8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --primary: #0a6fe6;
+  --primary-hover: #075fc9;
+  --primary-top: #0a6fe6;
+  --ok: #30d158;
+  --ok-bg: rgb(48 209 88 / 0.16);
+  --warn: #ffd60a;
+  --warn-bg: rgb(255 214 10 / 0.14);
+  --bad: #ff8078;
+  --bad-bg: rgb(255 69 58 / 0.18);
+  --cyan: #32d7d2;
+  --cyan-bg: rgb(50 215 210 / 0.16);
+  --idle: #94a3b8;
+  --idle-bg: rgb(148 163 184 / 0.16);
+  --dot-ok: #30d158;
+  --dot-warn: #ffd60a;
+  --dot-bad: #ff453a;
+  --dot-cyan: #32d7d2;
+  --dot-idle: #7d8aa3;
+  --chart-1: #38a0ff;
+  --chart-2: #bf5af2;
+  --cpu: #38a0ff;
+  --mem: #32d7d2;
+  --disk: #bf5af2;
+  --net: #30d158;
+  --meter-end: #32d7d2;
+  --gpu: #30d158;
 
-  --shell: #071a39;
-  --shell-2: #0c2549;
-  --shell-line: #183356;
-
-  --backdrop: rgb(0 0 0 / 0.6);
-  --accent-soft: #1a3358;
-  --tint: #1b3a66;
-  --live: #1a3862;
-  --box: #3b82f6;
-  --box-warn: #f59e0b;
-  --box-bad: #ef4444;
-  --box-idle: #707987;
-  --pop-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
-  --res-container: #60a5fa;
-  --res-container-bg: rgb(96 165 250 / 0.14);
-  --res-stack: #a78bfa;
-  --res-stack-bg: rgb(167 139 250 / 0.15);
-  --res-image: #e879f9;
-  --res-image-bg: rgb(232 121 249 / 0.13);
-  --res-network: #2dd4bf;
-  --res-network-bg: rgb(45 212 191 / 0.13);
-  --res-volume: #e3b341;
-  --res-volume-bg: rgb(227 179 65 / 0.13);
-  --res-update: #fb923c;
-  --res-update-bg: rgb(251 146 60 / 0.14);
-  --res-activity: #fb7185;
-  --res-activity-bg: rgb(251 113 133 / 0.14);
-  --res-metrics: #34d399;
-  --res-metrics-bg: rgb(52 211 153 / 0.13);
-  --res-gpu: #84cc16;
-  --res-gpu-bg: rgb(132 204 22 / 0.13);
-  --res-template: #f472b6;
-  --res-template-bg: rgb(244 114 182 / 0.14);
-  --res-host: #22d3ee;
-  --res-host-bg: rgb(34 211 238 / 0.13);
-  --res-user: #38bdf8;
-  --res-user-bg: rgb(56 189 248 / 0.14);
-  --res-settings: #818cf8;
-  --res-settings-bg: rgb(129 140 248 / 0.15);
-  --res-neutral: #a0a7b2;
-  --res-neutral-bg: #252a32;
+  --backdrop: rgb(3 7 18 / 0.6);
+  --accent-soft: rgb(10 132 255 / 0.2);
+  --live: rgb(56 160 255 / 0.24);
+  --card-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.55);
+  --edge-top: rgb(255 255 255 / 0.2);
+  --pop-shadow: 0 32px 80px -16px rgb(0 0 0 / 0.78), 0 8px 24px -8px rgb(0 0 0 / 0.5), inset 0 1px 0 0 var(--rim);
+  --field:
+    radial-gradient(58% 50% at 14% 10%, rgb(14 165 233 / 0.22), transparent 65%),
+    radial-gradient(52% 48% at 86% 14%, rgb(99 102 241 / 0.22), transparent 62%),
+    radial-gradient(48% 45% at 75% 90%, rgb(20 184 166 / 0.16), transparent 65%),
+    radial-gradient(44% 40% at 15% 86%, rgb(37 99 235 / 0.18), transparent 65%);
   color-scheme: dark;
 }
 
@@ -206,34 +198,30 @@
   /* Figures of a strip. */
   --text-4xl: 1.75rem;
   --text-4xl--line-height: 2.125rem;
-  /* Controls 7 px, panels 10 px. */
-  --radius-md: 0.4375rem;
-  --radius-lg: 0.625rem;
-  --radius-xl: 0.75rem;
+  /* Small parts 8 px, fields and notes 12, what lies in a panel 16, panels 20, dialogs and sheets 24. Buttons are round. */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-inner: 1rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.5rem;
 }
 
 @theme inline {
   --color-page: var(--page);
   --color-bg: var(--bg);
+  --color-term: var(--term);
   --color-surface: var(--surface);
+  --color-solid: var(--solid);
+  --color-pop: var(--pop);
+  --color-stick: var(--stick);
   --color-surface-2: var(--surface-2);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-control: var(--control);
+  --color-edge: var(--edge);
   --color-live: var(--live);
-  --color-shell: var(--shell);
-  --color-shell-2: var(--shell-2);
-  --color-shell-fg: var(--shell-fg);
-  --color-shell-muted: var(--shell-muted);
-  --color-shell-line: var(--shell-line);
-  --color-shell-control: var(--shell-control);
-  --color-shell-accent: var(--shell-accent);
-  --color-shell-ok: var(--shell-ok);
-  --color-shell-warn: var(--shell-warn);
-  --color-shell-bad: var(--shell-bad);
-  --color-shell-idle: var(--shell-idle);
   --color-accent: var(--accent);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
@@ -246,52 +234,33 @@
   --color-warn-bg: var(--warn-bg);
   --color-bad: var(--bad);
   --color-bad-bg: var(--bad-bg);
+  --color-cyan: var(--cyan);
+  --color-cyan-bg: var(--cyan-bg);
   --color-idle: var(--idle);
   --color-idle-bg: var(--idle-bg);
+  --color-dot-ok: var(--dot-ok);
+  --color-dot-warn: var(--dot-warn);
+  --color-dot-bad: var(--dot-bad);
+  --color-dot-cyan: var(--dot-cyan);
+  --color-dot-idle: var(--dot-idle);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
+  --color-cpu: var(--cpu);
+  --color-mem: var(--mem);
+  --color-disk: var(--disk);
+  --color-net: var(--net);
   --color-gpu: var(--gpu);
   --color-backdrop: var(--backdrop);
   --color-accent-soft: var(--accent-soft);
-  --color-tint: var(--tint);
-  --color-box: var(--box);
-  --color-box-warn: var(--box-warn);
-  --color-box-bad: var(--box-bad);
-  --color-box-idle: var(--box-idle);
   --shadow-pop: var(--pop-shadow);
-  --color-res-container: var(--res-container);
-  --color-res-container-bg: var(--res-container-bg);
-  --color-res-stack: var(--res-stack);
-  --color-res-stack-bg: var(--res-stack-bg);
-  --color-res-image: var(--res-image);
-  --color-res-image-bg: var(--res-image-bg);
-  --color-res-network: var(--res-network);
-  --color-res-network-bg: var(--res-network-bg);
-  --color-res-volume: var(--res-volume);
-  --color-res-volume-bg: var(--res-volume-bg);
-  --color-res-update: var(--res-update);
-  --color-res-update-bg: var(--res-update-bg);
-  --color-res-activity: var(--res-activity);
-  --color-res-activity-bg: var(--res-activity-bg);
-  --color-res-metrics: var(--res-metrics);
-  --color-res-metrics-bg: var(--res-metrics-bg);
-  --color-res-gpu: var(--res-gpu);
-  --color-res-gpu-bg: var(--res-gpu-bg);
-  --color-res-template: var(--res-template);
-  --color-res-template-bg: var(--res-template-bg);
-  --color-res-host: var(--res-host);
-  --color-res-host-bg: var(--res-host-bg);
-  --color-res-user: var(--res-user);
-  --color-res-user-bg: var(--res-user-bg);
-  --color-res-settings: var(--res-settings);
-  --color-res-settings-bg: var(--res-settings-bg);
-  --color-res-neutral: var(--res-neutral);
-  --color-res-neutral-bg: var(--res-neutral-bg);
+  --shadow-card: var(--card-shadow);
   --font-sans: "Figtree Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 html {
+  background: var(--page);
+  scrollbar-color: var(--line-strong) transparent;
   -webkit-text-size-adjust: 100%;
   /* A short page and a long one start at the same place. */
   scrollbar-gutter: stable;
@@ -302,8 +271,17 @@ html:has([data-savebar]) {
   scroll-padding-block: 4rem 6rem;
 }
 
+/* The field of colour behind everything. A layer of its own: a fixed background image of the body jumps on a phone. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--field);
+  pointer-events: none;
+}
+
 body {
-  background: var(--page);
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: 14px;
@@ -317,13 +295,9 @@ table {
   font-variant-numeric: tabular-nums;
 }
 
-/*
- * This rule beats every outline utility (it is in no layer). A navy panel sets
- * `[--focus:var(--shell-accent)]` on its root, and a white menu inside it
- * sets `[--focus:var(--accent)]` again.
- */
+/* This rule beats every outline utility (it is in no layer). */
 :focus-visible {
-  outline: 2px solid var(--focus, var(--accent));
+  outline: 2px solid var(--accent);
 }
 
 /* A part at the edge of a box that cuts it off draws the ring inside: focus-visible:-outline-offset-2. */
@@ -348,6 +322,15 @@ select:disabled {
   cursor: not-allowed;
 }
 
+/* Safari on a phone zooms the whole page into a field whose text is smaller than 16 px. */
+@media (pointer: coarse) and (max-width: 63.99rem) {
+  input:not([type="checkbox"], [type="radio"], [type="file"]),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
 /*
  * Every tick box looks the same in both themes: a small square that fills
  * with the accent colour when ticked. The mark is a mask, so it takes the
@@ -363,8 +346,8 @@ input[type="checkbox"]:not(.sr-only) {
   height: 1rem;
   margin: 0;
   border: 1px solid var(--control);
-  border-radius: 0.25rem;
-  background-color: var(--surface);
+  border-radius: 0.3125rem;
+  background-color: var(--solid);
   vertical-align: middle;
   cursor: pointer;
   transition:
@@ -444,12 +427,132 @@ input[type="checkbox"]:not(.sr-only):disabled {
   letter-spacing: -0.02em;
 }
 
-/* One shipping box of the yard: ribs drawn over the state colour. */
-@utility yard-box {
-  border-radius: 2px;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 6px, rgb(255 255 255 / 0.22) 6px 7px),
-    var(--yard-fill, var(--box));
+/*
+ * A panel of glass. No blur: what lies behind it is the still field of colour.
+ * One plain shadow: an inset or a second one made a list of a hundred rows
+ * scroll at half the speed in Safari's engine.
+ */
+@utility glass {
+  border: 1px solid var(--line);
+  border-top-color: var(--edge-top);
+  background-color: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+
+/*
+ * What floats over the page: menus, dialogs, the sheet. Almost opaque, so it
+ * needs no blur. (A box with a backdrop-filter would also hold every `fixed`
+ * child, a dialog or a row's menu, inside itself.)
+ */
+@utility float {
+  border: 1px solid var(--line-strong);
+  background-color: var(--pop);
+  box-shadow: var(--pop-shadow);
+}
+
+/*
+ * The strip behind the top bar, in which the page fades out: the same field of
+ * colour at the same place (the strip ends at the window's right edge), so that
+ * it cannot be seen.
+ */
+@utility field-strip {
+  background-color: var(--page);
+  background-image: var(--field);
+  background-position: right top;
+  background-size: 100vw 100vh;
+  background-repeat: no-repeat;
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+
+/* A bar that stays in view while rows pass under it. Almost opaque, for the same reason. */
+@utility stick {
+  background-color: var(--stick);
+}
+
+/* The coloured tile behind a symbol. `sq-*` picks its colour. */
+@utility squircle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 0.4);
+}
+
+@utility sq-blue {
+  background-image: var(--sq-blue);
+}
+
+@utility sq-sky {
+  background-image: var(--sq-sky);
+}
+
+@utility sq-indigo {
+  background-image: var(--sq-indigo);
+}
+
+@utility sq-violet {
+  background-image: var(--sq-violet);
+}
+
+@utility sq-cyan {
+  background-image: var(--sq-cyan);
+}
+
+@utility sq-green {
+  background-image: var(--sq-green);
+}
+
+@utility sq-orange {
+  background-image: var(--sq-orange);
+}
+
+@utility sq-pink {
+  background-image: var(--sq-pink);
+}
+
+@utility sq-red {
+  background-image: var(--sq-red);
+}
+
+@utility sq-slate {
+  background-image: var(--sq-slate);
+}
+
+/* The button that acts, and the page you are on. */
+@utility primary-fill {
+  background-image: linear-gradient(var(--primary-top), var(--primary));
+  box-shadow: var(--primary-glow), inset 0 1px 0 rgb(255 255 255 / 0.3);
+}
+
+/* The fill of a usage bar. */
+@utility meter-fill {
+  background-image: linear-gradient(90deg, var(--cpu), var(--meter-end));
+}
+
+/* A dialog that opens, and a sheet that slides in from the right. */
+@keyframes pop-in {
+  from {
+    transform: translateY(-6px) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+
+@utility animate-pop {
+  animation: pop-in 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@utility animate-sheet {
+  animation: slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /*
@@ -486,9 +589,9 @@ input[type="checkbox"]:not(.sr-only):disabled {
  */
 [data-fit]:not([data-stacked]) thead th {
   position: sticky;
-  top: calc(3rem + var(--toolbar-h, 0px));
+  top: calc(var(--bar) + var(--toolbar-h, 0px));
   z-index: 10;
-  background: var(--surface);
+  background: var(--stick);
   box-shadow: inset 0 -1px var(--line);
 }
 

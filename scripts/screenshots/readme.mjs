@@ -25,56 +25,33 @@ async function draw(html, file) {
   console.log(`${file}.png ${Math.round(statSync(path).size / 1000)} KB`);
 }
 
-// ---- Header: containers piled like cargo on a quay. The quay is the real list of hosts.
-// The boxes are those of the app's own project chart (components/Yard.tsx): blue runs,
-// a cyan lid has an update, a dashed one is stopped.
-const BOX = { w: 62, h: 28, gap: 5 };
-const blue = "#2f7bf0", deep = "#015ad0", cyan = "#1ed9ff", lid = "lid";
-const piles = [
-  [blue, deep],
-  [deep, lid, blue, deep],
-  [blue, blue, deep, lid, blue],
-  [deep, blue, lid],
-  [blue, deep, blue, deep],
-  [lid, blue],
-  ["", blue].reverse(),
-];
-const quay = 238; // y of the top edge of the list of hosts
-const box = (x, y, fill) =>
-  fill
-    ? `<g transform="translate(${x} ${y})"><rect width="${BOX.w}" height="${BOX.h}" rx="4" fill="${fill === lid ? deep : fill}"/>${fill === lid ? `<path d="M0 8V4a4 4 0 0 1 4-4H${BOX.w - 4}a4 4 0 0 1 4 4V8Z" fill="${cyan}"/>` : ""}${[1, 2, 3, 4, 5, 6]
-        .map((i) => `<path d="M${(i * BOX.w) / 7} ${fill === lid ? 11 : 6}V${BOX.h - 6}" stroke="#09224a" stroke-opacity=".38" stroke-width="2.5"/>`)
-        .join("")}</g>`
-    : `<rect x="${x + 1}" y="${y + 1}" width="${BOX.w - 2}" height="${BOX.h - 2}" rx="4" fill="none" stroke="#7f9cc4" stroke-width="2" stroke-dasharray="5 5"/>`;
-const cargo = piles
-  .flatMap((pile, col) => pile.map((fill, row) => box(740 + col * (BOX.w + BOX.gap), quay - (row + 1) * (BOX.h + BOX.gap) + 3, fill)))
-  .join("");
-// The list of hosts in 32-hosts-dark, in CSS pixels of the 1440 px wide screenshot.
-const list = { x: 264, y: 142, w: 1152, h: 266 };
-const k = 1136 / list.w; // the header is a little narrower than the list
+// ---- Header: the logo and a line on the app's own field of colour, over the real list of hosts.
+// The list in 32-hosts-dark, in CSS pixels of the 1440 px wide screenshot.
+const list = { x: 296, y: 148, w: 1120, h: 362 };
+const quay = 212; // y of the list's upper edge
+const k = 1168 / list.w;
 await draw(
   `<style>
 @font-face{font-family:Inter;src:url(${url("Website/fonts/inter-latin-wght-normal.woff2")});font-weight:100 900}
-#c{position:relative;width:1280px;height:${quay + Math.round(list.h * k) + 38}px;border-radius:22px;overflow:hidden;background:linear-gradient(180deg,#09224a 0%,#0e2d59 100%);font-family:Inter;color:#fff;-webkit-font-smoothing:antialiased}
-.logo{position:absolute;left:68px;top:34px;width:214px}
-h1{position:absolute;left:72px;top:106px;font-size:50px;line-height:58px;letter-spacing:-.032em;font-weight:700}
-h1 span{color:#6bb4ff}
-svg{position:absolute;inset:0}
-.quay{position:absolute;left:72px;top:${quay}px;width:${list.w * k}px;height:${Math.round(list.h * k)}px;border-radius:9px;overflow:hidden;box-shadow:0 26px 60px -24px #000c}
+#c{position:relative;width:1280px;height:${quay + Math.round(list.h * k) + 36}px;border-radius:26px;overflow:hidden;font-family:Inter;color:#f8fafc;-webkit-font-smoothing:antialiased;
+background:radial-gradient(58% 70% at 14% 10%,rgb(14 165 233/.32),transparent 65%),radial-gradient(52% 70% at 86% 14%,rgb(99 102 241/.34),transparent 62%),radial-gradient(48% 60% at 75% 95%,rgb(20 184 166/.26),transparent 65%),#090e1c}
+.logo{position:absolute;right:68px;top:62px;width:250px}
+h1{position:absolute;left:68px;top:48px;font-size:52px;line-height:58px;letter-spacing:-.034em;font-weight:700}
+h1 span{color:#6cb8ff}
+.quay{position:absolute;left:56px;top:${quay}px;width:${list.w * k}px;height:${Math.round(list.h * k)}px;overflow:hidden;border-radius:20px 20px 0 0;mask-image:linear-gradient(#000 88%,transparent)}
 .quay img{position:absolute;width:${1440 * k}px;left:-${list.x * k}px;top:-${list.y * k}px}</style>
-<div id="c"><img class="logo" src="${url("assets/brand/boxship-logo-white.png")}">
-<h1>Every Docker host.<br><span>One browser tab.</span></h1>
-<svg width="1280" height="560" viewBox="0 0 1280 560">${cargo}</svg>
+<div id="c"><h1>Every Docker host.<br><span>One browser tab.</span></h1>
+<img class="logo" src="${url("assets/brand/boxship-logo-white.png")}">
 <div class="quay"><img src="${shot("32-hosts-dark")}"></div></div>`,
   "header",
 );
 
 // ---- Features: x, y, width and height of the part worth showing, in CSS pixels.
 const cuts = [
-  ["04-containers", "containers", 256, 132, 1168, 614],
-  ["64-update-review", "updates", 320, 190, 800, 520],
-  ["35-stack-editor", "stacks", 256, 424, 640, 447],
-  ["43-host-metrics", "resources", 256, 131, 1168, 512],
+  ["04-containers", "containers", 284, 76, 1144, 812],
+  ["50-host-updates", "updates", 284, 76, 1144, 716],
+  ["35-stack-editor", "stacks", 284, 76, 1144, 812],
+  ["43-host-metrics", "resources", 284, 76, 1144, 812],
 ];
 for (const [name, file, x, y, w, h] of cuts) {
   await draw(
