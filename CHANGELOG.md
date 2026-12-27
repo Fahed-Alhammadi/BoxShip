@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.24.0 (2026-12-27)
 
 **A new look of glass and light, and a sheet that shows a container without leaving the page.**
 
