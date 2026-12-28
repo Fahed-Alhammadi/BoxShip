@@ -13,6 +13,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/compose-spec/compose-go/v2/types"
 
+	"github.com/fahed-alhammadi/boxship/internal/compose"
 	"github.com/fahed-alhammadi/boxship/internal/safefetch"
 )
 
@@ -45,7 +46,9 @@ func TestBuiltinList(t *testing.T) {
 }
 
 // Every built-in stack template points at a compose file in this
-// repository that compose-go loads with the template's default values.
+// repository that compose-go loads with the template's default values, and
+// that BoxShip itself accepts: a change of these files is live for every
+// install as soon as it is on main.
 func TestBuiltinStackFilesExistAndLoad(t *testing.T) {
 	ts, _, _ := Builtin()
 	for _, x := range ts {
@@ -72,6 +75,13 @@ func TestBuiltinStackFilesExistAndLoad(t *testing.T) {
 		}, func(o *loader.Options) { o.SetProjectName("tpl", true); o.SkipResolveEnvironment = true })
 		if err != nil {
 			t.Errorf("%s: %v", x.Title, err)
+		}
+		var dotenv strings.Builder
+		for name, value := range env {
+			dotenv.WriteString(name + "=" + value + "\n")
+		}
+		if res := compose.Validate(context.Background(), "tpl", "/stacks/tpl", string(data), dotenv.String()); len(res.Errors) > 0 {
+			t.Errorf("%s: BoxShip refuses its own template: %v", x.Title, res.Errors)
 		}
 		for _, f := range x.Env {
 			if !strings.Contains(string(data), "${"+f.Name) {
