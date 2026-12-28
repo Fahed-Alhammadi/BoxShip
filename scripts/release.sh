@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Prepare a release: scripts/release.sh X.Y.Z   (or X.Y.Z-rc.1)
 # Bumps VERSION and web/package.json, writes the version's CHANGELOG.md section,
-# commits "release: vX.Y.Z" and tags it. Does not push; it prints the command.
+# commits "release: vX.Y.Z" and tags it. Does not push; it prints the command. Needs the gh CLI:
+# it refuses a commit whose "Security audit" has not passed.
 #
 # The CHANGELOG.md section, in this order of preference:
 #   1. a hand-written "## Unreleased" section: renamed to "## X.Y.Z (YYYY-MM-DD)";
@@ -29,6 +30,13 @@ if [ "$(git rev-parse --abbrev-ref HEAD)" != "main" ]; then
 fi
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
   echo "error: tag $TAG already exists" >&2
+  exit 1
+fi
+
+# A failed audit would stop the release after the tag exists, and a tag is final: ask first.
+if [ "$(gh run list --workflow security.yml --commit "$(git rev-parse HEAD)" --status success --limit 1 --json databaseId --jq length)" != 1 ]; then
+  echo "error: no passed \"Security audit\" for this commit. Push it, start one and wait for it:" >&2
+  echo "  gh workflow run security.yml --ref main" >&2
   exit 1
 fi
 

@@ -1,15 +1,30 @@
 # Dependency audit: govulncheck for the Go code (only vulnerabilities the code can actually reach) and npm audit
-# for the web UI. Runs on every push to main and every pull request, and weekly (Monday) for new advisories; the
-# weekly run opens one issue when it finds something. Release checklist: this workflow must be green before tagging.
+# for the web UI. Runs when a dependency changes, weekly (Monday) for new advisories, and as a job of every release
+# (docker.yml), which stops when it fails. scripts/release.sh asks for a passed run before it makes the tag. The weekly run opens one issue when it finds something.
 # The docker, docker-compose and docker-buildx programs in the image come ready-built from the docker:*-cli image. Job
 # image-tools reports what is known about them, but never fails: only a newer upstream build can fix them.
 name: Security audit
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [main]
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - "Dockerfile" # the docker programs in the image
+      - ".github/workflows/security.yml"
   pull_request:
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - "Dockerfile" # the docker programs in the image
+      - ".github/workflows/security.yml"
   schedule:
     - cron: "23 5 * * 1"
 
@@ -17,7 +32,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Not github.workflow alone: called from docker.yml that is the caller's name, and the two would stop each other.
+  group: security-audit-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
