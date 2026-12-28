@@ -37,13 +37,14 @@ docker build -t boxship:dev .
 
 ## Check your change
 
-These are the same checks CI runs on every pull request:
+CI runs these checks on every pull request, the ones your change can break (`scripts/ci-plan.sh` decides). So run those of the
+part you changed:
 
 ```bash
 go vet ./... && go test -race ./...
 gofmt -l .                      # must print nothing
 cd web && npm run lint && npm run typecheck && npm test -- --run
-shellcheck scripts/*.sh docker/*.sh
+shellcheck scripts/*.sh scripts/screenshots/*.sh docker/*.sh
 ```
 
 Image and end-to-end smoke tests (need Docker and Node.js):
@@ -85,7 +86,7 @@ bash scripts/docker-smoke-updates.sh boxship:dev
 | Stacks | `docker compose` CLI on each host; server-side checks with [compose-go](https://github.com/compose-spec/compose-go) |
 | Storage | SQLite ([modernc.org/sqlite](https://modernc.org/sqlite), no cgo); secrets sealed with AES-256-GCM |
 | Auth | Argon2id, database-backed sessions, TOTP (RFC 6238) |
-| Web UI | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, xterm.js, CodeMirror 6, Lucide icons, Inter and JetBrains Mono |
+| Web UI | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, xterm.js, CodeMirror 6, Lucide icons, Figtree and JetBrains Mono |
 | Image | Debian (slim), multi-stage, multi-arch via Buildx |
 | CI | GitHub Actions: tests, image build, smoke tests, weekly dependency audit, release to ghcr.io |
 
