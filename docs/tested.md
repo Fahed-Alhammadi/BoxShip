@@ -41,7 +41,7 @@ After a release, the published image is pulled again and started as a last check
 
 ## On a real server
 
-- Daily use on a Linux server behind a reverse proxy with HTTPS, with 1.23 since the day of its release
+- Daily use on a Linux server behind a reverse proxy with HTTPS, now with 1.24
 - BoxShip updating itself from one release to the next, with the database copy, and downloading and deleting such a copy
 - GPU readings on a host with an NVIDIA card. That card does not report its power, so BoxShip shows "Not reported"
 - The commands under [Quick start](../README.md#quick-start), on an x86-64 Linux server with a new, empty folder

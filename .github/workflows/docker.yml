@@ -144,9 +144,9 @@ jobs:
           npm run typecheck
           npm test -- --run
 
-  # Tag runs only: build amd64 + arm64 once and push the image by digest (no tag yet). Runs
-  # beside the tests: a candidate from a commit whose tests fail stays an untagged digest that
-  # nothing points at (the release job needs the tests too).
+  # Tag runs only: build amd64 + arm64 once, without any cache, and push the image by digest (no
+  # tag yet). Runs beside the tests: a candidate from a commit whose tests fail stays an untagged
+  # digest that nothing points at (the release job needs the tests too).
   image:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -198,8 +198,9 @@ jobs:
           outputs: type=image,name=ghcr.io/fahed-alhammadi/boxship,push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ steps.v.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # From nothing: the newest base images and system packages, no layer of an older build.
+          pull: true
+          no-cache: true
           provenance: true
           sbom: true
 
