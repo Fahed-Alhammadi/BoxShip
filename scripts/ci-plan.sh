@@ -33,6 +33,8 @@ classify() {
       docs/* | Website/* | screenshots/* | assets/* | scripts/screenshots/README.md | \
         .github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE.md | .github/dependabot.yml | \
         README.md | CHANGELOG.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | SECURITY.md | SUPPORT.md) ;;
+      # The weekly CodeQL scan: a pull request that changes it runs it, and lint checks it.
+      .github/workflows/codeql.yml) ;;
       # Only tests: they run, and no image is built.
       web/src/*.test.ts | web/src/*.test.tsx | web/src/*.test.js) web=true ;;
       cmd/*_test.go | internal/*_test.go | cmd/*/testdata/* | internal/*/testdata/*) go=true ;;

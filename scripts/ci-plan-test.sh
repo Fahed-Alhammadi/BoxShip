@@ -27,6 +27,7 @@ paths() { # WANT PATH...
 paths "$NOTHING" README.md docs/guide.md docs/assets/header.png Website/index.html screenshots/web/01.png \
   assets/brand/README.md CHANGELOG.md .github/dependabot.yml .github/ISSUE_TEMPLATE/config.yml
 paths "$NOTHING" scripts/screenshots/tools/capture.mjs scripts/screenshots/up.sh scripts/screenshots/README.md
+paths "$NOTHING" .github/workflows/codeql.yml
 paths "go=true web=false image=none" internal/server/access_test.go
 paths "go=true web=false image=none" cmd/boxship/dockerfile_test.go internal/hostprobe/testdata/a/stat
 paths "go=true web=false image=none" templates/stacks/gitea/compose.yaml
