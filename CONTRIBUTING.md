@@ -88,7 +88,7 @@ bash scripts/docker-smoke-updates.sh boxship:dev
 | Auth | Argon2id, database-backed sessions, TOTP (RFC 6238) |
 | Web UI | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, xterm.js, CodeMirror 6, Lucide icons, Figtree and JetBrains Mono |
 | Image | Debian (slim), multi-stage, multi-arch via Buildx |
-| CI | GitHub Actions: tests, image build, smoke tests, weekly dependency audit, release to ghcr.io |
+| CI | GitHub Actions: tests, image build, smoke tests, weekly dependency audit and CodeQL scan, release to ghcr.io |
 
 ## Where things are
 
