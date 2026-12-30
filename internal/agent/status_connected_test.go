@@ -10,6 +10,8 @@ import (
 func TestCheckStatusConnected(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "s.json")
 	now := time.Now()
+	// Started long before the status file, however young this test run is.
+	b3FakeProc(t, os.Getpid(), now.Add(-time.Hour), time.Hour)
 	if _, found := CheckStatusConnected(p, now); found {
 		t.Fatal("missing file found")
 	}

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Agents on a host that is up for about three years or more:** the agent's health check worked out a wrong start time there, so
+  it could take a status file left by an earlier process for its own.
+
 ## 1.24.0 (2026-12-27)
 
 **A new look of glass and light, and a sheet that shows a container without leaving the page.**
