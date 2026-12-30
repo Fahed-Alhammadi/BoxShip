@@ -13,6 +13,8 @@ func TestCheckStatus(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "s.json")
 	now := time.Now()
+	// Started long before the status file, however young this test run is.
+	b3FakeProc(t, os.Getpid(), now.Add(-time.Hour), time.Hour)
 	if _, found := CheckStatus(p, now); found {
 		t.Fatal("missing file found")
 	}

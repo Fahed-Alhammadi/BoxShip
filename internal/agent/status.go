@@ -92,8 +92,8 @@ func processStart(pid int) (time.Time, bool) {
 	if len(fields) < 20 {
 		return time.Time{}, false
 	}
-	ticks, err := strconv.ParseUint(fields[19], 10, 64)
-	if err != nil {
+	ticks, err := strconv.ParseInt(fields[19], 10, 64)
+	if err != nil || ticks < 0 {
 		return time.Time{}, false
 	}
 	st, err := os.ReadFile(filepath.Join(procRoot, "stat"))
@@ -106,7 +106,9 @@ func processStart(pid int) (time.Time, bool) {
 			if err != nil || boot <= 0 {
 				return time.Time{}, false
 			}
-			return time.Unix(boot, 0).Add(time.Duration(ticks) * time.Second / userHZ), true
+			// Whole seconds first: all ticks as nanoseconds overflow on a
+			// host that is up for about 2.9 years.
+			return time.Unix(boot+ticks/userHZ, ticks%userHZ*int64(time.Second/userHZ)), true
 		}
 	}
 	return time.Time{}, false

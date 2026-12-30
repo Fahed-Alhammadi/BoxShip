@@ -10,11 +10,12 @@ import (
 	"time"
 )
 
-// b3FakeProc writes a /proc with process pid started at start.
-func b3FakeProc(t *testing.T, pid int, start time.Time) {
+// b3FakeProc writes a /proc with process pid started at start, on a host
+// that had been up for uptime by then.
+func b3FakeProc(t *testing.T, pid int, start time.Time, uptime time.Duration) {
 	t.Helper()
 	root := t.TempDir()
-	boot := start.Add(-1000 * time.Second).Unix()
+	boot := start.Add(-uptime).Unix()
 	ticks := (start.Unix() - boot) * userHZ
 	if err := os.MkdirAll(filepath.Join(root, strconv.Itoa(pid)), 0o755); err != nil {
 		t.Fatal(err)
@@ -43,7 +44,7 @@ func b3FakeProc(t *testing.T, pid int, start time.Time) {
 // that PID started (a reused PID, a shared /tmp) is not healthy.
 func TestCheckStatusRefusesFileOlderThanProcess(t *testing.T) {
 	now := time.Now()
-	b3FakeProc(t, os.Getpid(), now.Add(-30*time.Second))
+	b3FakeProc(t, os.Getpid(), now.Add(-30*time.Second), 1000*time.Second)
 	if got, ok := processStart(os.Getpid()); !ok || got.Unix() != now.Add(-30*time.Second).Unix() {
 		t.Fatalf("start %v %v", got, ok)
 	}
@@ -66,5 +67,17 @@ func TestCheckStatusRefusesFileOlderThanProcess(t *testing.T) {
 	procRoot = filepath.Join(t.TempDir(), "none")
 	if _, ok := processStart(os.Getpid()); ok {
 		t.Fatal("start without /proc")
+	}
+}
+
+// A host that is up for years: the ticks since boot, counted in nanoseconds,
+// do not fit into 64 bits after about 2.9 years.
+func TestProcessStartAfterYearsOfUptime(t *testing.T) {
+	start := time.Now().Add(-30 * time.Second)
+	for _, years := range []time.Duration{2, 3, 6, 20} {
+		b3FakeProc(t, os.Getpid(), start, years*365*24*time.Hour)
+		if got, ok := processStart(os.Getpid()); !ok || got.Unix() != start.Unix() {
+			t.Errorf("up for %d years: start %v %v, want %v", years, got, ok, start)
+		}
 	}
 }
