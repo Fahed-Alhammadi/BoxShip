@@ -9,6 +9,7 @@ trap 'rm -rf "$WORK"' EXIT
 failed=0
 ALL="go=true web=true image=full"
 NOTHING="go=false web=false image=none"
+DONE="$NOTHING lint=false" # not even the quick checks
 
 expect() { # NAME WANT GOT
   if [ "$2" = "$3" ]; then echo "ok    $1"; else
@@ -50,6 +51,12 @@ for f in Dockerfile .dockerignore docker-compose.yaml .env.example agent/docker-
   paths "$ALL" README.md "$f"
 done
 
+# --- docker.yml does not start for these at all: none of them may need a job here
+texts="$(awk '/paths-ignore: &texts/ { on = 1; next } on && /^ *- "/ { gsub(/^ *- "|"$/, ""); print; next } { on = 0 }' \
+  "$(dirname "$PLAN")/../.github/workflows/docker.yml")"
+[ -n "$texts" ] || { echo "FAIL  no paths-ignore list found in docker.yml" >&2; failed=1; }
+while IFS= read -r text; do paths "$NOTHING" "${text//\*\*/a/b.txt}"; done <<<"$texts"
+
 # --- which commit is proven, and when nothing runs again
 mkdir "$WORK/bin" "$WORK/repo"
 # The fake gh: FAKE_PR, FAKE_RUNS and FAKE_COMPARE are the filtered answers, "error" is a failed call.
@@ -58,6 +65,8 @@ cat >"$WORK/bin/gh" <<'FAKE'
 case "$2" in
   *"/docker.yml/runs?event=pull_request&status=success"*) answer="$FAKE_PR" ;;
   *"/docker.yml/runs?status=success"*) answer="$FAKE_RUNS" ;;
+  *"/security.yml/runs?head_sha=$AUDITED&status=success"*) answer=4712 ;;
+  *"/security.yml/runs?head_sha="*) answer="$FAKE_AUDIT" ;;
   "repos/o/r/compare/$BEFORE...$PR_HEAD") answer="$FAKE_COMPARE" ;;
   *) echo "unexpected: $*" >&2; exit 2 ;;
 esac
@@ -80,17 +89,21 @@ commit() { # FILE...
   g commit -qm "$*"
   g rev-parse HEAD
 }
-run() { # NAME WANT EVENT REF_TYPE, with FAKE_PR and FAKE_RUNS
+run() { # NAME WANT EVENT REF_TYPE, with FAKE_PR, FAKE_RUNS and AUDITED. The quick checks run unless WANT says so.
+  local want="$2"
+  case "$want" in *lint=* | "$FAILS") ;; *) want="$want lint=true" ;; esac
+  set -- "$1" "$want" "$3" "$4"
   : >"$WORK/out"
-  if PATH="$WORK/bin:$PATH" GITHUB_REPOSITORY=o/r GITHUB_EVENT_NAME="$3" GITHUB_REF_TYPE="$4" \
+  if PATH="$WORK/bin:$PATH" GITHUB_REPOSITORY=o/r GITHUB_EVENT_NAME="$3" GITHUB_REF_TYPE="$4" GITHUB_REF_NAME=v1.2.3 \
     GITHUB_OUTPUT="$WORK/out" GITHUB_STEP_SUMMARY="" bash "$PLAN" >"$WORK/log" 2>&1; then
     expect "$1" "$2" "$(one_line <"$WORK/out")"
   else
-    cat "$WORK/log" >&2
-    expect "$1" "$2" "the script failed"
+    [ "$2" = "$FAILS" ] || cat "$WORK/log" >&2
+    expect "$1" "$2" "$FAILS"
   fi
 }
-export FAKE_PR="" FAKE_RUNS="" FAKE_COMPARE=ahead
+FAILS="the script failed"
+export FAKE_PR="" FAKE_RUNS="" FAKE_COMPARE=ahead FAKE_AUDIT="" AUDITED=none
 export BEFORE=1111111111111111111111111111111111111111 PR_HEAD=2222222222222222222222222222222222222222
 
 A="$(commit internal/a.go web/src/a.tsx README.md)"
@@ -101,7 +114,12 @@ OTHER=0123456789012345678901234567890123456789
 FAKE_RUNS="push main $B"
 run "text after a proven commit" "$NOTHING" push branch
 run "a manual run" "$ALL" workflow_dispatch branch
-run "a release" "$ALL" push tag
+AUDITED="$C" run "a release" "$ALL" push tag
+AUDITED="$B" run "a release without a Security audit of its commit" "$FAILS" push tag
+for FAKE_AUDIT in error '{"message":"Not Found"}'; do
+  run "a release when GitHub does not say if there was an audit ($FAKE_AUDIT)" "$FAILS" push tag
+done
+FAKE_AUDIT=""
 run "an unknown event" "$ALL" schedule branch
 FAKE_RUNS="push main $A"
 run "text after a failed Go change makes up for it" "go=true web=false image=full" push branch
@@ -118,14 +136,14 @@ FAKE_RUNS="push main $C"
 run "the same commit again" "$NOTHING" push branch
 
 FAKE_RUNS="push main $A" FAKE_PR="4711 $PR_HEAD"
-run "a pull request passed with the same files" "$NOTHING" push branch
+run "a pull request passed with the same files" "$DONE" push branch
 run "that never counts for a pull request itself" "go=true web=false image=full" pull_request branch
-run "nor for a release" "$ALL" push tag
+AUDITED="$C" run "nor for a release" "$ALL" push tag
 for FAKE_COMPARE in diverged behind error ""; do
   run "not when the pull request was not up to date with main ($FAKE_COMPARE)" "go=true web=false image=full" push branch
 done
 FAKE_COMPARE=identical
-run "a pull request merged as it is" "$NOTHING" push branch
+run "a pull request merged as it is" "$DONE" push branch
 BEFORE="" run "not without knowing what main was before" "go=true web=false image=full" push branch
 FAKE_PR=error
 run "an error is no yes" "go=true web=false image=full" push branch
@@ -136,7 +154,7 @@ FAKE_PR=""
 D="$(commit VERSION)"
 g tag -a v1.2.3 -m v1.2.3
 FAKE_RUNS="push main $C"
-run "a commit with a version tag is left to the tag's run" "$NOTHING" push branch
+run "a commit with a version tag is left to the tag's run" "$DONE" push branch
 E="$(commit docs/a.md)"
 FAKE_RUNS="push main $D"$'\n'"push main $C"
 run "that run of main proves nothing" "$ALL" push branch
@@ -146,6 +164,8 @@ FAKE_RUNS="workflow_dispatch main $D"
 run "and so does a manual run" "$NOTHING" push branch
 g commit -q --allow-empty -m "release: v1.2.4"
 R="$(g rev-parse HEAD)"
+AUDITED="$E" run "for a release commit the audit of the commit before it counts" "$ALL" push tag
+AUDITED="$D" run "but no older one" "$FAILS" push tag
 commit docs/b.md >/dev/null
 FAKE_RUNS="push main $R"$'\n'"push main $A"
 run "a release commit whose tag is gone proves nothing" "$ALL" push branch

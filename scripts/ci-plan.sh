@@ -6,10 +6,11 @@
 #                                  before the push), writes to GITHUB_OUTPUT
 #   scripts/ci-plan.sh --classify  reads changed paths from stdin, prints what they need
 #
-# Result: go=true|false, web=true|false, image=none|basic|full. "basic" builds the image and
-# runs the first smoke test, "full" runs all five. The lint job always runs.
+# Result: go=true|false, web=true|false, image=none|basic|full, and in CI lint=true|false (the
+# quick checks). "basic" builds the image and runs the first smoke test, "full" runs all five.
 #
-# - Tag (release) or manual run: everything, always.
+# - Tag (release) or manual run: everything, always. A release also needs a passed Security
+#   audit (security.yml) of the last day; it is not run a second time here.
 # - Pull request, push to main: what the changes need since the last commit of main that is
 #   proven, so a run that failed or was cancelled is made up for by the next one.
 # - Push to main with exactly the files a pull request run has passed with: nothing again.
@@ -18,7 +19,7 @@
 set -euo pipefail
 
 WORKFLOW=docker.yml
-go=false web=false image=none
+go=false web=false image=none lint=true
 
 everything() { go=true web=true image=full; }
 image_basic() { [ "$image" = full ] || image=basic; }
@@ -29,7 +30,8 @@ classify() {
   while IFS= read -r f; do
     case "$f" in
       "") ;;
-      # Texts, pictures, the website. No test reads them and the image leaves them out.
+      # Texts, pictures, the website. No test reads them and the image leaves them out. A change of
+      # only these does not even start docker.yml (paths-ignore there); here they come with others.
       docs/* | Website/* | screenshots/* | assets/* | scripts/screenshots/README.md | \
         .github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE.md | .github/dependabot.yml | \
         README.md | CHANGELOG.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | SECURITY.md | SUPPORT.md) ;;
@@ -99,8 +101,25 @@ proven_commit() {
   return 1
 }
 
+# audited: the Security audit of this release passed in the last day. scripts/release.sh asked for
+# it before it made the release commit, so the commit before that one counts too.
+audited() {
+  local commit id commits=(HEAD)
+  if release_commit HEAD; then commits+=(HEAD^); fi
+  for commit in "${commits[@]}"; do
+    id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/security.yml/runs?head_sha=$(git rev-parse "$commit")&status=success&per_page=1" \
+      --jq '[.workflow_runs[] | select((.created_at | fromdate) > now - 86400) | .id] | first // empty')" || continue
+    [[ "$id" =~ ^[0-9]+$ ]] || continue
+    echo "Security audit run $id passed."
+    return 0
+  done
+  echo "::error::No Security audit passed for $GITHUB_REF_NAME in the last day. Start one, then re-run this run: gh workflow run security.yml --ref $GITHUB_REF_NAME"
+  return 1
+}
+
 plan() {
   local base files
+  if [ "$GITHUB_REF_TYPE" = tag ]; then audited || exit 1; fi
   if [ "$GITHUB_REF_TYPE" = tag ] || { [ "$GITHUB_EVENT_NAME" != push ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; }; then
     echo "A release or a manual run: everything."
     everything
@@ -109,9 +128,13 @@ plan() {
   if [ "$GITHUB_EVENT_NAME" = push ]; then
     if version_tag HEAD; then
       echo "This commit has a version tag: the run of the tag tests everything."
+      lint=false
       return
     fi
-    if same_files; then return; fi
+    if same_files; then
+      lint=false
+      return
+    fi
   fi
   if ! base="$(proven_commit)" || ! files="$(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD)"; then
     echo "No proven commit to compare with: everything."
@@ -129,7 +152,7 @@ if [ "${1:-}" = --classify ]; then
   exit 0
 fi
 plan
-print | tee -a "$GITHUB_OUTPUT"
+{ print && echo "lint=$lint"; } | tee -a "$GITHUB_OUTPUT"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  printf 'Go tests: %s, web tests: %s, image and smoke tests: %s\n' "$go" "$web" "$image" >>"$GITHUB_STEP_SUMMARY"
+  printf 'Quick checks: %s, Go tests: %s, web tests: %s, image and smoke tests: %s\n' "$lint" "$go" "$web" "$image" >>"$GITHUB_STEP_SUMMARY"
 fi
