@@ -13,28 +13,38 @@
 #   audit (security.yml) of the last day; it is not run a second time here.
 # - Pull request, push to main: what the changes need since the last commit of main that is
 #   proven, so a run that failed or was cancelled is made up for by the next one.
-# - Push to main with exactly the files a pull request run has passed with: nothing again.
+# - Push to main of a merged pull request: not again what its run passed with the same files. Other
+#   files may differ (a text, the website): the ones that the jobs in question do not need.
 # - Push to main of a commit that has a version tag: nothing, the tag's own run tests it all.
 # Tested by scripts/ci-plan-test.sh.
 set -euo pipefail
 
 WORKFLOW=docker.yml
+LAST_SMOKE_TEST="Smoke test of image updates" # how the name of that step in docker.yml begins
 go=false web=false image=none lint=true
 
 everything() { go=true web=true image=full; }
 image_basic() { [ "$image" = full ] || image=basic; }
 
+# text PATH: texts, pictures, the website. No test reads them, not even the quick checks, and the
+# image leaves them out. A change of only these does not even start docker.yml (paths-ignore
+# there); here they come with others.
+text() {
+  case "$1" in
+    docs/* | Website/* | screenshots/* | assets/* | scripts/screenshots/README.md | \
+      .github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE.md | .github/dependabot.yml | \
+      README.md | CHANGELOG.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | SECURITY.md | SUPPORT.md) ;;
+    *) return 1 ;;
+  esac
+}
+
 # classify: adds up what the paths on stdin need. The order matters: first match wins.
 classify() {
   local f
   while IFS= read -r f; do
+    if text "$f"; then continue; fi
     case "$f" in
       "") ;;
-      # Texts, pictures, the website. No test reads them and the image leaves them out. A change of
-      # only these does not even start docker.yml (paths-ignore there); here they come with others.
-      docs/* | Website/* | screenshots/* | assets/* | scripts/screenshots/README.md | \
-        .github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE.md | .github/dependabot.yml | \
-        README.md | CHANGELOG.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | SECURITY.md | SUPPORT.md) ;;
       # The weekly CodeQL scan: a pull request that changes it runs it, and lint checks it.
       .github/workflows/codeql.yml) ;;
       # Only tests: they run, and no image is built.
@@ -66,22 +76,50 @@ version_tag() { grep -qE '^v[0-9].*\..*\.' <<<"$(git tag --points-at "$1")"; }
 # release_commit COMMIT: made by scripts/release.sh. Known without its tag, which could be gone.
 release_commit() { [[ "$(git log -1 --format=%s "$1")" == "release: v"* ]]; }
 
-# same_files: a pull request run passed with exactly these files (the same git tree). GitHub
-# tells the files of the pull request's own commit, but the run tested them merged into main.
-# Both are the same only when that commit already held all of main, so this asks for that too.
-same_files() {
-  local tree answer id head
-  tree="$(git rev-parse 'HEAD^{tree}')" || return 1
-  answer="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=pull_request&status=success&per_page=30" \
-    --jq "[.workflow_runs[] | select(.head_commit.tree_id == \"$tree\") | \"\(.id) \(.head_sha)\"] | first // empty")" || return 1
-  # Only a number and a commit are a yes: on an error gh prints GitHub's answer here too.
-  [[ "$answer" =~ ^[0-9]+\ [0-9a-f]{40}$ ]] || return 1
-  read -r id head <<<"$answer"
-  [[ "${BEFORE:-}" =~ ^[0-9a-f]{40}$ ]] || return 1
-  case "$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$head" --jq .status || true)" in
-    ahead | identical) echo "Pull request run $id passed with the same files." ;;
-    *) return 1 ;;
-  esac
+# passed_before: takes away what the run of the merged pull request already passed with the same
+# files. GitHub ran it on the pull request's last commit merged into the main of that moment. All
+# of this must hold, and whatever is unclear stays in the plan:
+# - The files that differ between that commit and this one need no job (classify says so).
+# - Neither do the files of any commit that main had and the pull request had not. Every commit
+#   counts, not the sum: a change that was taken back may have been in the files that were tested.
+# - The job really ran there and passed. A job that was skipped proves nothing.
+passed_before() {
+  local number pull others more id ran f
+  local merged='(\(#([0-9]+)\)|^Merge pull request #([0-9]+) from .*)$'
+  [[ "${BEFORE:-}" =~ ^[0-9a-f]{40}$ ]] || return 0
+  git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null || return 0
+  # A wrong number does no harm: the files decide.
+  [[ "$(git log -1 --format=%s HEAD)" =~ $merged ]] || return 0
+  number="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+  # The branch may be deleted; GitHub keeps its last commit under this name.
+  git fetch --quiet --no-tags origin "refs/pull/$number/head" || return 0
+  pull="$(git rev-parse --verify --quiet 'FETCH_HEAD^{commit}')" || return 0
+  others="$(git -c core.quotePath=false diff --name-only --no-renames "$pull" HEAD)" || return 0
+  more="$(git -c core.quotePath=false log -m --format= --name-only --no-renames "$pull..$BEFORE")" || return 0
+  others+=$'\n'"$more"
+  if [ "$(bash "${BASH_SOURCE[0]}" --classify <<<"$others")" != $'go=false\nweb=false\nimage=none' ]; then
+    echo "Pull request $number was tested with other files."
+    return 0
+  fi
+  id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=pull_request&status=success&head_sha=$pull&per_page=1" \
+    --jq '.workflow_runs[0].id // empty')" || return 0
+  # Only a number is a yes: on an error gh prints GitHub's answer here too.
+  [[ "$id" =~ ^[0-9]+$ ]] || return 0
+  # The jobs that passed, and their steps that did, one name per line.
+  ran="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+    --jq '.jobs[] | select(.conclusion == "success") | "job \(.name)", (.steps[] | select(.conclusion == "success") | "step \(.name)")')" || return 0
+  echo "Pull request run $id passed with the same files. Not again what it ran:"
+  grep '^job ' <<<"$ran" || true
+  if grep -qx 'job go' <<<"$ran"; then go=false; fi
+  if grep -qx 'job web' <<<"$ran"; then web=false; fi
+  # The last smoke test runs only for "full".
+  if grep -qx 'job docker' <<<"$ran" && { [ "$image" = basic ] || grep -q "^step $LAST_SMOKE_TEST" <<<"$ran"; }; then
+    image=none
+  fi
+  # The quick checks also read files that no other job needs: only texts may differ for them.
+  grep -qx 'job lint' <<<"$ran" || return 0
+  while IFS= read -r f; do [ -z "$f" ] || text "$f" || return 0; done <<<"$others"
+  lint=false
 }
 
 # proven_commit: prints the newest ancestor of HEAD that is proven. Passed runs of a tag or
@@ -131,19 +169,16 @@ plan() {
       lint=false
       return
     fi
-    if same_files; then
-      lint=false
-      return
-    fi
   fi
   if ! base="$(proven_commit)" || ! files="$(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD)"; then
     echo "No proven commit to compare with: everything."
     everything
-    return
+  else
+    echo "Changed since $base, the last commit that passed:"
+    printf '%s\n' "${files:-(nothing)}"
+    classify <<<"$files"
   fi
-  echo "Changed since $base, the last commit that passed:"
-  printf '%s\n' "${files:-(nothing)}"
-  classify <<<"$files"
+  if [ "$GITHUB_EVENT_NAME" = push ]; then passed_before; fi
 }
 
 if [ "${1:-}" = --classify ]; then
