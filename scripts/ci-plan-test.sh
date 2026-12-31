@@ -57,22 +57,24 @@ texts="$(awk '/paths-ignore: &texts/ { on = 1; next } on && /^ *- "/ { gsub(/^ *
 [ -n "$texts" ] || { echo "FAIL  no paths-ignore list found in docker.yml" >&2; failed=1; }
 while IFS= read -r text; do paths "$NOTHING" "${text//\*\*/a/b.txt}"; done <<<"$texts"
 
+step="$(sed -n 's/^LAST_SMOKE_TEST="\(.*\)".*/\1/p' "$PLAN")"
+expect "docker.yml has the last smoke test under its name" 1 \
+  "$(grep -c "^      - name: ${step:-missing}" "$(dirname "$PLAN")/../.github/workflows/docker.yml")"
+
 # --- which commit is proven, and when nothing runs again
 mkdir "$WORK/bin" "$WORK/repo"
-# The fake gh: FAKE_PR, FAKE_RUNS and FAKE_COMPARE are the filtered answers, "error" is a failed call.
+# The fake gh: FAKE_PR, FAKE_JOBS and FAKE_RUNS are the filtered answers, "error" is a failed call.
 cat >"$WORK/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
 case "$2" in
-  *"/docker.yml/runs?event=pull_request&status=success"*) answer="$FAKE_PR" ;;
+  *"/docker.yml/runs?event=pull_request&status=success&head_sha=$PR_HEAD&"*) answer="$FAKE_PR" ;;
+  *"/runs/4711/jobs?"*) answer="$FAKE_JOBS" ;;
   *"/docker.yml/runs?status=success"*) answer="$FAKE_RUNS" ;;
   *"/security.yml/runs?head_sha=$AUDITED&status=success"*) answer=4712 ;;
   *"/security.yml/runs?head_sha="*) answer="$FAKE_AUDIT" ;;
-  "repos/o/r/compare/$BEFORE...$PR_HEAD") answer="$FAKE_COMPARE" ;;
   *) echo "unexpected: $*" >&2; exit 2 ;;
 esac
 if [ "$answer" = error ]; then echo '{"message":"Server Error"}'; exit 1; fi
-# The question about the same files must be about the tree that is checked out.
-if [[ "$2" == *event=pull_request* ]] && [[ "$4" != *"$(git rev-parse 'HEAD^{tree}')"* ]]; then exit 2; fi
 printf '%s\n' "$answer"
 FAKE
 chmod +x "$WORK/bin/gh"
@@ -103,8 +105,7 @@ run() { # NAME WANT EVENT REF_TYPE, with FAKE_PR, FAKE_RUNS and AUDITED. The qui
   fi
 }
 FAILS="the script failed"
-export FAKE_PR="" FAKE_RUNS="" FAKE_COMPARE=ahead FAKE_AUDIT="" AUDITED=none
-export BEFORE=1111111111111111111111111111111111111111 PR_HEAD=2222222222222222222222222222222222222222
+export FAKE_PR="" FAKE_JOBS="" FAKE_RUNS="" FAKE_AUDIT="" AUDITED=none BEFORE="" PR_HEAD=none
 
 A="$(commit internal/a.go web/src/a.tsx README.md)"
 B="$(commit internal/a.go)"
@@ -135,21 +136,91 @@ run "GitHub gives no answer" "$ALL" push branch
 FAKE_RUNS="push main $C"
 run "the same commit again" "$NOTHING" push branch
 
-FAKE_RUNS="push main $A" FAKE_PR="4711 $PR_HEAD"
-run "a pull request passed with the same files" "$DONE" push branch
-run "that never counts for a pull request itself" "go=true web=false image=full" pull_request branch
-AUDITED="$C" run "nor for a release" "$ALL" push tag
-for FAKE_COMPARE in diverged behind error ""; do
-  run "not when the pull request was not up to date with main ($FAKE_COMPARE)" "go=true web=false image=full" push branch
+# --- a merged pull request is not tested again with the same files
+g init -q --bare "$WORK/origin"
+g remote add origin "$WORK/origin"
+pr=0
+# merge MAIN PULL...: a pull request that changes the files PULL, merged after main got one commit for
+# each word of MAIN ("" is none; "undo" takes the last one back). Sets BEFORE and PR_HEAD.
+merge() {
+  local main="$1" f
+  shift
+  pr=$((pr + 1))
+  g switch -qc "pr$pr"
+  PR_HEAD="$(commit "$@")"
+  g push -q origin "HEAD:refs/pull/$pr/head"
+  g switch -q main
+  for f in $main; do
+    if [ "$f" = undo ]; then g revert --no-edit HEAD >/dev/null; else commit "$f" >/dev/null; fi
+  done
+  BEFORE="$(g rev-parse HEAD)"
+  g merge -q --squash "pr$pr" >/dev/null 2>&1
+  g commit -qm "a change (#$pr)"
+  g branch -qD "pr$pr"
+  # As in CI: the commit of the pull request is not in the clone.
+  g reflog expire --expire=now --all
+  g gc -q --prune=now
+}
+FAKE_PR=4711
+SMOKE="job docker"$'\n'"step $step (local registry)"
+FAKE_JOBS="job plan"$'\n'"job lint"$'\n'"job go"$'\n'"$SMOKE"
+FAKE_RUNS="push main $C"
+GO="go=true web=false image=full"
+merge "" internal/a.go
+run "a merged pull request" "$DONE" push branch
+run "that never counts for a pull request itself" "$GO" pull_request branch
+AUDITED="$(g rev-parse HEAD)" run "nor for a release" "$ALL" push tag
+BEFORE="" run "not without knowing what main was before" "$GO" push branch
+BEFORE="$OTHER" run "nor when that commit is not there" "$GO" push branch
+for FAKE_PR in "" error '{"message":"Not Found"}'; do
+  run "no passed run of the pull request ($FAKE_PR)" "$GO" push branch
 done
-FAKE_COMPARE=identical
-run "a pull request merged as it is" "$DONE" push branch
-BEFORE="" run "not without knowing what main was before" "go=true web=false image=full" push branch
-FAKE_PR=error
-run "an error is no yes" "go=true web=false image=full" push branch
-FAKE_PR='{"message":"Not Found"}'
-run "an error text is no yes" "go=true web=false image=full" push branch
-FAKE_PR=""
+FAKE_PR=4711
+for FAKE_JOBS in "" error "job plan"$'\n'"job web" "job golang"$'\n'"step go"; do
+  run "its run did not run these jobs ($(one_line <<<"$FAKE_JOBS"))" "$GO" push branch
+done
+FAKE_JOBS="job lint"$'\n'"job go"$'\n'"job docker"
+run "its run did not run all smoke tests" "go=false web=false image=full lint=false" push branch
+FAKE_JOBS="job go"$'\n'"$SMOKE"
+run "its run did not run the quick checks" "$NOTHING" push branch
+FAKE_JOBS="job lint"$'\n'"$FAKE_JOBS"
+FAKE_RUNS=""
+run "without a proven commit only what it ran" "go=false web=true image=none lint=false" push branch
+g push -q origin ":refs/pull/$pr/head"
+FAKE_RUNS="push main $C"
+run "the commit of the pull request is not found" "$GO" push branch
+
+next() { FAKE_RUNS="push main $(g rev-parse HEAD)"; } # all of main so far is proven
+next
+merge "README.md Website/index.html" internal/a.go docs/x.md
+run "texts and the website changed on main in between" "$DONE" push branch
+next
+merge "scripts/screenshots/up.sh" internal/a.go
+run "a file that only the quick checks read changed in between" "$NOTHING" push branch
+next
+merge "internal/b.go" internal/a.go
+run "code changed in between" "$GO" push branch
+next
+merge "internal/b.go undo" internal/a.go
+expect "taken back means the same files" "" "$(g diff --name-only "$BEFORE~2" "$BEFORE")"
+run "code changed in between and was taken back" "$GO" push branch
+next
+merge "" internal/a.go
+echo more >>internal/a.go
+g commit -qa --amend --no-edit
+run "the merged commit has other code than the pull request" "$GO" push branch
+next
+merge "docs/y.md" internal/a.go
+g commit -q --amend -m "a change without a number"
+run "a commit that names no pull request" "$GO" push branch
+g commit -q --amend -m "Merge pull request #$pr from o/branch"
+run "a merge commit names it too" "$DONE" push branch
+next
+merge "docs/z.md" web/src/a.tsx
+FAKE_JOBS="job lint"$'\n'"job web"$'\n'"job docker"
+run "the web interface with its one smoke test" "$DONE" push branch
+FAKE_PR="" FAKE_JOBS="" BEFORE=""
+C="$(g rev-parse HEAD)"
 
 D="$(commit VERSION)"
 g tag -a v1.2.3 -m v1.2.3
