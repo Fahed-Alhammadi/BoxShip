@@ -4,8 +4,8 @@
 #   and the image (built, not pushed) with its smoke tests (the server, then a second container
 #   as an agent, then stacks, dashboards and image updates). What already passed with exactly
 #   the same files is not tested again: a merged pull request, and a release commit on main,
-#   which the run of its tag tests. When unsure, everything runs. Job lint always runs.
-#   Nothing is written to the registry.
+#   which the run of its tag tests. When unsure, everything runs. A change of only texts,
+#   pictures or the website starts nothing here. Nothing is written to the registry.
 # - Run by hand (Actions → BoxShip → Run workflow): everything.
 # - Push a tag like v1.2.3 (scripts/release.sh 1.2.3): all tests, always; beside them the multi-arch
 #   image is built once and pushed by digest only (untagged, so nobody pulls it by accident); the
@@ -14,6 +14,8 @@
 #   same digest, without rebuilding. Every release newer than the current :latest moves it, so
 #   `docker compose pull` with the image on :latest always gets the newest version; an older
 #   version released later (a fix for an old line) and pre-release tags (v1.2.3-rc.1) don't.
+#   The dependency audit is not repeated: job plan stops the release when the Security audit
+#   (security.yml), which scripts/release.sh asks for, did not pass in the last day.
 #   Then github-release creates the GitHub release "BoxShip 1.2.3" for the tag, with the
 #   version's CHANGELOG.md section as its notes (marked latest; pre-release tags are marked
 #   pre-release instead), so the app's "What's new" link (/releases/tag/v1.2.3) always works.
@@ -27,9 +29,24 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ["v[0-9]*.*.*"]
+    tags: ["v[0-9]*.*.*"] # a tag starts it whatever changed
+    # No job here can break by these. ci-plan-test.sh checks that ci-plan.sh agrees.
+    paths-ignore: &texts
+      - "docs/**"
+      - "Website/**"
+      - "screenshots/**"
+      - "assets/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "CONTRIBUTING.md"
+      - "CODE_OF_CONDUCT.md"
+      - "SECURITY.md"
+      - "SUPPORT.md"
   pull_request:
     branches: [main] # ci-plan.sh counts on it: a passed run tested the change merged into main
+    paths-ignore: *texts
 
 permissions:
   contents: read
@@ -51,6 +68,7 @@ jobs:
       go: ${{ steps.plan.outputs.go }}
       web: ${{ steps.plan.outputs.web }}
       image: ${{ steps.plan.outputs.image }}
+      lint: ${{ steps.plan.outputs.lint }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,8 +83,10 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: bash scripts/ci-plan.sh
 
-  # Always: the quick checks.
+  # The quick checks: in every run, except when they already passed with exactly the same files.
   lint:
+    needs: plan
+    if: needs.plan.outputs.lint == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -85,15 +105,6 @@ jobs:
           cache: false
       - name: Lint workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-
-  # Releases and manual runs: the dependency audit (security.yml), so that no version with a
-  # known vulnerability goes out. Other runs: security.yml starts itself when a dependency changes.
-  audit:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
-    permissions:
-      contents: read
-      issues: write # asked for by its weekly run only
-    uses: ./.github/workflows/security.yml
 
   go:
     needs: plan
@@ -148,6 +159,7 @@ jobs:
   # tag yet). Runs beside the tests: a candidate from a commit whose tests fail stays an untagged
   # digest that nothing points at (the release job needs the tests too).
   image:
+    needs: plan # a release that is refused there is not built
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -284,11 +296,7 @@ jobs:
           cp .env.example .env
           docker compose config -q
           rm .env
-          if [ -f agent/.env.example ]; then
-            cp agent/.env.example agent/.env
-          else
-            printf 'PUID=1000\nPGID=1000\nBOXSHIP_SERVER_URL=https://boxship.example.com\nBOXSHIP_JOIN_TOKEN=bsj_%s\n' "$(printf '%043d' 0)" > agent/.env
-          fi
+          cp agent/.env.example agent/.env
           docker compose -f agent/docker-compose.yaml config -q
           rm agent/.env
       # The smoke tests drive the console, stats, events and live metrics WebSockets with Node.
@@ -317,7 +325,7 @@ jobs:
   release:
     # Without a status function in `if`, a needed job that failed or was skipped stops this one:
     # a release needs all of them to have really run.
-    needs: [plan, lint, audit, go, web, image, docker]
+    needs: [plan, lint, go, web, image, docker]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -340,7 +348,7 @@ jobs:
           RESULTS: ${{ toJSON(needs.*.result) }}
         run: |
           jq -e '.go == "true" and .web == "true" and .image == "full"' <<<"$PLAN"
-          jq -e 'length == 7 and all(. == "success")' <<<"$RESULTS"
+          jq -e 'length == 6 and all(. == "success")' <<<"$RESULTS"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
