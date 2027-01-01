@@ -51,8 +51,8 @@ for f in Dockerfile .dockerignore docker-compose.yaml .env.example agent/docker-
   paths "$ALL" README.md "$f"
 done
 
-# --- docker.yml does not start for these at all: none of them may need a job here
-texts="$(awk '/paths-ignore: &texts/ { on = 1; next } on && /^ *- "/ { gsub(/^ *- "|"$/, ""); print; next } { on = 0 }' \
+# --- on main docker.yml does not start for these at all: none of them may need a job here
+texts="$(awk '/paths-ignore:$/ { on = 1; next } on && /^ *- "/ { gsub(/^ *- "|"$/, ""); print; next } { on = 0 }' \
   "$(dirname "$PLAN")/../.github/workflows/docker.yml")"
 [ -n "$texts" ] || { echo "FAIL  no paths-ignore list found in docker.yml" >&2; failed=1; }
 while IFS= read -r text; do paths "$NOTHING" "${text//\*\*/a/b.txt}"; done <<<"$texts"
@@ -113,7 +113,8 @@ C="$(commit README.md)"
 OTHER=0123456789012345678901234567890123456789
 
 FAKE_RUNS="push main $B"
-run "text after a proven commit" "$NOTHING" push branch
+run "text after a proven commit" "$DONE" push branch
+run "a pull request of only texts" "$DONE" pull_request branch
 run "a manual run" "$ALL" workflow_dispatch branch
 AUDITED="$C" run "a release" "$ALL" push tag
 AUDITED="$B" run "a release without a Security audit of its commit" "$FAILS" push tag
@@ -134,7 +135,7 @@ run "no passed run in this history" "$ALL" push branch
 FAKE_RUNS=error
 run "GitHub gives no answer" "$ALL" push branch
 FAKE_RUNS="push main $C"
-run "the same commit again" "$NOTHING" push branch
+run "the same commit again" "$DONE" push branch
 
 # --- a merged pull request is not tested again with the same files
 g init -q --bare "$WORK/origin"
@@ -230,9 +231,9 @@ E="$(commit docs/a.md)"
 FAKE_RUNS="push main $D"$'\n'"push main $C"
 run "that run of main proves nothing" "$ALL" push branch
 FAKE_RUNS="push main $D"$'\n'"push v1.2.3 $D"$'\n'"push main $C"
-run "the tag's run does" "$NOTHING" push branch
+run "the tag's run does" "$DONE" push branch
 FAKE_RUNS="workflow_dispatch main $D"
-run "and so does a manual run" "$NOTHING" push branch
+run "and so does a manual run" "$DONE" push branch
 g commit -q --allow-empty -m "release: v1.2.4"
 R="$(g rev-parse HEAD)"
 AUDITED="$E" run "for a release commit the audit of the commit before it counts" "$ALL" push tag
