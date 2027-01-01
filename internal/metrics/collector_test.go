@@ -746,23 +746,26 @@ func TestRunTicksAtBoundaryAndStops(t *testing.T) {
 		probe.SetCounters(b1Steps(b1Counters(1000, 500, 8000, 0, 0), b1Counters(1300, 600, 8500, 0, 0))...)
 		e.addHost(hosts.LocalID, probe, &dockertest.FakeAPI{})
 		e.settings(func(s *settings.Server) { s.MetricsEnabled = enabled; s.MetricsIntervalSeconds = 15 })
-		// Real time shifted so that the next 15 s boundary is 100 ms away.
-		real0 := time.Now()
-		target := time.Date(2026, 12, 1, 10, 0, 14, 900_000_000, time.UTC)
-		offset := target.Sub(real0)
-		e.c.cfg.Now = func() time.Time { return time.Now().Add(offset) }
+		const toBoundary = 500 * time.Millisecond
+		target := time.Date(2026, 12, 1, 10, 0, 15, 0, time.UTC).Add(-toBoundary)
 		old := target.Add(-48 * time.Hour).Unix()
 		if _, err := e.st.WriteTick(context.Background(), []store.MetricHostRow{{HostID: hosts.LocalID, TS: old}}, nil, 1); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
+		// Real time shifted so that the next 15 s boundary is near. Only now: on a slow machine the
+		// write above takes longer than that, and the boundary after it is too far away.
+		start := time.Now()
+		offset := target.Sub(start)
+		e.c.cfg.Now = func() time.Time { return time.Now().Add(offset) }
 		go func() { e.c.Run(ctx); close(done) }()
 		deadline := time.Now().Add(5 * time.Second)
 		for probe.CountersCalls() == 0 && enabled && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
-		time.Sleep(300 * time.Millisecond)
+		// Well past the boundary, also when nothing may happen there.
+		time.Sleep(max(300*time.Millisecond, time.Until(start.Add(toBoundary+300*time.Millisecond))))
 		cancel()
 		select {
 		case <-done:
