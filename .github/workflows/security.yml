@@ -1,7 +1,8 @@
 # Dependency audit: govulncheck for the Go code (only vulnerabilities the code can actually reach) and npm audit
 # for the web UI. Runs once for each change of a dependency, when it reaches main, and weekly (Monday) for new advisories:
-# then it opens one issue when it finds something. Every release needs a passed run of the last day: scripts/release.sh asks
-# for it before it makes the tag, and so does the release run (scripts/ci-plan.sh), which does not repeat it.
+# then it opens one issue when it finds something. Every release needs a passed run of its own commit from the last day; the
+# merge of a release starts it, because that changes web/package.json. scripts/release.sh asks for it before it makes the
+# tag, and so does the release run (scripts/ci-plan.sh), which does not repeat it.
 # The docker, docker-compose and docker-buildx programs in the image come ready-built from the docker:*-cli image. Job
 # image-tools reports what is known about them, but never fails: only a newer upstream build can fix them.
 name: Security audit
@@ -29,8 +30,6 @@ concurrency:
 
 jobs:
   audit:
-    # A release commit changes only the version number in web/package*.json; the commit before it was audited.
-    if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -75,7 +74,6 @@ jobs:
   # can't always tell whether the vulnerable code is reachable, and it also lists flaws of the Docker daemon, which these
   # programs only talk to. When a newer docker:*-cli has fewer findings, rebuild and release the image.
   image-tools:
-    if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: v')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true
