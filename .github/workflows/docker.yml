@@ -5,7 +5,9 @@
 #   as an agent, then stacks, dashboards and image updates). What already passed with exactly
 #   the same files is not tested again: a merged pull request, and a release commit on main,
 #   which the run of its tag tests. When unsure, everything runs. A change of only texts,
-#   pictures or the website starts nothing here. Nothing is written to the registry.
+#   pictures or the website starts nothing on main, and only job plan in a pull request.
+#   Nothing is written to the registry.
+# - Every pull request ends with the check "CI passed", the one that main asks for before a merge.
 # - Run by hand (Actions → BoxShip → Run workflow): everything.
 # - Push a tag like v1.2.3 (scripts/release.sh 1.2.3): all tests, always; beside them the multi-arch
 #   image is built once and pushed by digest only (untagged, so nobody pulls it by accident); the
@@ -31,7 +33,7 @@ on:
     branches: [main]
     tags: ["v[0-9]*.*.*"] # a tag starts it whatever changed
     # No job here can break by these. ci-plan-test.sh checks that ci-plan.sh agrees.
-    paths-ignore: &texts
+    paths-ignore:
       - "docs/**"
       - "Website/**"
       - "screenshots/**"
@@ -46,7 +48,7 @@ on:
       - "SUPPORT.md"
   pull_request:
     branches: [main] # ci-plan.sh counts on it: a passed run tested the change merged into main
-    paths-ignore: *texts
+    # No paths here: main asks for "CI passed", and a check that never reports blocks the merge.
 
 permissions:
   contents: read
@@ -83,7 +85,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: bash scripts/ci-plan.sh
 
-  # The quick checks: in every run, except when they already passed with exactly the same files.
+  # The quick checks: in every run, except when they already passed with the same files.
   lint:
     needs: plan
     if: needs.plan.outputs.lint == 'true'
@@ -154,6 +156,24 @@ jobs:
           npm run lint
           npm run typecheck
           npm test -- --run
+
+  # The one check that main asks for before a merge (ruleset "Protect main"), so its name must stay.
+  # Green when no job failed or was cancelled; one that the change did not need was skipped. Always
+  # a real answer, also by hand: GitHub takes a skipped check for a passed one.
+  passed:
+    name: CI passed
+    needs: [plan, lint, go, web, docker]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job passed or was not needed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e '.plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS"
 
   # Tag runs only: build amd64 + arm64 once, without any cache, and push the image by digest (no
   # tag yet). Runs beside the tests: a candidate from a commit whose tests fail stays an untagged

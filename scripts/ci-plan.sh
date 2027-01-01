@@ -12,7 +12,8 @@
 # - Tag (release) or manual run: everything, always. A release also needs a passed Security
 #   audit (security.yml) of the last day; it is not run a second time here.
 # - Pull request, push to main: what the changes need since the last commit of main that is
-#   proven, so a run that failed or was cancelled is made up for by the next one.
+#   proven, so a run that failed or was cancelled is made up for by the next one. Only texts,
+#   pictures or the website: nothing, not even the quick checks.
 # - Push to main of a merged pull request: not again what its run passed with the same files. Other
 #   files may differ (a text, the website): the ones that the jobs in question do not need.
 # - Push to main of a commit that has a version tag: nothing, the tag's own run tests it all.
@@ -27,8 +28,8 @@ everything() { go=true web=true image=full; }
 image_basic() { [ "$image" = full ] || image=basic; }
 
 # text PATH: texts, pictures, the website. No test reads them, not even the quick checks, and the
-# image leaves them out. A change of only these does not even start docker.yml (paths-ignore
-# there); here they come with others.
+# image leaves them out. On main a change of only these does not even start docker.yml
+# (paths-ignore there).
 text() {
   case "$1" in
     docs/* | Website/* | screenshots/* | assets/* | scripts/screenshots/README.md | \
@@ -36,6 +37,12 @@ text() {
       README.md | CHANGELOG.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | SECURITY.md | SUPPORT.md) ;;
     *) return 1 ;;
   esac
+}
+
+# only_texts: the paths on stdin are all texts, or there are none.
+only_texts() {
+  local f
+  while IFS= read -r f; do [ -z "$f" ] || text "$f" || return 1; done
 }
 
 # classify: adds up what the paths on stdin need. The order matters: first match wins.
@@ -84,7 +91,7 @@ release_commit() { [[ "$(git log -1 --format=%s "$1")" == "release: v"* ]]; }
 #   counts, not the sum: a change that was taken back may have been in the files that were tested.
 # - The job really ran there and passed. A job that was skipped proves nothing.
 passed_before() {
-  local number pull others more id ran f
+  local number pull others more id ran
   local merged='(\(#([0-9]+)\)|^Merge pull request #([0-9]+) from .*)$'
   [[ "${BEFORE:-}" =~ ^[0-9a-f]{40}$ ]] || return 0
   git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null || return 0
@@ -117,9 +124,7 @@ passed_before() {
     image=none
   fi
   # The quick checks also read files that no other job needs: only texts may differ for them.
-  grep -qx 'job lint' <<<"$ran" || return 0
-  while IFS= read -r f; do [ -z "$f" ] || text "$f" || return 0; done <<<"$others"
-  lint=false
+  if grep -qx 'job lint' <<<"$ran" && only_texts <<<"$others"; then lint=false; fi
 }
 
 # proven_commit: prints the newest ancestor of HEAD that is proven. Passed runs of a tag or
@@ -177,6 +182,7 @@ plan() {
     echo "Changed since $base, the last commit that passed:"
     printf '%s\n' "${files:-(nothing)}"
     classify <<<"$files"
+    if only_texts <<<"$files"; then lint=false; fi
   fi
   if [ "$GITHUB_EVENT_NAME" = push ]; then passed_before; fi
 }
