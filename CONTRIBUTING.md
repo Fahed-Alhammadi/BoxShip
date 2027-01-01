@@ -38,7 +38,8 @@ docker build -t boxship:dev .
 ## Check your change
 
 CI runs these checks on every pull request, the ones your change can break (`scripts/ci-plan.sh` decides). After
-the merge, `main` does not repeat what passed there with the same files. So run the checks of the part you changed:
+the merge, `main` does not repeat what passed there with the same files. A pull request can be merged when its check
+`CI passed` is green; for a change of only texts that takes seconds. So run the checks of the part you changed:
 
 ```bash
 go vet ./... && go test -race ./...
