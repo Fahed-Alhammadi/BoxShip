@@ -98,7 +98,7 @@ run() { # NAME WANT EVENT REF_TYPE, with FAKE_PR, FAKE_RUNS and AUDITED. The qui
   : >"$WORK/out"
   if PATH="$WORK/bin:$PATH" GITHUB_REPOSITORY=o/r GITHUB_EVENT_NAME="$3" GITHUB_REF_TYPE="$4" GITHUB_REF_NAME=v1.2.3 \
     GITHUB_OUTPUT="$WORK/out" GITHUB_STEP_SUMMARY="" bash "$PLAN" >"$WORK/log" 2>&1; then
-    expect "$1" "$2" "$(one_line <"$WORK/out")"
+    expect "$1" "$2" "$(grep -v '^proof=' "$WORK/out" | one_line)"
   else
     [ "$2" = "$FAILS" ] || cat "$WORK/log" >&2
     expect "$1" "$2" "$FAILS"
@@ -170,7 +170,8 @@ GO="go=true web=false image=full"
 merge "" internal/a.go
 run "a merged pull request" "$DONE" push branch
 run "that never counts for a pull request itself" "$GO" pull_request branch
-AUDITED="$(g rev-parse HEAD)" run "nor for a release" "$ALL" push tag
+AUDITED="$(g rev-parse HEAD)" run "a release after it builds and tries only the image" "go=false web=true image=full lint=false" push tag
+expect "and names the proof" proof=4711 "$(grep '^proof=' "$WORK/out")"
 BEFORE="" run "not without knowing what main was before" "$GO" push branch
 BEFORE="$OTHER" run "nor when that commit is not there" "$GO" push branch
 for FAKE_PR in "" error '{"message":"Not Found"}'; do
@@ -180,6 +181,8 @@ FAKE_PR=4711
 for FAKE_JOBS in "" error "job plan"$'\n'"job web" "job golang"$'\n'"step go"; do
   run "its run did not run these jobs ($(one_line <<<"$FAKE_JOBS"))" "$GO" push branch
 done
+AUDITED="$(g rev-parse HEAD)" run "a release whose pull request did not run the tests" "$ALL" push tag
+expect "has no proof to name" proof= "$(FAKE_PR="" AUDITED="$(g rev-parse HEAD)" run x "$ALL" push tag >/dev/null; grep '^proof=' "$WORK/out")"
 FAKE_JOBS="job lint"$'\n'"job go"$'\n'"job docker"
 run "its run did not run all smoke tests" "go=false web=false image=full lint=false" push branch
 FAKE_JOBS="job go"$'\n'"$SMOKE"
@@ -205,6 +208,7 @@ next
 merge "internal/b.go undo" internal/a.go
 expect "taken back means the same files" "" "$(g diff --name-only "$BEFORE~2" "$BEFORE")"
 run "code changed in between and was taken back" "$GO" push branch
+AUDITED="$(g rev-parse HEAD)" run "nor is that a proof for a release" "$ALL" push tag
 next
 merge "" internal/a.go
 echo more >>internal/a.go
@@ -236,8 +240,8 @@ FAKE_RUNS="workflow_dispatch main $D"
 run "and so does a manual run" "$DONE" push branch
 g commit -q --allow-empty -m "release: v1.2.4"
 R="$(g rev-parse HEAD)"
-AUDITED="$E" run "for a release commit the audit of the commit before it counts" "$ALL" push tag
-AUDITED="$D" run "but no older one" "$FAILS" push tag
+AUDITED="$R" run "a release commit without a pull request" "$ALL" push tag
+AUDITED="$E" run "the audit of the commit before it does not count" "$FAILS" push tag
 commit docs/b.md >/dev/null
 FAKE_RUNS="push main $R"$'\n'"push main $A"
 run "a release commit whose tag is gone proves nothing" "$ALL" push branch
@@ -249,6 +253,30 @@ g mv web/src/a.tsx docs/a.tsx
 g commit -qm move
 FAKE_RUNS="push main $F"
 run "a file that moved counts where it was" "go=false web=true image=basic" push branch
+
+# --- what a release needs before it is published
+gate() { # NAME WANT JOB=RESULT:OUTPUT...
+  local name="$1" want="$2" got=passes job
+  shift 2
+  local json='{"plan":{"result":"success","outputs":{"go":"true","web":"true","lint":"true","image":"full","proof":""}}}'
+  for job in lint=success go=success web=success image=success docker=success "$@"; do
+    json="$(jq -c --arg j "${job%%=*}" --arg v "${job#*=}" '($v / ":") as $v | if $j == "proof" then .plan.outputs.proof = $v[0]
+      else .[$j].result = $v[0] | if $v[1] then .plan.outputs[$j] = $v[1] else . end end' <<<"$json")"
+  done
+  RESULTS="$json" bash "$PLAN" --release-gate >/dev/null 2>&1 || got=stops
+  expect "$name" "$want" "$got"
+}
+gate "everything ran" passes
+gate "the pull request is the proof" passes go=skipped:false web=skipped:false lint=skipped:false proof=4711
+gate "one of them had to run again" passes go=skipped:false lint=skipped:false proof=4711
+gate "a job was skipped without a proof" stops go=skipped:false
+gate "a job was skipped although it was needed" stops web=skipped proof=4711
+for result in failure cancelled abandoned ""; do
+  for job in plan lint go web image docker; do gate "$job ended as '$result'" stops "$job=$result" proof=4711; done
+done
+gate "the image was not built" stops image=skipped proof=4711
+gate "the image was not tried" stops docker=skipped proof=4711
+gate "not all smoke tests ran" stops image=success:basic proof=4711
 
 [ "$failed" = 0 ] || { echo "ci-plan test failed" >&2; exit 1; }
 echo "ci-plan test passed"

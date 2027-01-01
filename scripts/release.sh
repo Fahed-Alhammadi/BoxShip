@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Prepare a release: scripts/release.sh X.Y.Z   (or X.Y.Z-rc.1)
-# Bumps VERSION and web/package.json, writes the version's CHANGELOG.md section,
-# commits "release: vX.Y.Z" and tags it. Does not push; it prints the command. Needs the gh CLI:
-# it refuses a commit whose "Security audit" has not passed in the last day.
+# Make a release, in two steps. Neither pushes anything; each prints the commands for what comes next.
+#
+#   scripts/release.sh X.Y.Z        (or X.Y.Z-rc.1) Bumps VERSION and web/package.json, writes the
+#       version's CHANGELOG.md section and commits "release: vX.Y.Z" on the branch release-vX.Y.Z.
+#       It goes to main through a pull request, whose run tests everything.
+#   scripts/release.sh --tag X.Y.Z  Once that is merged: tags its commit on main. Needs the gh CLI: it
+#       refuses a commit whose "Security audit" has not passed in the last day.
 #
 # The CHANGELOG.md section, in this order of preference:
 #   1. a hand-written "## Unreleased" section: renamed to "## X.Y.Z (YYYY-MM-DD)";
@@ -11,12 +14,18 @@
 # CI publishes that section as the GitHub release notes, so it must not be empty.
 set -euo pipefail
 
-VERSION="${1:?usage: release.sh X.Y.Z[-prerelease]}"
+tagging=false
+if [ "${1:-}" = --tag ]; then
+  tagging=true
+  shift
+fi
+VERSION="${1:?usage: release.sh [--tag] X.Y.Z[-prerelease]}"
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
   echo "error: '$VERSION' is not X.Y.Z or X.Y.Z-prerelease" >&2
   exit 1
 fi
 TAG="v$VERSION"
+BRANCH="release-$TAG"
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -33,12 +42,31 @@ if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
   exit 1
 fi
 
-# The release run asks for the same audit, but then the tag exists, and a tag is final: ask first.
-if [ "$(gh run list --workflow security.yml --commit "$(git rev-parse HEAD)" --status success --limit 1 --json createdAt \
-  --jq '[.[] | select((.createdAt | fromdate) > now - 86400)] | length')" != 1 ]; then
-  echo "error: no \"Security audit\" passed for this commit in the last day. Push it, start one and wait for it:" >&2
-  echo "  gh workflow run security.yml --ref main" >&2
+git fetch --quiet origin main --tags
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+  echo "error: main here is not main on GitHub" >&2
   exit 1
+fi
+
+if $tagging; then
+  # Usually the newest commit. One that came after it is not part of the release.
+  COMMIT="$(git log --format='%H %s' | awk -v t="$TAG" '!c && $2 == "release:" && $3 == t { c = $1 } END { print c }')"
+  if [ -z "$COMMIT" ] || [ "$(git show "$COMMIT:VERSION" | tr -d '[:space:]')" != "$VERSION" ]; then
+    echo "error: main has no commit \"release: $TAG\" with that VERSION" >&2
+    exit 1
+  fi
+  # The release run asks for the same audit, but then the tag exists, and a tag is final: ask first.
+  # The merge started one, because it changed web/package.json.
+  if [ "$(gh run list --workflow security.yml --commit "$COMMIT" --status success --limit 1 --json createdAt \
+    --jq '[.[] | select((.createdAt | fromdate) > now - 86400)] | length')" != 1 ]; then
+    echo "error: no \"Security audit\" passed for ${COMMIT:0:8} in the last day. Wait for it, or start one while it is the newest commit:" >&2
+    echo "  gh workflow run security.yml --ref main" >&2
+    exit 1
+  fi
+  git tag -a "$TAG" -m "$TAG" "$COMMIT"
+  echo "Tagged $(git log -1 --format='%h %s' "$COMMIT"). Publish it with:"
+  echo "  git push origin $TAG"
+  exit 0
 fi
 
 TODAY="$(date -u +%Y-%m-%d)"
@@ -110,9 +138,11 @@ mv CHANGELOG.md.new CHANGELOG.md
 printf '%s\n' "$VERSION" >VERSION
 (cd web && npm version --no-git-tag-version --allow-same-version "$VERSION" >/dev/null)
 
+git switch --quiet --create "$BRANCH"
 git add VERSION web/package.json web/package-lock.json CHANGELOG.md
 git commit -m "release: $TAG"
-git tag -a "$TAG" -m "$TAG"
 
-echo "Release $TAG prepared. Publish it with:"
-echo "  git push origin main $TAG"
+echo "Release $TAG prepared on the branch $BRANCH. Bring it to main with:"
+echo "  git push -u origin $BRANCH && gh pr create --fill && gh pr merge --auto --squash"
+echo "Once it is merged and the Security audit of main has passed:"
+echo "  git switch main && git pull --ff-only && scripts/release.sh --tag $VERSION"

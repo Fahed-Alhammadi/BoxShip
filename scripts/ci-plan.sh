@@ -6,23 +6,29 @@
 #                                  before the push), writes to GITHUB_OUTPUT
 #   scripts/ci-plan.sh --classify  reads changed paths from stdin, prints what they need
 #
-# Result: go=true|false, web=true|false, image=none|basic|full, and in CI lint=true|false (the
-# quick checks). "basic" builds the image and runs the first smoke test, "full" runs all five.
+#   scripts/ci-plan.sh --release-gate  before a release is published: reads RESULTS (the "needs" of
+#                                  that job as JSON) and fails unless everything really ran
 #
-# - Tag (release) or manual run: everything, always. A release also needs a passed Security
-#   audit (security.yml) of the last day; it is not run a second time here.
+# Result: go=true|false, web=true|false, image=none|basic|full, and in CI lint=true|false (the
+# quick checks) and proof=RUN (the pull request run that stands for what is not repeated, or
+# nothing). "basic" builds the image and runs the first smoke test, "full" runs all five.
+#
+# - Manual run: everything, always.
+# - Tag (release): the image and all its smoke tests, always. The other tests too, except those the
+#   pull request of the release commit passed with the same files (as for main, below). A release
+#   also needs a passed Security audit (security.yml) of the last day; it is not run again here.
 # - Pull request, push to main: what the changes need since the last commit of main that is
 #   proven, so a run that failed or was cancelled is made up for by the next one. Only texts,
 #   pictures or the website: nothing, not even the quick checks.
 # - Push to main of a merged pull request: not again what its run passed with the same files. Other
 #   files may differ (a text, the website): the ones that the jobs in question do not need.
-# - Push to main of a commit that has a version tag: nothing, the tag's own run tests it all.
+# - Push to main of a commit that has a version tag: nothing, that is for the tag's own run.
 # Tested by scripts/ci-plan-test.sh.
 set -euo pipefail
 
 WORKFLOW=docker.yml
 LAST_SMOKE_TEST="Smoke test of image updates" # how the name of that step in docker.yml begins
-go=false web=false image=none lint=true
+go=false web=false image=none lint=true proof=""
 
 everything() { go=true web=true image=full; }
 image_basic() { [ "$image" = full ] || image=basic; }
@@ -116,6 +122,7 @@ passed_before() {
   ran="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
     --jq '.jobs[] | select(.conclusion == "success") | "job \(.name)", (.steps[] | select(.conclusion == "success") | "step \(.name)")')" || return 0
   echo "Pull request run $id passed with the same files. Not again what it ran:"
+  proof="$id"
   grep '^job ' <<<"$ran" || true
   if grep -qx 'job go' <<<"$ran"; then go=false; fi
   if grep -qx 'job web' <<<"$ran"; then web=false; fi
@@ -128,8 +135,8 @@ passed_before() {
 }
 
 # proven_commit: prints the newest ancestor of HEAD that is proven. Passed runs of a tag or
-# started by hand ran everything; a passed run of main ran what was missing since the proven
-# commit before it. The exception is a run of main that left the work to its tag's run.
+# started by hand ran everything or had the proof of it; a passed run of main ran what was missing
+# since the proven commit before it. The exception is a run of main that left the work to its tag's run.
 proven_commit() {
   local event branch sha runs
   runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?status=success&per_page=100" \
@@ -144,33 +151,51 @@ proven_commit() {
   return 1
 }
 
-# audited: the Security audit of this release passed in the last day. scripts/release.sh asked for
-# it before it made the release commit, so the commit before that one counts too.
+# audited: the Security audit of this commit passed in the last day. scripts/release.sh asked for it
+# before it made the tag.
 audited() {
-  local commit id commits=(HEAD)
-  if release_commit HEAD; then commits+=(HEAD^); fi
-  for commit in "${commits[@]}"; do
-    id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/security.yml/runs?head_sha=$(git rev-parse "$commit")&status=success&per_page=1" \
-      --jq '[.workflow_runs[] | select((.created_at | fromdate) > now - 86400) | .id] | first // empty')" || continue
-    [[ "$id" =~ ^[0-9]+$ ]] || continue
+  local id
+  id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/security.yml/runs?head_sha=$(git rev-parse HEAD)&status=success&per_page=1" \
+    --jq '[.workflow_runs[] | select((.created_at | fromdate) > now - 86400) | .id] | first // empty')" || id=""
+  if [[ "$id" =~ ^[0-9]+$ ]]; then
     echo "Security audit run $id passed."
     return 0
-  done
+  fi
   echo "::error::No Security audit passed for $GITHUB_REF_NAME in the last day. Start one, then re-run this run: gh workflow run security.yml --ref $GITHUB_REF_NAME"
   return 1
 }
 
+# release_gate: every job passed in this run, or has the proof that it passed before. Only the quick
+# checks, the Go and the web tests may have one: what is published is always built and tried here.
+release_gate() {
+  jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+  jq -e '. as $jobs | .plan.outputs as $plan
+    | def ran: $jobs[.].result == "success" and $plan[.] == "true";
+      def proven: $jobs[.].result == "skipped" and $plan[.] == "false" and ($plan.proof | test("^[0-9]+$"));
+    $plan.image == "full" and all("plan", "image", "docker"; $jobs[.].result == "success")
+    and all("lint", "go", "web"; ran or proven)' <<<"$RESULTS" >/dev/null ||
+    { echo "::error::Not every job of this release really ran and passed."; exit 1; }
+}
+
 plan() {
   local base files
-  if [ "$GITHUB_REF_TYPE" = tag ]; then audited || exit 1; fi
-  if [ "$GITHUB_REF_TYPE" = tag ] || { [ "$GITHUB_EVENT_NAME" != push ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; }; then
-    echo "A release or a manual run: everything."
+  if [ "$GITHUB_REF_TYPE" = tag ]; then
+    audited || exit 1
+    everything
+    # What main was before the release commit. Without a pull request behind it nothing is taken away.
+    BEFORE="$(git rev-parse --verify --quiet HEAD^)" || BEFORE=""
+    passed_before
+    image=full
+    return
+  fi
+  if [ "$GITHUB_EVENT_NAME" != push ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+    echo "A manual run: everything."
     everything
     return
   fi
   if [ "$GITHUB_EVENT_NAME" = push ]; then
     if version_tag HEAD; then
-      echo "This commit has a version tag: the run of the tag tests everything."
+      echo "This commit has a version tag: that is for the run of the tag."
       lint=false
       return
     fi
@@ -192,8 +217,12 @@ if [ "${1:-}" = --classify ]; then
   print
   exit 0
 fi
+if [ "${1:-}" = --release-gate ]; then
+  release_gate
+  exit 0
+fi
 plan
-{ print && echo "lint=$lint"; } | tee -a "$GITHUB_OUTPUT"
+{ print && echo "lint=$lint" && echo "proof=$proof"; } | tee -a "$GITHUB_OUTPUT"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   printf 'Quick checks: %s, Go tests: %s, web tests: %s, image and smoke tests: %s\n' "$lint" "$go" "$web" "$image" >>"$GITHUB_STEP_SUMMARY"
 fi
