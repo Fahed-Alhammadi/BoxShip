@@ -3,13 +3,14 @@
 #   which of these jobs the change can break, and only they run: the Go tests, the web tests,
 #   and the image (built, not pushed) with its smoke tests (the server, then a second container
 #   as an agent, then stacks, dashboards and image updates). What already passed with exactly
-#   the same files is not tested again: a merged pull request, and a release commit on main,
-#   which the run of its tag tests. When unsure, everything runs. A change of only texts,
+#   the same files is not tested again: a merged pull request, also when it is a release. When
+#   unsure, everything runs. A change of only texts,
 #   pictures or the website starts nothing on main, and only job plan in a pull request.
 #   Nothing is written to the registry.
 # - Every pull request ends with the check "CI passed", the one that main asks for before a merge.
 # - Run by hand (Actions → BoxShip → Run workflow): everything.
-# - Push a tag like v1.2.3 (scripts/release.sh 1.2.3): all tests, always; beside them the multi-arch
+# - Push a tag like v1.2.3 (scripts/release.sh): the tests, except those the release's own pull
+#   request passed with the same files (job plan asks for that proof); beside them the multi-arch
 #   image is built once and pushed by digest only (untagged, so nobody pulls it by accident); the
 #   smoke tests run on exactly that image, pulled by digest; only if the tests and the smoke tests
 #   pass does the release job point ghcr.io/fahed-alhammadi/boxship:1.2.3 and :latest at that
@@ -71,6 +72,7 @@ jobs:
       web: ${{ steps.plan.outputs.web }}
       image: ${{ steps.plan.outputs.image }}
       lint: ${{ steps.plan.outputs.lint }}
+      proof: ${{ steps.plan.outputs.proof }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -343,10 +345,10 @@ jobs:
   # Nothing is rebuilt. One release job at a time across all tags, so two releases pushed close
   # together can't both decide where :latest goes; :latest only moves forward.
   release:
-    # Without a status function in `if`, a needed job that failed or was skipped stops this one:
-    # a release needs all of them to have really run.
+    # A job may be skipped here only when the release's pull request passed it: the first step asks
+    # for the proof. GitHub would also skip this job and the ones behind it, hence their `if`.
     needs: [plan, lint, go, web, image, docker]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -362,13 +364,14 @@ jobs:
       DIGEST: ${{ needs.image.outputs.digest }}
       VERSION: ${{ needs.image.outputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
       - name: All tests really ran
         env:
-          PLAN: ${{ toJSON(needs.plan.outputs) }}
-          RESULTS: ${{ toJSON(needs.*.result) }}
-        run: |
-          jq -e '.go == "true" and .web == "true" and .image == "full"' <<<"$PLAN"
-          jq -e 'length == 6 and all(. == "success")' <<<"$RESULTS"
+          RESULTS: ${{ toJSON(needs) }}
+        run: bash scripts/ci-plan.sh --release-gate
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -418,7 +421,7 @@ jobs:
   # may write to the repository (a release needs contents: write).
   github-release:
     needs: [image, release]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: ${{ !cancelled() && needs.release.result == 'success' }} # only on a tag
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -479,7 +482,7 @@ jobs:
   # that is still private (the first release) fails there with an explanation, not here.
   verify:
     needs: [image, github-release]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: ${{ !cancelled() && needs.github-release.result == 'success' }} # only on a tag
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
