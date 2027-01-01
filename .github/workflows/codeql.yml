@@ -1,6 +1,6 @@
 # CodeQL reads BoxShip's own code for security mistakes; the Security audit only knows the libraries. Once a week and by
 # hand, not with every change: findings go to Security -> Code scanning and stop nothing. A pull request runs it only when
-# this file changes, so that an update of the action is tried before it is merged.
+# this file changes, so that an update of the action is tried before it is merged ("CI passed" waits for it).
 # GitHub's own "default setup" must stay off: the two can't run together.
 name: CodeQL
 

@@ -99,6 +99,8 @@ jobs:
           persist-credentials: false
       - name: Test the script that decides what runs
         run: bash scripts/ci-plan-test.sh
+      - name: Test the script that says if CI passed
+        run: bash scripts/ci-passed-test.sh
       - name: Lint scripts
         run: shellcheck scripts/*.sh scripts/screenshots/*.sh docker/*.sh
       - name: Check the WebSocket probe
@@ -160,22 +162,29 @@ jobs:
           npm test -- --run
 
   # The one check that main asks for before a merge (ruleset "Protect main"), so its name must stay.
-  # Green when no job failed or was cancelled; one that the change did not need was skipped. Always
-  # a real answer, also by hand: GitHub takes a skipped check for a passed one.
+  # Green when no job failed or was cancelled; one that the change did not need was skipped. Waits for
+  # another workflow of the same pull request (CodeQL, when its file changes). Always a real answer,
+  # also by hand: GitHub takes a skipped check for a passed one.
   passed:
     name: CI passed
     needs: [plan, lint, go, web, docker]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 50 # CodeQL's own limit, and a little
+    permissions:
+      contents: read
+      actions: read # how the other workflow ended
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
       - name: Every job passed or was not needed
         env:
+          GH_TOKEN: ${{ github.token }}
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
-          jq -e '.plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS"
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash scripts/ci-passed.sh
 
   # Tag runs only: build amd64 + arm64 once, without any cache, and push the image by digest (no
   # tag yet). Runs beside the tests: a candidate from a commit whose tests fail stays an untagged
