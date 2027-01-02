@@ -47,7 +47,7 @@ jobs:
       # Fails only on vulnerabilities in code paths BoxShip calls (symbol-level analysis).
       - name: govulncheck
         id: go
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() }}
         with:
@@ -91,7 +91,7 @@ jobs:
           if [ -z "$image" ]; then echo "::warning::No dockercli stage found in the Dockerfile"; exit 0; fi
           dir="$RUNNER_TEMP/image-tools"
           mkdir -p "$dir"
-          GOBIN="$dir" go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          GOBIN="$dir" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
           id="$(docker create "$image")"
           for file in bin/docker libexec/docker/cli-plugins/docker-compose libexec/docker/cli-plugins/docker-buildx; do
             name="$(basename "$file")"
