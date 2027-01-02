@@ -16,6 +16,8 @@ GitHub Actions runs these for changes to the app. A release is published only wh
     and through an agent
   - stacks, with deploy, build, a private registry, home folders, Adopt and an agent host
   - metrics of the host and its containers
+  - the data of the release before: a server and an agent of that release are filled with data, then moved to the new image,
+    also with the `linux/arm64` image on an emulated ARM processor
   - updates and rollback of containers and stacks, updates of BoxShip and its agents, and a broken release that has to go back
 
 The dependencies are checked for known security problems on every change to them, and once a week.
