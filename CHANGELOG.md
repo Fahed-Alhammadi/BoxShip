@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.24.1 (2027-01-02)
+
+**The health check of an agent is right on hosts that run for years without a restart.**
 
 ### Fixed
 
