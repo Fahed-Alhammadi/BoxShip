@@ -41,6 +41,11 @@ After a release, the published image is pulled again and started as a last check
   - the app templates for SubGen, Cloudy and PassAuth
 - The `linux/arm64` image, started on an emulated ARM processor: sign-in, containers and Docker Compose
 
+## By hand for 1.24.1
+
+- The agent's health check on a simulated host that is up for 2, 4 and 7 years: a status file left by an earlier process is refused,
+  the one of the running agent is accepted
+
 ## On a real server
 
 - Daily use on a Linux server behind a reverse proxy with HTTPS, now with 1.24
