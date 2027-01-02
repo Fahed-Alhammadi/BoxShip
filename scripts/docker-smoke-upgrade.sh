@@ -118,7 +118,8 @@ agent_online() { # VERSION: the agent host is online and its agent has VERSION
   done
   fail "the agent host is not online with $1: $BODY"
 }
-version_of() { docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1"; }
+# Without the platform the engine looks at its own, which may not be there.
+version_of() { docker image inspect --platform "$PLATFORM" -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1"; }
 server_version() { # VERSION
   call GET /health
   want 200 "health"
