@@ -1,6 +1,8 @@
 # CodeQL reads BoxShip's own code for security mistakes; the Security audit only knows the libraries. Once a week and by
 # hand, not with every change: findings go to Security -> Code scanning and stop nothing. A pull request runs it only when
-# this file changes, so that an update of the action is tried before it is merged ("CI passed" waits for it).
+# this file changes, so that an update of the action is tried before it is merged ("CI passed" waits for it). Its merge runs
+# it once more: a pull request reports only on changed lines, main gets the full answer. Without a push trigger beside
+# pull_request the action warns in every run.
 # GitHub's own "default setup" must stay off: the two can't run together.
 name: CodeQL
 
@@ -9,6 +11,9 @@ on:
   schedule:
     - cron: "17 4 * * 4" # Thursdays: Dependabot and the Security audit run on Mondays
   pull_request:
+    branches: [main]
+    paths: [".github/workflows/codeql.yml"]
+  push:
     branches: [main]
     paths: [".github/workflows/codeql.yml"]
 
