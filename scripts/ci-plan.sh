@@ -11,7 +11,7 @@
 #
 # Result: go=true|false, web=true|false, image=none|basic|full, and in CI lint=true|false (the
 # quick checks) and proof=RUN (the pull request run that stands for what is not repeated, or
-# nothing). "basic" builds the image and runs the first smoke test, "full" runs all five.
+# nothing). "basic" builds the image and runs the first smoke test, "full" runs all of them.
 #
 # - Manual run: everything, always.
 # - Tag (release): the image and all its smoke tests, always. The other tests too, except those the

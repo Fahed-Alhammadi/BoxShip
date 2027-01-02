@@ -57,6 +57,7 @@ bash scripts/docker-smoke-agent.sh boxship:dev
 bash scripts/docker-smoke-stacks.sh boxship:dev
 bash scripts/docker-smoke-dashboards.sh boxship:dev
 bash scripts/docker-smoke-updates.sh boxship:dev
+bash scripts/docker-smoke-upgrade.sh boxship:dev   # starts it on data of the latest release
 ```
 
 ## What a good pull request looks like

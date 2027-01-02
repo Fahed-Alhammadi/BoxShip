@@ -2,17 +2,18 @@
 # - Push to main / pull request: job plan (scripts/ci-plan.sh) decides from the changed files
 #   which of these jobs the change can break, and only they run: the Go tests, the web tests,
 #   and the image (built, not pushed) with its smoke tests (the server, then a second container
-#   as an agent, then stacks, dashboards and image updates). What already passed with exactly
-#   the same files is not tested again: a merged pull request, also when it is a release. When
-#   unsure, everything runs. A change of only texts,
-#   pictures or the website starts nothing on main, and only job plan in a pull request.
+#   as an agent, then stacks, dashboards, the data of the release before, and image updates).
+#   What already passed with exactly the same files is not tested again: a merged pull request,
+#   also when it is a release. When unsure, everything runs. A change of only texts, pictures
+#   or the website starts nothing on main, and only job plan in a pull request.
 #   Nothing is written to the registry.
 # - Every pull request ends with the check "CI passed", the one that main asks for before a merge.
 # - Run by hand (Actions → BoxShip → Run workflow): everything.
 # - Push a tag like v1.2.3 (scripts/release.sh): the tests, except those the release's own pull
 #   request passed with the same files (job plan asks for that proof); beside them the multi-arch
 #   image is built once and pushed by digest only (untagged, so nobody pulls it by accident); the
-#   smoke tests run on exactly that image, pulled by digest; only if the tests and the smoke tests
+#   smoke tests run on exactly that image, pulled by digest, and it is started on data of the
+#   release before, on amd64 and on emulated arm64; only if the tests and the smoke tests
 #   pass does the release job point ghcr.io/fahed-alhammadi/boxship:1.2.3 and :latest at that
 #   same digest, without rebuilding. Every release newer than the current :latest moves it, so
 #   `docker compose pull` with the image on :latest always gets the newest version; an older
@@ -345,6 +346,33 @@ jobs:
       - name: Smoke test of dashboards (metrics as PUID with and without /proc, disk helper, history, live view, agent, GPU request without a GPU)
         if: needs.plan.outputs.image == 'full'
         run: bash scripts/docker-smoke-dashboards.sh boxship:ci
+      - name: Smoke test on the data of the release before (server and agent of :latest, then this image)
+        if: needs.plan.outputs.image == 'full'
+        run: bash scripts/docker-smoke-upgrade.sh boxship:ci
+      # The same with the arm64 half of the image, under emulation: in every full run, so that a
+      # release does not try it for the first time on its tag, which is final.
+      - if: needs.plan.outputs.image == 'full' && env.CANDIDATE != ''
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Load the arm64 image
+        if: needs.plan.outputs.image == 'full' && env.CANDIDATE == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          tags: boxship:ci-arm64
+          cache-from: type=gha
+      - name: Smoke test on the data of the release before, arm64 (emulated)
+        if: needs.plan.outputs.image == 'full'
+        env:
+          PLATFORM: linux/arm64
+        run: |
+          image=boxship:ci-arm64
+          if [ -n "$CANDIDATE" ]; then
+            image="ghcr.io/fahed-alhammadi/boxship@$CANDIDATE"
+            docker pull --platform "$PLATFORM" "$image"
+          fi
+          bash scripts/docker-smoke-upgrade.sh "$image"
       - name: Smoke test of image updates (local registry; checker, update, automatic and manual rollback, stack without pull, Update all, restart recovery, server self-update and a broken release, agents)
         if: needs.plan.outputs.image == 'full'
         run: bash scripts/docker-smoke-updates.sh boxship:ci
